@@ -195,6 +195,9 @@ struct PanelSessionRow: View {
     let session: PanelSession
     @ObservedObject var store: PanelStore
 
+    @Environment(\.colorScheme) private var scheme
+    private var isCursor: Bool { session.provider == Provider.cursor.id }
+
     private var open: Bool { store.expanded.contains(session.id) }
 
     /// The dot's colour is the state: the app's own amber when the session is waiting on YOU —
@@ -227,17 +230,14 @@ struct PanelSessionRow: View {
                         // "main · Running command…" with no elapsed time at all.
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 6) {
-                                // Which agent this row belongs to, as the same glyph the limits
-                                // strip uses for Codex. A glyph and not a second pill: at 300pt
-                                // a "CODEX" badge beside the "IDE" one takes the branch name off
-                                // the line below, and the row already carries two figures.
-                                // Claude rows get none — in a panel with no Codex in it there is
-                                // nothing to tell apart, and a pill on every row is just noise.
+                                // Claude rows keep the original uncluttered label. Other agents get a
+                                // compact glyph so the project and surface can still fit on this line.
                                 if session.provider == Provider.codex.id {
-                                    Image(systemName: Provider.codex.glyph)
+                                    let provider = Provider.named(session.provider)
+                                    Image(systemName: provider.glyph)
                                         .font(.system(size: 9, weight: .semibold))
                                         .foregroundStyle(.secondary)
-                                        .help("An OpenAI Codex session")
+                                        .help(provider.title + " session")
                                 }
                                 Text(session.name)
                                     .font(.system(size: 13, weight: .medium))
@@ -254,7 +254,14 @@ struct PanelSessionRow: View {
                                         .foregroundStyle(.secondary)
                                         .fixedSize()
                                 }
-                                if !session.tag.isEmpty { PanelTag(text: session.tag).fixedSize() }
+                                if isCursor {
+                                    Text(session.tag.isEmpty ? "Cursor" : "Cursor · " + session.tag)
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(.primary.opacity(0.78))
+                                        .fixedSize()
+                                } else if !session.tag.isEmpty {
+                                    PanelTag(text: session.tag).fixedSize()
+                                }
                             }
                             HStack(spacing: 5) {
                                 // Two texts, not `activityText` in one. In one, a long branch cut
@@ -269,12 +276,13 @@ struct PanelSessionRow: View {
                                 HStack(spacing: 0) {
                                     if !session.branch.isEmpty {
                                         Text(session.branch).truncationMode(.middle)
-                                        Text(" · ").layoutPriority(1)
+                                        if isCursor { Spacer(minLength: 6) }
+                                        else { Text(" · ").layoutPriority(1) }
                                     }
                                     Text(session.progressText).monospacedDigit().layoutPriority(1)
                                 }
                                 .font(.system(size: 11, weight: session.eff == "permission" ? .semibold : .regular))
-                                .foregroundStyle(session.eff == "permission" ? .primary : .secondary)
+                                .foregroundStyle(session.eff == "permission" ? Color.primary : Color.primary.opacity(0.78))
                                 .lineLimit(1)
                                 if let service = session.serviceLabel {
                                     PanelTag(text: service).fixedSize()
@@ -304,12 +312,23 @@ struct PanelSessionRow: View {
             if open {
                 PanelSessionDetailView(detail: session.detail, pct: session.pct, assumed: session.assumed)
                 VStack(alignment: .leading, spacing: 5) {
-                    Button("Remove from list") { store.dismissSession(session) }
+                    if let command = session.cursorResumeCommand {
+                        Button { store.copyToPasteboard(command) } label: {
+                            Label("Copy resume command", systemImage: "doc.on.doc")
+                                .foregroundStyle(.primary)
+                        }
                         .buttonStyle(PanelButtonStyle())
-                        .accessibilityLabel("Remove \(session.name) from list")
+                        .help("Copy the terminal command to resume this Cursor chat in its project")
+                    }
+                    Button { store.dismissSession(session) } label: {
+                        Text("Remove from list")
+                            .foregroundStyle(isCursor ? Color.primary.opacity(0.78) : .secondary)
+                    }
+                    .buttonStyle(PanelButtonStyle())
+                    .accessibilityLabel("Remove \(session.name) from list")
                     Text("Hides this status until new activity. The chat and process stay open.")
                         .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(isCursor ? Color.primary.opacity(0.78) : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -325,7 +344,7 @@ struct PanelSessionRow: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(session.name), \(session.subtitle)"
+        .accessibilityLabel((isCursor ? "Cursor " + session.tag + ", " : "") + "\(session.name), \(session.subtitle)"
             + (session.pct.map { ", context \($0)%" } ?? ""))
     }
 
@@ -338,7 +357,26 @@ struct PanelSessionRow: View {
     /// them is padded, or a third kind would add a third branch out here as well as in here.
     @ViewBuilder
     private var marker: some View {
-        if let atlas = store.petAtlas(of: session.provider) {
+        if isCursor {
+            Group {
+                switch session.activityGroup {
+                case .working:
+                    Circle()
+                        .stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2.4, 2.6]))
+                        .foregroundStyle(Color(nsColor: .systemBlue))
+                        .frame(width: 11, height: 11)
+                case .needsYou:
+                    Image(systemName: "exclamationmark.shield")
+                        .foregroundStyle(scheme == .dark ? tint : Color(red: 0.62, green: 0.31, blue: 0.03))
+                case .idle:
+                    Image(systemName: "circle")
+                        .foregroundStyle(.primary.opacity(0.72))
+                }
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .frame(width: 14, height: 16)
+            .accessibilityHidden(true)
+        } else if let atlas = store.petAtlas(of: session.provider) {
             PetView(atlas: atlas, state: session.eff, provider: session.provider)
         } else if session.working {
             PanelSpinner().padding(.top, 4)
@@ -401,12 +439,12 @@ struct PanelSessionDetailView: View {
                     if !detail.model.isEmpty {
                         Text(SessionFormat.prettyModel(detail.model))
                             .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.primary.opacity(0.72))
                     }
                     if !detail.cwd.isEmpty {
                         Text(shortPath)
                             .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.primary.opacity(0.72))
                             .lineLimit(1)
                             .truncationMode(.head)
                     }

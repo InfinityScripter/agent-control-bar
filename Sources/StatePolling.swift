@@ -109,6 +109,7 @@ extension StatusController {
         // debounced by IdleQuit.delay anyway, so checking at this rate only bought the app a
         // steady CPU cost for an answer that cannot change meaningfully between looks.
         let now = Date().timeIntervalSince1970
+        pollT3Cursor(now: now)
         reloadSessions()
         if now - lastLifecycleCheck >= 2 {
             lastLifecycleCheck = now
@@ -164,6 +165,7 @@ extension StatusController {
         board.reload(files, read: { path in
             fm.contents(atPath: path).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         }, branch: freshBranch)
+        board.reloadExternal(t3CursorSessions, nativeIDs: t3CursorNativeIDs)
     }
 
     // The branch for a cwd a hook event just touched; see GitBranches.fresh.
@@ -209,6 +211,14 @@ extension StatusController {
                 RunningProcesses.descends(session.pid, from: $0.processIdentifier)
             } ?? false
         }, owner: { [self] session in
+            if session.ownedByCursorEditor {
+                // Cache only a live result. A new session may arrive just after the editor relaunches.
+                if now - cursorEditorSeenAt < 2 { return .alive }
+                let running = NSRunningApplication.runningApplications(withBundleIdentifier: Session.cursorEditorBundleID)
+                guard running.contains(where: { !$0.isTerminated }) else { return .dead }
+                cursorEditorSeenAt = now
+                return .alive
+            }
             guard let snapshot = sessionOwners, now - snapshot.takenAt.timeIntervalSince1970 < 5
             else { return .unknown }
             return snapshot.presence(of: session)

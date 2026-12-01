@@ -126,7 +126,7 @@ private struct GeneralSettings: View {
     private static let agentFooter: String = "Which agent's sessions and limits the menu bar "
         + "follows; the panel's sessions, limits and MCP servers follow the same choice. Hidden "
         + "keeps only the icon in the menu bar — no status, timer or limit bars — and the panel "
-        + "still lists both agents when you click it."
+        + "still lists all agents when you click it."
 
     private static let codexFooter: String = "Current account limits are requested through Codex every five minutes "
         + "and when the menu-bar panel opens, using Codex's own sign-in. If Codex cannot answer, "
@@ -176,9 +176,16 @@ private struct GeneralSettings: View {
                         Text(pick.title).tag(pick)
                     }
                 }
+                Picker("Appearance", selection: store.showWorkingCount) {
+                    Text("Agent icons").tag(false)
+                    Text("Working session count").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .disabled(store.agentDisplay.wrappedValue == .hidden)
                 // "in menu bar", because the dropdown rows keep their own timers regardless: a
                 // switch reading "Show timer" that leaves timers visible reads as broken.
                 Toggle("Timer in menu bar", isOn: store.showTimer)
+                    .disabled(store.showWorkingCount.wrappedValue)
                 Toggle("Thinking words", isOn: store.thinkingWords)
             } header: {
                 Text("Menu bar")
@@ -264,6 +271,7 @@ private struct GeneralSettings: View {
             } footer: {
                 Text(Self.codexFooter)
             }
+            cursorSection
             if store.analyticsConfigured {
                 Section {
                     Toggle("Anonymous usage ping", isOn: store.analytics)
@@ -278,12 +286,33 @@ private struct GeneralSettings: View {
         .formStyle(.grouped)
     }
 
+    private var cursorSection: some View {
+        Section {
+            if let enabled = store.cursorHooksEnabled {
+                Toggle("Editor and terminal sessions", isOn: Binding(get: { enabled }, set: store.updateCursorHooks))
+                    .disabled(store.cursorHooksBusy)
+            } else if store.hooksManaged {
+                Button(store.cursorHooksBusy ? "Checking editor hooks…" : "Check editor hooks") {
+                    store.updateCursorHooks(nil)
+                }.disabled(store.cursorHooksBusy)
+            } else {
+                Text("Move the app to Applications to enable Cursor editor and terminal hooks.")
+            }
+            if let error = store.cursorHookError { Text(error).font(.footnote) }
+            Toggle("Sessions in local T3 Code", isOn: store.t3Cursor)
+        } header: {
+            Text("Cursor")
+        } footer: {
+            Text("Editor and terminal sessions use ~/.cursor/hooks.json. T3 Code sessions use the local thread status.")
+        }
+    }
+
     private func serviceAccountRow(_ service: ModelService) -> some View {
         let account = store.serviceAccount(service)
         let visible = store.modelServiceVisible(service).wrappedValue
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(service == .zai ? "Z.ai Personal Coding Plan" : "DeepSeek balance")
+                Text(service.accountTitle)
                     .fontWeight(.medium)
                 Spacer()
                 Button(account.status.hasKey ? "Replace key…" : "Set key…") { store.editServiceKey(service) }

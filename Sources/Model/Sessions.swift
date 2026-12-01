@@ -82,6 +82,13 @@ struct Session {
     var branch: String = ""      // git branch (or short SHA when detached); "" outside a repo
     var displayName: String = "" // project, parent-qualified when two live sessions share a name
 
+    static let cursorEditorBundleID = "com.todesktop.230313mzl4w4u92"
+    var ownedByCursorEditor: Bool {
+        provider == "cursor" && surface == "ide" && termBundle == Self.cursorEditorBundleID
+    }
+
+    var isT3Cursor: Bool { provider == "cursor" && entrypoint == "t3-code" && surface == "t3" }
+
     // The key this session is held under, and the reason it is not just the id: two agents
     // generate session ids independently, and one collision would make a Codex session's file
     // overwrite a Claude session's row — or be deleted from the wrong directory.
@@ -163,8 +170,10 @@ final class SessionEngine {
     // "interrupted by user" marker (Esc / denied permission fire no hook, freezing the file). "done"
     // collapses to rest.
     func effectiveState(_ s: Session, now: Double) -> String {
+        // T3 reports the current state on every snapshot, even during long, silent turns.
+        if s.isT3Cursor { return s.state == "done" ? "idle" : s.state }
         let facts: TurnFacts?
-        if !s.transcript.isEmpty, s.provider == "codex" || isActiveState(s.state) {
+        if !s.transcript.isEmpty, s.provider == "codex" || (s.provider == "claude" && isActiveState(s.state)) {
             facts = turnFacts(ofFileAt: s.transcript, provider: s.provider)
         } else { facts = nil }
         if s.provider == "codex" {

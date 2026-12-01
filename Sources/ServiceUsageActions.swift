@@ -40,9 +40,7 @@ extension StatusController {
     func editServiceKey(_ service: ModelService) {
         let alert = NSAlert()
         alert.messageText = "\(service.title) API key"
-        alert.informativeText = service == .zai
-            ? "Enter your Z.ai Personal Coding Plan API key. It will be stored in macOS Keychain."
-            : "Enter a DeepSeek API key to read your balance. It will be stored in macOS Keychain."
+        alert.informativeText = "Enter the API key for \(service.accountTitle). It will be stored in macOS Keychain."
         let input = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
         input.placeholderString = "API key"
         alert.accessoryView = input

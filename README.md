@@ -4,7 +4,7 @@ English | [Русский](README.ru.md)
 
 https://github.com/user-attachments/assets/f44cc709-94be-40b7-88b3-2d2d4231e837
 
-A macOS menu bar app for Claude Code and OpenAI Codex. See which sessions are working, which need your answer, and how much context and usage allowance they have used. Open the panel to jump to a session or switch MCP servers and tools on or off.
+A macOS menu bar app for Claude Code, OpenAI Codex, and Cursor. See which sessions are working or need your answer, and check usage limits for connected accounts. Open the panel to jump to a session or switch MCP servers and tools on or off.
 
 <img src="docs/screenshots/menu-bar.png" alt="Claude and Codex side by side in the menu bar, each with its own icon, status, timer and limit bars" width="680">
 
@@ -14,7 +14,7 @@ The screenshots use demo sessions and example values from the current `main` bui
 
 ## Install
 
-You need macOS 13+, Node.js and the system `/usr/bin/python3`, plus Claude Code or Codex. The plugin needs Claude Code and Xcode Command Line Tools. The DMG is already compiled and works with a Codex-only setup.
+You need macOS 13+, Node.js and the system `/usr/bin/python3`, plus Claude Code, Codex, or Cursor. The plugin needs Claude Code and Xcode Command Line Tools. The DMG is already compiled and works with a Codex-only setup.
 
 The plugin command and DMG filename still use `claude-control-bar`. Existing installations keep their settings. If your installed copy is still named `Claude Control Bar.app`, use that name in the commands below.
 
@@ -53,6 +53,14 @@ Look for the icon near the clock in the menu bar. Click it to open **Sessions** 
 Session hooks start the app automatically. It stays open while it detects active sessions or agent processes, or while its panel or settings are open. A manual launch with no active session may close again after installing the hooks.
 
 Start a new session after installation. An existing Claude Code session may appear after its next prompt or tool call. For a plugin install, let the first build finish before looking for the icon. Build failures are recorded in `~/.claude/control-bar/problems.log`.
+
+### Cursor and the working-session counter
+
+In **Settings → General → Cursor**, enable **Editor and terminal sessions** to register the local Cursor hooks. Start a new chat or send a prompt. **Sessions in local T3 Code** also shows working Cursor threads and requests waiting for your answer. A T3 row opens the thread. A local editor row brings Cursor forward. If you have saved a provider filter, choose **All agents** or **Cursor** under **Show** to include these rows.
+
+For a quiet menu bar, select **Working session count** under **Settings → General → Menu bar → Appearance**. The dashed ring counts working sessions from the selected agents and visible model services. With no work in progress it shows a zero inside a quiet, solid outline. Sessions waiting for you remain in **Needs you** in the panel.
+
+To see subscription limits, set a personal Cursor API key under **General → Connected accounts → Cursor subscription**. Each bar shows the percentage remaining in the current billing cycle. The reset date appears below the bars when available.
 
 ### Approve the Codex hooks
 

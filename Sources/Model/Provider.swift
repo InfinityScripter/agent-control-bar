@@ -1,11 +1,6 @@
 import Foundation
 
-/// What tells one agent apart from the other, in one place. The id is the string the hooks write
-/// into every file ("claude" or "codex"), and it stays a string on the data itself — see
-/// Session.provider — so a third agent's files need a third value here, not a synchronized enum
-/// edit. The app around them still keeps its state in pairs, and a third agent means an edit in
-/// each: `mcp`/`codexMCP` and `petID`/`codexPetID` (main.swift), `model(of:)` (Backend.swift),
-/// `petID(of:)` (Pets.swift), the pet atlases in PanelStore, BackendCommand's words, AgentDisplay.
+/// The hook directory identifies the agent even when a session file predates the provider field.
 struct Provider: Equatable {
     let id: String
     let title: String
@@ -24,10 +19,15 @@ struct Provider: Equatable {
                                 glyph: "chevron.left.forwardslash.chevron.right",
                                 stateDirPath: ".claude/control-bar/codex/state.d",
                                 configPath: ".codex/config.toml")
+    static let cursor = Provider(id: "cursor", title: "Cursor", glyph: "cursorarrow",
+                                 stateDirPath: ".claude/control-bar/cursor/state.d",
+                                 configPath: ".cursor/mcp.json")
+    /// Providers with account, limits and MCP integrations.
     static let all = [claude, codex]
+    static let sessionProviders = all + [cursor]
 
     /// A file without a known provider is Claude's: it was written before Codex existed.
-    static func named(_ id: String) -> Provider { all.first { $0.id == id } ?? claude }
+    static func named(_ id: String) -> Provider { sessionProviders.first { $0.id == id } ?? claude }
 
     /// Where the hooks write this agent's session files.
     func stateDir(home: String) -> String { home + "/" + stateDirPath }
@@ -47,10 +47,10 @@ struct StateFileEntry: Equatable {
 }
 
 extension Provider {
-    /// The session files currently on disk, both agents' (ignores the .tmp files mid-write).
+    /// The session files currently on disk, for every session provider (ignores the .tmp files mid-write).
     /// `list` is a directory listing; a directory that cannot be read lists as empty.
     static func stateFiles(home: String, list: (String) -> [String]) -> [StateFileEntry] {
-        all.flatMap { agent in
+        sessionProviders.flatMap { agent in
             let provider = agent.id, dir = agent.stateDir(home: home)
             return list(dir)
                 .filter { $0.hasSuffix(".json") }

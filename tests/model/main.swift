@@ -1,4 +1,5 @@
 import Cocoa
+import SQLite3
 
 // Checks on the MCP model, the transcript reader and the desktop-session lookup:
 //   swiftc -O Sources/Model/*.swift tests/model/main.swift -o /tmp/t -framework Cocoa && /tmp/t
@@ -4139,14 +4140,19 @@ check(AgentDisplay.resolve(saved: nil, codexInstalled: false) == .claude,
       "no pick, no Codex: Claude Code")
 check(AgentDisplay.resolve(saved: nil, codexInstalled: true) == .both,
       "no pick, Codex installed: both, as before the setting")
+check(AgentDisplay.resolve(saved: nil, codexInstalled: true, cursorAvailable: true) == .all
+      && AgentDisplay.resolve(saved: "both", codexInstalled: true, cursorAvailable: true) == .both
+      && AgentDisplay.cursor.panelProviders == ["cursor"]
+      && AgentDisplay.all.panelProviders == ["claude", "codex", "cursor"],
+      "Cursor is discovered without changing a saved selection or mixing the provider filters")
 check(AgentDisplay.resolve(saved: "codex", codexInstalled: false) == .codex,
       "a pick is kept whether or not Codex is installed")
 check(AgentDisplay.resolve(saved: "garbage", codexInstalled: false) == .claude,
       "an unreadable pick falls back to the default")
-check(AgentDisplay.allCases.map(\.rawValue) == ["claude", "codex", "both", "hidden"],
+check(AgentDisplay.allCases.map(\.rawValue) == ["claude", "codex", "cursor", "both", "all", "hidden"],
       "the saved spellings are pinned: a rename would forget everybody's pick")
-check(AgentDisplay.hidden.barProviders.isEmpty && AgentDisplay.hidden.panelProviders.count == 2,
-      "Hidden empties the bar and leaves the panel both agents")
+check(AgentDisplay.hidden.barProviders.isEmpty && AgentDisplay.hidden.panelProviders.count == 3,
+      "Hidden empties the bar and leaves all session providers visible in the panel")
 check(AgentDisplay.codex.inBar("codex") && !AgentDisplay.codex.inPanel("claude"),
       "Codex chosen: Codex in the bar, Claude out of the panel")
 
@@ -4678,6 +4684,62 @@ do {
 // What tells the two agents apart. The reap deletes files by stateDir, so a wrong directory here
 // deletes another agent's sessions — which is why the paths are pinned rather than trusted.
 check(Provider.all.map(\.id) == ["claude", "codex"], "both agents, Claude first")
+do {
+    func command(_ id: String = "chat-1", _ surface: String = "cli", _ provider: String = "cursor") -> String? {
+        let session = Session(json: ["provider": provider, "surface": surface, "cwd": "/tmp/My Repo"], id: id)
+        return SessionFormat.cursorResumeCommand(session)
+    }
+    check(command() == "cd '/tmp/My Repo' && agent --resume chat-1", "copy resumes the exact Cursor CLI chat in its folder")
+    check(command("-option") == nil && command("a;b") == nil && command("c", "ide") == nil
+          && command("c", "cli", "claude") == nil, "only valid Cursor CLI chats get a resume command")
+}
+do {
+    let board = SessionBoard(engine: SessionEngine())
+    let files = ["ide", "cli", "other"].map {
+        SessionBoard.File(key: "cursor:" + $0, path: $0, provider: "cursor", id: $0, mtime: Date())
+    }
+    board.reload(files, read: { id in
+        ["surface": id == "cli" ? "cli" : "ide", "term_bundle": id == "other" ? "" : "com.todesktop.230313mzl4w4u92",
+         "state": "tool", "ts": 100]
+    }, branch: { _ in "" })
+    let rules = SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 900, thinkingWords: [], needsYou: false)
+    _ = board.tick(now: 102, rules: rules, pidAlive: { _ in false }, frontmost: { nil }, owner: { _ in .alive })
+    check(board.sessions.count == 3, "the running editor keeps its active Cursor session")
+    _ = board.tick(now: 103, rules: rules, pidAlive: { _ in false }, frontmost: { nil }, owner: { _ in .dead })
+    check(Set(board.sessions.keys) == ["cursor:cli", "cursor:other"],
+          "after an editor crash only its proven Cursor IDE row is removed before the tool timeout")
+}
+check(Provider.named("cursor").stateDir(home: "/h") == "/h/.claude/control-bar/cursor/state.d",
+      "Cursor hooks have their own session directory")
+do {
+    let cursor = Session(json: ["provider": "cursor", "surface": "ide"], id: "c")
+    check(SessionFormat.canOpen(cursor) && SessionFormat.surfaceTag(cursor) == "IDE",
+          "a native Cursor IDE row opens the editor even without a terminal")
+    check(cursor.modelService.rawValue == "cursor", "an unspecified Cursor model does not spend Claude's quota")
+}
+do {
+    let board = SessionBoard(engine: SessionEngine())
+    let date = Date(timeIntervalSince1970: 1)
+    let files = ["native", "child", "host"].map {
+        SessionBoard.File(key: "cursor:" + $0, path: $0, provider: "cursor", id: $0, mtime: date)
+    }
+    board.reload(files, read: { id in
+        ["t3_thread": "thread", "term_bundle": id == "host" ? "com.t3tools.t3code" : "com.apple.Terminal",
+         "term_program": id == "host" ? "" : "Apple_Terminal", "state": "thinking", "ts": 10000]
+    }, branch: { _ in "" })
+    var thread = Session(json: ["provider": "cursor", "entrypoint": "t3-code", "surface": "t3",
+                                "t3_thread": "thread", "state": "permission", "ts": 1], id: "t3:thread")
+    thread.version = "revision"
+    board.reloadExternal([thread.key: thread], nativeIDs: [thread.key: "native"])
+    let tick = board.tick(now: 10000, rules: .init(soundThreshold: 0, stalePruneAge: 300,
+                                                   thinkingWords: [], needsYou: false), pidAlive: { _ in false },
+                          frontmost: { nil })
+    check(tick.lead?.key == thread.key && tick.lead?.eff == "permission" && board.sessions.count == 2,
+          "T3 supplies the live permission even after the hook age cap and replaces both proven mirrors")
+    check(board.sessions["cursor:child"] != nil, "inheriting a T3 thread id does not merge an independent terminal")
+    board.reloadExternal([:])
+    check(Set(board.sessions.keys) == Set(files.map(\.key)), "ending the T3 snapshot restores the hook rows")
+}
 check(Provider.named("codex").stateDir(home: "/h") == "/h/.claude/control-bar/codex/state.d",
       "Codex sessions live in their own directory")
 check(Provider.named("claude").stateDir(home: "/h") == "/h/.claude/control-bar/state.d",
@@ -5111,11 +5173,12 @@ check(HookInstall.shellAnswer("node not found\n", isExecutable: { _ in true }) =
 // Session files: both agents' directories, keyed so their ids cannot mix, and a reaped session's
 // path computed from its own provider.
 let listedFiles = Provider.stateFiles(home: "/h") { dir in
-    dir.hasSuffix("/codex/state.d") ? ["abc.json", "abc.json.77.tmp"] : ["1.json", "2.tmp"]
+    if dir.hasSuffix("/cursor/state.d") { return ["abc.json"] }
+    return dir.hasSuffix("/codex/state.d") ? ["abc.json", "abc.json.77.tmp"] : ["1.json", "2.tmp"]
 }
-check(listedFiles.map(\.key) == ["claude:1", "codex:abc"], "state files keyed by provider: \(listedFiles.map(\.key))")
-check(listedFiles.last?.path == "/h/.claude/control-bar/codex/state.d/abc.json"
-        && listedFiles.last?.id == "abc", "a Codex file keeps its own directory and id")
+check(listedFiles.map(\.key) == ["claude:1", "codex:abc", "cursor:abc"], "state files keyed by provider: \(listedFiles.map(\.key))")
+check(listedFiles.first { $0.provider == "codex" }?.path == "/h/.claude/control-bar/codex/state.d/abc.json"
+        && listedFiles.first { $0.provider == "codex" }?.id == "abc", "a Codex file keeps its own directory and id")
 check(Provider.statePath(provider: "codex", id: "abc", home: "/h") == "/h/.claude/control-bar/codex/state.d/abc.json"
         && Provider.statePath(provider: "", id: "1", home: "/h") == "/h/.claude/control-bar/state.d/1.json",
       "a session is reaped from its own agent's directory; no provider means Claude")
@@ -5513,6 +5576,12 @@ visibilityDefaults.removePersistentDomain(forName: visibilitySuite)
 // Provider balance and quota parsing use synthetic responses and no credentials.
 do {
     let balance = Data(#"{"is_available":true,"balance_infos":[{"currency":"USD","total_balance":"12.30"}]}"#.utf8)
+    let cursor = try ModelServiceUsage.decode(Data(#"{"billingCycleEnd":"1800000000000","planUsage":{"autoPercentUsed":0,"totalPercentUsed":42.5}}"#.utf8),
+                                              for: .cursor)
+    check(cursor.metrics.map(\.value) == ["43% used", "0% used"]
+          && cursor.metrics.compactMap(\.usedPercent) == [43, 0]
+          && cursor.metrics.first?.resetAt?.timeIntervalSince1970 == 1_800_000_000,
+          "Cursor preserves zero, skips missing windows, and reads billing-cycle milliseconds")
     let deepSeek = try ModelServiceUsage.decode(balance, for: .deepseek)
     check(deepSeek.metrics == [.init(title: "Balance", value: "12.30 USD", resetAt: nil)],
           "DeepSeek balance preserves the displayed currency and amount")
@@ -9390,6 +9459,82 @@ if let data = FileManager.default.contents(atPath: resetResultSeamPath),
 } else {
     check(false, "reset result seam fixture missing at \(resetResultSeamPath) — run the python suite first "
         + "(/usr/bin/python3 -m unittest discover -s tests), it writes build/seam/reset-credit-result.json")
+}
+
+do {
+    let counts = [0, 1, 2, 12, 100]
+    let images = counts.map(MenuBarImage.workingCount)
+    check(images.allSatisfy { $0.size == images[0].size && $0.isTemplate },
+          "the static counter holds its width and follows the menu bar appearance at every count")
+    check(zip(images, counts).allSatisfy { $0.accessibilityDescription == ($1 == 1 ? "1 working session" : "\($1) working sessions") },
+          "the counter reports the exact total, including zero and counts above 99")
+}
+
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try Data("test-environment".utf8).write(to: dir.appendingPathComponent("environment-id"))
+    try Data("{\"pid\":\(getpid())}".utf8).write(to: dir.appendingPathComponent("server-runtime.json"))
+    var db: OpaquePointer?
+    guard sqlite3_open(dir.appendingPathComponent("statev2.sqlite").path, &db) == SQLITE_OK else {
+        fatalError("cannot create T3 test database")
+    }
+    defer { sqlite3_close(db) }
+    let seed = """
+        CREATE TABLE projection_projects(project_id,workspace_root,deleted_at,archived_at);
+        CREATE TABLE orchestration_v2_projection_threads(thread_id,project_id,updated_at,deleted_at,archived_at,payload_json,active_provider_thread_id);
+        CREATE TABLE orchestration_v2_projection_runs(run_id,thread_id,ordinal,provider_thread_id,provider,status,requested_at,completed_at,payload_json);
+        CREATE TABLE orchestration_v2_projection_provider_threads(provider_thread_id,thread_id,driver,payload_json,provider);
+        CREATE TABLE orchestration_v2_projection_runtime_requests(thread_id,node_id,status,kind,payload_json,resolved_at);
+        CREATE TABLE orchestration_v2_projection_nodes(node_id,run_id);
+        INSERT INTO projection_projects VALUES('project','/tmp/test-repo',NULL,NULL);
+        INSERT INTO orchestration_v2_projection_threads VALUES('a','project','2026-12-01T10:00:00Z',NULL,NULL,'{}','pt');
+        INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt','a','cursor','{"nativeThreadRef":{"nativeId":"native-a"}}','custom-cursor');
+        INSERT INTO orchestration_v2_projection_runs VALUES('old','a',1,'pt','custom-cursor','completed','2026-12-01T08:00:00Z','2026-12-01T09:00:00Z','{}');
+        INSERT INTO orchestration_v2_projection_runs VALUES('current','a',2,'pt','custom-cursor','running','2026-12-01T10:00:00Z',NULL,'{}');
+        INSERT INTO orchestration_v2_projection_nodes VALUES('old-node','old'),('new-node','current');
+        INSERT INTO orchestration_v2_projection_runtime_requests VALUES('a','old-node','pending','command','{"responseCapability":{"type":"live"}}',NULL);
+        INSERT INTO orchestration_v2_projection_runtime_requests VALUES('a','new-node','pending','user_input','{"responseCapability":{"type":"message"}}',NULL);
+        """
+    check(sqlite3_exec(db, seed, nil, nil, nil) == SQLITE_OK, "T3 SQLite fixture created")
+    let key = "cursor:t3:a"
+    let live = try T3CursorSnapshot.read(directory: dir, development: false)
+    check(live.sessions[key]?.state == "thinking" && live.nativeIDs[key] == "native-a",
+          "custom Cursor instance counts as working despite an old request and an optional question")
+    check(live.links[key]?.absoluteString == "t3code://threads/test-environment/a",
+          "the link uses the environment from the same directory as the snapshot")
+    sqlite3_exec(db, "UPDATE orchestration_v2_projection_runtime_requests SET payload_json='{}' WHERE node_id='new-node'", nil, nil, nil)
+    let blocked = try T3CursorSnapshot.read(directory: dir, development: true)
+    check(blocked.sessions[key]?.state == "permission" && blocked.links[key]?.scheme == "t3code-dev",
+          "a current blocking request is actionable in the matching development environment")
+    sqlite3_exec(db, "INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt2','a','codex','{}','codex')", nil, nil, nil)
+    sqlite3_exec(db, "INSERT INTO orchestration_v2_projection_runs VALUES('new','a',3,'pt2','codex','running','2026-12-01T11:00:00Z',NULL,'{}')", nil, nil, nil)
+    let switched = try T3CursorSnapshot.read(directory: dir, development: false)
+    check(switched.sessions.isEmpty, "a thread now driven by Codex cannot resurrect its previous Cursor run")
+    sqlite3_exec(db, "UPDATE orchestration_v2_projection_runs SET status='completed' WHERE ordinal=3", nil, nil, nil)
+    let obsolete = try T3CursorSnapshot.read(directory: dir, development: false)
+    check(obsolete.sessions.isEmpty, "a completed newer run supersedes a stale running row")
+    sqlite3_exec(db, "UPDATE orchestration_v2_projection_runs SET status='queued' WHERE ordinal=3", nil, nil, nil)
+    let queued = try T3CursorSnapshot.read(directory: dir, development: false)
+    check(queued.sessions.count == 1, "a future queued message does not hide current work")
+
+    let home = dir.appendingPathComponent("two-servers")
+    let broken = home.appendingPathComponent("userdata")
+    try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+    for name in ["server-runtime.json", "environment-id"] {
+        try FileManager.default.copyItem(at: dir.appendingPathComponent(name), to: broken.appendingPathComponent(name))
+    }
+    try Data("invalid sqlite".utf8).write(to: broken.appendingPathComponent("statev2.sqlite"))
+    try FileManager.default.createSymbolicLink(at: home.appendingPathComponent("dev"), withDestinationURL: dir)
+    let independent = T3CursorSnapshot.read(home: home)
+    check(independent.sessions.count == 1 && independent.links[key]?.scheme == "t3code-dev",
+          "an unreadable production projection cannot hide an independent development session")
+    sqlite3_exec(db, "UPDATE orchestration_v2_projection_runs SET status='completed'", nil, nil, nil)
+    let completed = try T3CursorSnapshot.read(directory: dir, development: false)
+    check(completed.sessions.isEmpty, "completed Cursor history never appears as a live session")
+} catch {
+    check(false, "T3 snapshot fixture failed: \(error)")
 }
 
 print(failures == 0 ? "\nall model checks passed" : "\n\(failures) failed")

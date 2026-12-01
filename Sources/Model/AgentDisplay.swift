@@ -7,9 +7,11 @@
 enum AgentDisplay: String, CaseIterable, Identifiable {
     case claude
     case codex
+    case cursor
     case both
+    case all
     /// The menu bar keeps only its icon: no status, no timer, no limit bars. The panel still lists
-    /// both agents — it is the only place left to look, and a click on the icon is a deliberate ask.
+    /// every agent — it is the only place left to look, and a click on the icon is a deliberate ask.
     case hidden
 
     var id: String { rawValue }
@@ -18,19 +20,17 @@ enum AgentDisplay: String, CaseIterable, Identifiable {
         switch self {
         case .claude: return "Claude Code"
         case .codex: return "Codex"
-        case .both: return "Both"
+        case .cursor: return "Cursor"
+        case .both: return "Claude Code and Codex"
+        case .all: return "All agents"
         case .hidden: return "Hidden"
         }
     }
 
-    /// What applies when nothing has been picked: whatever the app showed before the setting
-    /// existed. That was both agents, which on a Mac without Codex is Claude alone — so the
-    /// default reads "Claude Code" there, and "Both" on a Mac where Codex is installed and its
-    /// sessions were already in the list. An update must not quietly take away rows somebody was
-    /// using. Resolved on every read and never saved, so installing Codex later behaves the way it
-    /// did before this setting: its sessions simply show up.
-    static func resolve(saved: String?, codexInstalled: Bool) -> AgentDisplay {
+    /// Discover a new agent when no choice is saved. An explicit two-agent selection stays intact.
+    static func resolve(saved: String?, codexInstalled: Bool, cursorAvailable: Bool = false) -> AgentDisplay {
         if let saved, let pick = AgentDisplay(rawValue: saved) { return pick }
+        if cursorAvailable { return .all }
         return codexInstalled ? .both : .claude
     }
 
@@ -39,6 +39,8 @@ enum AgentDisplay: String, CaseIterable, Identifiable {
         switch self {
         case .claude: return [Provider.claude.id]
         case .codex: return [Provider.codex.id]
+        case .cursor: return [Provider.cursor.id]
+        case .all: return Set(Provider.sessionProviders.map(\.id))
         case .both: return Set(Provider.all.map(\.id))
         case .hidden: return []
         }
@@ -46,7 +48,7 @@ enum AgentDisplay: String, CaseIterable, Identifiable {
 
     /// The providers the panel lists. Hidden is about the menu bar only; see the case above.
     var panelProviders: Set<String> {
-        self == .hidden ? Set(Provider.all.map(\.id)) : barProviders
+        self == .hidden ? Set(Provider.sessionProviders.map(\.id)) : barProviders
     }
 
     func inBar(_ provider: String) -> Bool { barProviders.contains(provider) }

@@ -27,7 +27,7 @@ enum SessionFormat {
     // Claude's terminal badge needs the one entrypoint that names a terminal: an SDK run or a
     // host this build has never heard of is not a CLI session just because it is nothing else.
     static func surfaceTag(_ s: Session) -> String {
-        if s.provider == "codex" { return surfaceLabel(s.surface) }
+        if s.provider == "codex" || s.provider == "cursor" { return surfaceLabel(s.surface) }
         // "t3-code" is T3 Code running Claude in one of its threads: no terminal, an app's window.
         if s.entrypoint == "claude-desktop" || s.entrypoint == "t3-code" { return surfaceLabel("app") }
         if s.entrypoint.isEmpty { return "" }
@@ -48,6 +48,13 @@ enum SessionFormat {
         case "t3": return "T3"
         default: return ""
         }
+    }
+
+    static func cursorResumeCommand(_ s: Session) -> String? {
+        guard s.provider == "cursor", s.surface == "cli",
+              s.id.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}\z"#, options: .regularExpression) != nil,
+              let directory = HistorySearch.shellPath(s.cwd) else { return nil }
+        return "cd \(directory) && agent --resume \(s.id)"
     }
 
     // The link that opens ONE Codex conversation, or nil when the click belongs somewhere else.
@@ -81,6 +88,7 @@ enum SessionFormat {
     // installed is a question for the system, asked at the click.
     static func canOpen(_ s: Session) -> Bool {
         (s.entrypoint == "t3-code" && !s.t3Thread.isEmpty) || codexThreadURL(s) != nil
+            || (s.provider == "cursor" && s.surface == "ide")
             || s.entrypoint == "claude-desktop" || !s.termBundle.isEmpty || !s.termProgram.isEmpty
     }
 

@@ -57,13 +57,6 @@ enum ServiceUsage {
         @Sendable func finish(_ result: Result<ModelServiceUsage, ModelServiceUsageError>) {
             DispatchQueue.main.async { completion(result) }
         }
-        let endpoint: String
-        switch service {
-        case .deepseek: endpoint = "https://api.deepseek.com/user/balance"
-        case .zai: endpoint = "https://api.z.ai/api/monitor/usage/quota/limit"
-        default: finish(.failure(.unavailable)); return
-        }
-        guard let url = URL(string: endpoint) else { finish(.failure(.unavailable)); return }
         let token: String
         do {
             guard let value = try key(for: service) else { finish(.failure(.keyMissing)); return }
@@ -72,31 +65,64 @@ enum ServiceUsage {
             finish(.failure(.keychainUnavailable))
             return
         }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        request.httpMethod = "GET"
-        request.setValue(service == .deepseek ? "Bearer " + token : token, forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        session.dataTask(with: request) { data, response, error in
-            guard error == nil, let response = response as? HTTPURLResponse else {
-                finish(.failure(.unavailable)); return
-            }
-            if response.statusCode == 401 || response.statusCode == 403 {
-                finish(.failure(.unauthorized)); return
-            }
-            guard response.statusCode == 200 else { finish(.failure(.unavailable)); return }
-            guard let data, data.count <= 1_048_576 else { finish(.failure(.invalidResponse)); return }
+        Task {
             do {
-                finish(.success(try ModelServiceUsage.decode(data, for: service)))
+                finish(.success(try await fetchUsage(for: service, key: token, session: session)))
             } catch let error as ModelServiceUsageError {
                 finish(.failure(error))
             } catch {
-                finish(.failure(.invalidResponse))
+                finish(.failure(.unavailable))
             }
-        }.resume()
+        }
+    }
+
+    static func fetchUsage(for service: ModelService, key: String, session: URLSession) async throws -> ModelServiceUsage {
+        func request(_ endpoint: String, authorization: String, post: Bool = false,
+                     connect: Bool = false) async throws -> Data {
+            var request = URLRequest(url: URL(string: endpoint)!)
+            request.httpMethod = post ? "POST" : "GET"
+            request.setValue(authorization, forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            if post {
+                request.httpBody = Data("{}".utf8)
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
+            if connect {
+                request.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")
+                request.setValue("cli", forHTTPHeaderField: "X-Cursor-Client-Type")
+            }
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw ModelServiceUsageError.unavailable }
+            if [401, 403].contains(http.statusCode) { throw ModelServiceUsageError.unauthorized }
+            guard http.statusCode == 200 else { throw ModelServiceUsageError.unavailable }
+            guard data.count <= 1_048_576 else { throw ModelServiceUsageError.invalidResponse }
+            return data
+        }
+
+        let data: Data
+        switch service {
+        case .deepseek:
+            data = try await request("https://api.deepseek.com/user/balance", authorization: "Bearer " + key)
+        case .zai:
+            data = try await request("https://api.z.ai/api/monitor/usage/quota/limit", authorization: key)
+        case .cursor:
+            let base = "https://api2.cursor.sh"
+            let exchanged = try await request(base + "/auth/exchange_user_api_key",
+                                              authorization: "Bearer " + key, post: true)
+            struct Exchange: Decodable { let accessToken: String }
+            guard let token = try? JSONDecoder().decode(Exchange.self, from: exchanged).accessToken,
+                  !token.isEmpty, token.utf8.allSatisfy({ (33...126).contains($0) })
+            else { throw ModelServiceUsageError.invalidResponse }
+            data = try await request(base + "/aiserver.v1.DashboardService/GetCurrentPeriodUsage",
+                                     authorization: "Bearer " + token, post: true, connect: true)
+        default:
+            throw ModelServiceUsageError.unavailable
+        }
+        return try ModelServiceUsage.decode(data, for: service)
     }
 
     private static func keychainQuery(for service: ModelService) throws -> [String: Any] {
-        guard service == .deepseek || service == .zai, let bundleID = Bundle.main.bundleIdentifier else {
+        guard ServiceUsageBoard.services.contains(service), let bundleID = Bundle.main.bundleIdentifier else {
             throw ModelServiceUsageError.keychainUnavailable
         }
         return [

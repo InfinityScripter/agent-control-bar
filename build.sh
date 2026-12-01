@@ -77,7 +77,7 @@ PLIST
 
 # Bundle the hook scripts (so first-launch self-install works) and the app icon.
 mkdir -p "$STAGE_APP/Contents/Resources"
-cp hooks/update.js hooks/lifecycle.js hooks/install.js hooks/uninstall.js hooks/statusline.sh hooks/statusline.py "$STAGE_APP/Contents/Resources/"
+cp identity.env hooks/cursor.py hooks/cursor-config.js hooks/update.js hooks/lifecycle.js hooks/install.js hooks/uninstall.js hooks/statusline.sh hooks/statusline.py "$STAGE_APP/Contents/Resources/"
 # The MCP half runs out of the bundle in every channel: this copy is the one built with the
 # binary. The plugin's own (paths.json) is only the fallback for a bundle without it.
 mkdir -p "$STAGE_APP/Contents/Resources/scripts"

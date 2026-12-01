@@ -60,6 +60,11 @@ the switch that stops it.
   at least a minute between automatic requests. Each key is sent only to its own service,
   and redirects are refused. Account figures are held in memory. Hide a service in **Model
   services** to pause checks or use **Remove key** to disconnect it.
+- **Cursor subscription usage**, after you add your own Cursor API key in **Connected accounts**.
+  The key stays in macOS Keychain. The app exchanges it for a temporary access token at
+  `https://api2.cursor.sh/auth/exchange_user_api_key` and sends that token to the same host's
+  `DashboardService/GetCurrentPeriodUsage` method. The response supplies usage percentages
+  and the billing-period end. Requests refuse redirects.
 - **One update check a day**: a request to GitHub's public releases API for the latest tag, and
   one to Homebrew's public formulae API for the current cask version. Both only decide whether
   the panel shows an update banner.
@@ -74,7 +79,7 @@ the switch that stops it.
   own preferences so the panel can show it at launch. Switch **Limit reset odds** off in
   Settings → General and this request never happens, and the kept answer is deleted.
 
-GitHub, Homebrew, Anthropic, OpenAI, DeepSeek, Z.ai and whenreset.app see requests sent to their
+GitHub, Homebrew, Anthropic, OpenAI, DeepSeek, Z.ai, Cursor and whenreset.app see requests sent to their
 services. Only the anonymous ping described below goes to the developer. There is no crash reporting
 or analytics kit in the binary. Token counts, costs and transcripts are never part of any request.
 
@@ -310,3 +315,16 @@ in a directory only you can write to.
 
 ---
 Back to the [README](README.md).
+
+
+### Optional local Cursor sessions
+
+**Editor and terminal sessions** adds this app's commands to `~/.cursor/hooks.json`. Cursor
+passes event payloads to a local Python script. It stores session identifiers, project and
+host metadata, timestamps and status in `~/.claude/control-bar/cursor/`. Prompt text, tool
+arguments and results are discarded. Turning the switch off removes the app's entries and
+its local session records.
+
+**Sessions in local T3 Code** reads local thread and run metadata from the running T3 server's
+SQLite database in read-only mode. The monitor holds its snapshot in memory. It does not read
+message bodies or send thread metadata to a server.

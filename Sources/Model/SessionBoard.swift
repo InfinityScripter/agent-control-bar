@@ -55,6 +55,7 @@ final class SessionBoard {
     /// else, so a session cannot leave one of them behind.
     private var mtimes: [String: Date] = [:]
     private var reapedMtimes: [String: Date] = [:]
+    private var mirroredHooks: [String: Session] = [:]
     private var retryReapAt: Double = 0
     private(set) var dismissals: [String: String]
     private var prevState: [String: String] = [:]
@@ -110,6 +111,7 @@ final class SessionBoard {
                 forget(f.key)
                 continue
             }
+            mirroredHooks[f.key] = nil
             s.eff = sessions[f.key]?.eff ?? ""
             s.asyncQuestion = sessions[f.key]?.asyncQuestion ?? false
             // The directory a file was found in settles the provider, whatever the file says: a
@@ -118,6 +120,36 @@ final class SessionBoard {
             s.provider = f.provider
             s.branch = branch(s.cwd)
             sessions[f.key] = s
+        }
+    }
+
+    /// These rows live as long as their host reports them; they have no hook file or process of their own.
+    func reloadExternal(_ snapshot: [String: Session], nativeIDs: [String: String] = [:]) {
+        let conversations = Set(snapshot.keys.compactMap { nativeIDs[$0] }.filter { !$0.isEmpty })
+        let threads = Set(snapshot.values.map(\.t3Thread).filter { !$0.isEmpty })
+        func mirrored(_ s: Session) -> Bool {
+            guard s.provider == "cursor", !s.isT3Cursor else { return false }
+            if conversations.contains(s.id) { return true }
+            // A terminal or editor started from T3 inherits its thread id too.
+            return s.termBundle == "com.t3tools.t3code" && s.termProgram.isEmpty && s.tty.isEmpty
+                && s.surface.isEmpty
+                && threads.contains(s.t3Thread)
+        }
+        for (key, session) in mirroredHooks where !mirrored(session) {
+            sessions[key] = session
+            mirroredHooks[key] = nil
+        }
+        for (key, session) in sessions where mirrored(session) {
+            mirroredHooks[key] = session
+            sessions[key] = nil
+            prevState[key] = nil
+            turnStart[key] = nil
+        }
+        for (key, session) in sessions where session.isT3Cursor && snapshot[key] == nil { forget(key) }
+        for (key, var session) in snapshot {
+            guard dismissals[key] != session.version, sessions[key]?.version != session.version else { continue }
+            session.eff = sessions[key]?.eff ?? ""
+            sessions[key] = session
         }
     }
 
@@ -141,12 +173,12 @@ final class SessionBoard {
             // (closed or crashed terminal, quit app), so an idle-but-open session stays and the
             // icon holds. Pre-upgrade files have no pid (0) — fall back to the idle+age prune so
             // they cannot linger forever. Codex CLI owners override the shared daemon PID when the probe has an answer.
-            let ownership = s.provider == "codex" && s.surface == "cli" && !s.tty.isEmpty
-                ? owner(s) : .unknown
+            let codexTerminal = s.provider == "codex" && s.surface == "cli" && !s.tty.isEmpty
+            let ownership = s.ownedByCursorEditor || codexTerminal ? owner(s) : .unknown
             let dead = ownership == .dead || (ownership != .alive && (s.pid > 0 ? !pidAlive(s.pid)
                                  : (s.eff == "idle" && rules.stalePruneAge > 0
                                     && now - s.ts > rules.stalePruneAge)))
-            if dead {
+            if dead && !s.isT3Cursor {
                 out.reaped.append(s)
                 sessions[key] = s
                 continue
@@ -216,6 +248,7 @@ final class SessionBoard {
             engine.dropCache(forTranscript: gone.transcript)
         }
         sessions[key] = nil
+        mirroredHooks[key] = nil
         mtimes[key] = nil; prevState[key] = nil; words[key] = nil; turnStart[key] = nil
     }
 

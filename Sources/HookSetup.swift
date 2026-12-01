@@ -91,12 +91,7 @@ extension StatusController {
     /// One look, off the main thread: find a node that starts, run the installer with it, and
     /// check the node the hook commands will call. Returns the verdict and a line for the log.
     static func installHooks(installer: String) -> (HookHealth, String) {
-        var (node, rejected) = HookInstall.firstRunning(nodeCandidates())
-        if node == nil, let found = shellNode(), !rejected.contains(where: { $0.path == found }) {
-            let second = HookInstall.firstRunning([found])
-            node = second.node
-            rejected += second.rejected
-        }
+        let (node, rejected) = hookNode()
         let dead = rejected.map { "\($0.path) does not start (\(HookInstall.describe($0.run)))" }
         guard let node else {
             let health = HookInstall.health(rejected: rejected, installer: nil, runtime: nil)
@@ -108,6 +103,51 @@ extension StatusController {
         let said = run.output.trimmingCharacters(in: .whitespacesAndNewlines)
         let trace = dead + ["install.js via \(node): \(run.end)" + (said.isEmpty ? "" : " — " + said)]
         return (health, trace.joined(separator: "; "))
+    }
+
+    private static func hookNode() -> (String?, [HookInstall.Rejected]) {
+        var (node, rejected) = HookInstall.firstRunning(nodeCandidates())
+        if node == nil, let found = shellNode(), !rejected.contains(where: { $0.path == found }) {
+            let second = HookInstall.firstRunning([found])
+            node = second.node
+            rejected += second.rejected
+        }
+        return (node, rejected)
+    }
+
+    /// nil checks the actual configuration when Settings opens.
+    func updateCursorHooks(enabled: Bool?) {
+        guard isInstalledCopy, !cursorHooksBusy else { return }
+        cursorHooksBusy = true
+        cursorHookError = nil
+        settingsStore.refresh()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var installed: Bool?
+            var problem: String?
+            if let node = Self.hookNode().0,
+               let install = Bundle.main.path(forResource: "install", ofType: "js"),
+               let uninstall = Bundle.main.path(forResource: "uninstall", ofType: "js") {
+                if let enabled {
+                    let change = HookInstall.run(node, [enabled ? install : uninstall, "--cursor"], timeout: 20)
+                    if !change.succeeded { problem = "Couldn't update ~/.cursor/hooks.json. Check the file and try again." }
+                }
+                let check = HookInstall.run(node, [install, "--cursor-status"], timeout: 10)
+                switch check.end {
+                case .exited(0): installed = true
+                case .exited(1) where check.output.isEmpty: installed = false
+                default: problem = problem ?? "Couldn't read the Cursor hook configuration."
+                }
+            } else {
+                problem = "The bundled hook installer or Node.js could not be found."
+            }
+            DispatchQueue.main.async { [weak self, installed, problem] in
+                guard let self else { return }
+                self.cursorHooksEnabled = installed
+                self.cursorHookError = problem
+                self.cursorHooksBusy = false
+                self.settingsStore.refresh()
+            }
+        }
     }
 
     /// Where a node may be, in the order they are tried — see HookInstall.nodeCandidates.

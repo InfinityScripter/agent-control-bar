@@ -9,6 +9,7 @@ struct ModelServiceUsage: Equatable {
         let title: String
         let value: String
         let resetAt: Date?
+        var usedPercent: Int? = nil
     }
 
     let metrics: [Metric]
@@ -24,6 +25,9 @@ struct ModelServiceUsage: Equatable {
                 if !balance.is_available {
                     metrics.append(Metric(title: "API calls", value: "Unavailable", resetAt: nil))
                 }
+            case .cursor:
+                let period = try decoder.decode(CursorPeriod.self, from: data)
+                metrics = period.metrics
             case .zai:
                 let response = try decoder.decode(ZaiQuota.self, from: data)
                 if response.code == 401 || response.code == 403 { throw ModelServiceUsageError.unauthorized }
@@ -57,6 +61,28 @@ struct ModelServiceUsage: Equatable {
                                           options: .regularExpression) != nil
                 else { return nil }
                 return Metric(title: "Balance", value: "\(total_balance) \(currency)", resetAt: nil)
+            }
+        }
+    }
+
+    private struct CursorPeriod: Decodable {
+        let metrics: [Metric]
+
+        enum CodingKeys: String, CodingKey { case planUsage, billingCycleEnd }
+        enum Window: String, CodingKey { case totalPercentUsed, autoPercentUsed, apiPercentUsed }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            let usage = try fields.nestedContainer(keyedBy: Window.self, forKey: .planUsage)
+            let end = (try? fields.decode(Double.self, forKey: .billingCycleEnd))
+                ?? (try? fields.decode(String.self, forKey: .billingCycleEnd)).flatMap(Double.init)
+            let reset = end.flatMap { $0.isFinite && $0 > 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil }
+            let windows: [(Window, String)] = [(.totalPercentUsed, "Overall"), (.autoPercentUsed, "Cursor models"),
+                                                (.apiPercentUsed, "Other models")]
+            metrics = windows.compactMap { key, title in
+                guard let percent = try? usage.decode(Double.self, forKey: key), percent.isFinite else { return nil }
+                let used = Int(min(100, max(0, percent)).rounded())
+                return Metric(title: title, value: "\(used)% used", resetAt: reset, usedPercent: used)
             }
         }
     }

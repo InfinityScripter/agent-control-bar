@@ -18,6 +18,7 @@ extension StatusController {
         // app runs — and this is the one screen that lists it, so it is re-read here rather than
         // on a timer or once at launch.
         reloadPetLibrary()
+        updateCursorHooks(enabled: nil)
         let window = settingsWindow ?? makeSettingsWindow()
         settingsWindow = window
         if window.contentViewController == nil { installSettingsPages(in: window) }
