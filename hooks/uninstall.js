@@ -37,6 +37,18 @@ const hooksOnly = process.argv.includes("--hooks-only");
 // On a real uninstall they have to go, though — left behind they point at scripts that were
 // just deleted, and Codex would run a failing hook on every event from then on.
 if (!hooksOnly) {
+  const script = path.join(sbDir, "cursor.py");
+  const ok = require("./cursor-config").configureCursor(home, script, "remove");
+  if (ok) {
+    fs.rmSync(script, { force: true });
+    fs.rmSync(path.join(sbDir, "cursor-identity.env"), { force: true });
+    fs.rmSync(path.join(sbDir, "cursor", "state.d"), { recursive: true, force: true });
+  }
+  if (process.argv.includes("--cursor")) process.exit(ok ? 0 : 1);
+  if (!ok) process.exitCode = 1;
+}
+
+if (!hooksOnly) {
   const codexHooksPath = path.join(home, ".codex", "hooks.json");
   try {
     const file = JSON.parse(fs.readFileSync(codexHooksPath, "utf8"));
@@ -97,7 +109,7 @@ if (!hooksOnly) {
   try { cp.execSync("pkill -x ClaudeControlBar", { stdio: "ignore" }); } catch {}
 }
 
-if (!fs.existsSync(settingsPath)) { console.log("No settings.json; nothing to do."); process.exit(0); }
+if (!fs.existsSync(settingsPath)) { console.log("No settings.json; nothing to do."); process.exit(process.exitCode || 0); }
 
 // Same contract as install.js: fingerprint before, verify before the rename, write through a
 // temp file. Removing hooks is no less destructive than adding them — this path rewrites the

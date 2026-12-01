@@ -59,7 +59,7 @@ struct MenuBarAgent {
                       claudeStatus: LimitsStatus?, oauthLimits: Bool, codex: LimitsSet?,
                       now: Double, hiding hiddenServices: Set<ModelService> = []) -> [MenuBarAgent] {
         let figures = display.limits(claude: claude, codex: codex, forBar: true, hiding: hiddenServices)
-        return Provider.all.filter { display.inBar($0.id) }.map { provider in
+        return Provider.sessionProviders.filter { display.inBar($0.id) }.map { provider in
             let own = board.sessions.values.filter {
                 $0.provider == provider.id && !hiddenServices.contains($0.modelService)
             }
@@ -108,6 +108,38 @@ struct MenuBarMotion {
 /// Composes actual provider icons and gauges. A bounded text column keeps long tool labels and
 /// clocks from overflowing the menu bar.
 struct MenuBarImage {
+    static func workingCount(_ count: Int) -> NSImage {
+        let size = NSSize(width: 20, height: 20)
+        let image = NSImage(size: size, flipped: false) { bounds in
+            let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 1.4, dy: 1.4))
+            if count > 0 {
+                NSColor.black.setStroke()
+                ring.lineWidth = 1.45
+                ring.lineCapStyle = .round
+                // Fit eight rounded dashes to one revolution so the join is even.
+                let pitch = CGFloat.pi * ring.bounds.width / 8
+                ring.setLineDash([pitch * 0.6, pitch * 0.4], count: 2, phase: 0)
+            } else {
+                NSColor.black.withAlphaComponent(0.58).setStroke()
+                ring.lineWidth = 1.1
+            }
+            ring.stroke()
+            let text = (count > 99 ? "99+" : String(count)) as NSString
+            let fontSize: CGFloat = count > 99 ? 7 : (count > 9 ? 9.5 : 11.5)
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold),
+                .foregroundColor: NSColor.black
+            ]
+            let digits = text.size(withAttributes: attributes)
+            text.draw(at: NSPoint(x: (size.width - digits.width) / 2, y: (size.height - digits.height) / 2),
+                      withAttributes: attributes)
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = count == 1 ? "1 working session" : "\(count) working sessions"
+        return image
+    }
+
     struct Block {
         let image: NSImage
         let label: String

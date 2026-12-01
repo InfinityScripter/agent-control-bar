@@ -8,6 +8,24 @@ extension StatusController {
         var agents = MenuBarAgent.shown(agentDisplay, board: board, claude: limits?.set,
                                        claudeStatus: limitsStatus, oauthLimits: oauthLimits,
                                        codex: codexWindows, now: now, hiding: hiddenModelServices)
+        if showWorkingCount && agentDisplay != .hidden {
+            animTimer?.invalidate()
+            animTimer = nil
+            barTimerFPS = 0
+            let count = agents.reduce(0) { $0 + $1.working }
+            let key = "count|\(count)"
+            if barImageKey != key, let button = statusItem.button {
+                let image = MenuBarImage.workingCount(count)
+                button.contentTintColor = nil
+                button.imagePosition = .imageOnly
+                button.attributedTitle = NSAttributedString(string: "")
+                button.image = image
+                button.toolTip = image.accessibilityDescription
+                button.setAccessibilityLabel(image.accessibilityDescription)
+                barImageKey = key
+            }
+            return
+        }
         if agents.isEmpty {
             agents = [MenuBarAgent(provider: .claude, lead: nil, mood: .sleeping, working: 0, gauge: Gauge())]
         }
@@ -18,7 +36,12 @@ extension StatusController {
             let provider = agent.provider.id
             var render = barRenders[provider] ?? BarRender(agent: agent)
             render.agent = agent
-            var chosen: MenuBarIcon? = provider == "claude" ? animStyle : .pet(codexPetID)
+            var chosen: MenuBarIcon?
+            switch agent.provider {
+            case .claude: chosen = animStyle
+            case .codex: chosen = .pet(codexPetID)
+            default: chosen = nil
+            }
             let petRow = PetRow.forSessionState(agent.lead?.eff ?? "idle", provider: provider)
             var ticks: [NSImage]?
             if case .pet(let id) = chosen, let pet = petIconFrames(id: id, provider: provider) {
@@ -75,7 +98,7 @@ extension StatusController {
             let image: NSImage
             if let cached = render.frames[frame] { image = cached }
             else {
-                let icon = iconImage(icon: render.icon, mood: render.agent.mood, ticks: render.ticks,
+                let icon = iconImage(provider: render.agent.provider, icon: render.icon, mood: render.agent.mood, ticks: render.ticks,
                                      color: render.color, frame: frame, animate: render.animate)
                 let badged = render.agent.markedIcon(icon, fallback: render.icon == nil, permissionColor: Self.amber)
                 let size = NSSize(width: Gauge.iconMaxW, height: 18)
@@ -131,7 +154,7 @@ extension StatusController {
             button.image = image
             barImageKey = imageKey
         }
-        let description = agentDisplay == .hidden ? "Open Claude and Codex session panel" : descriptions.joined(separator: "\n")
+        let description = agentDisplay == .hidden ? "Open session panel" : descriptions.joined(separator: "\n")
         if button.toolTip != description { button.toolTip = description; button.setAccessibilityLabel(description) }
     }
 
@@ -170,11 +193,11 @@ extension StatusController {
         list.compactMap { Data(base64Encoded: $0).flatMap(NSImage.init(data:)) }
     }
 
-    func iconImage(icon: MenuBarIcon?, mood: CrabMood, ticks: [NSImage]?,
+    func iconImage(provider: Provider, icon: MenuBarIcon?, mood: CrabMood, ticks: [NSImage]?,
                    color: NSColor?, frame: Int, animate: Bool) -> NSImage {
         if let ticks, !ticks.isEmpty { return ticks[frame % ticks.count] }
         guard let icon else {
-            let symbol = NSImage(systemSymbolName: Provider.codex.glyph, accessibilityDescription: Provider.codex.title)
+            let symbol = NSImage(systemSymbolName: provider.glyph, accessibilityDescription: provider.title)
                 ?? NSImage(size: NSSize(width: 18, height: 18))
             symbol.isTemplate = true
             return symbol

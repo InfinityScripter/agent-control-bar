@@ -1,7 +1,7 @@
 import Foundation
 
 struct ServiceUsageBoard {
-    static let services: [ModelService] = [.deepseek, .zai]
+    static let services: [ModelService] = [.deepseek, .zai, .cursor]
     static let openInterval: TimeInterval = 60
 
     enum Status: Equatable {

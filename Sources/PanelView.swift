@@ -119,7 +119,7 @@ struct PanelView: View {
         if let notice = store.snapshot.limitsNotice { limitsNoticeBlock(notice) }
         if let notice = store.snapshot.codexLimitsNotice { limitsNoticeBlock(notice) }
         let groups = store.snapshot.limitGroups
-        if groups.isEmpty {
+        if groups.isEmpty && !store.snapshot.limitsNote.isEmpty {
             Text(store.snapshot.limitsNote)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
@@ -134,7 +134,7 @@ struct PanelView: View {
             // bare row of cells; a lone Codex one would otherwise show "5 HOURS" and "7 DAYS"
             // that read exactly like Claude's, so it keeps its name.
             limitRow(only, named: only.provider != "claude")
-        } else {
+        } else if groups.count > 1 {
             switch store.snapshot.limitsLayout {
             case .rows:
                 VStack(spacing: 6) {

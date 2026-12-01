@@ -49,6 +49,7 @@ extension StatusController {
             // Codex session can be read is the right one is a rule about the session, and rules
             // about sessions are what the model checks cover.
             threadURL: SessionFormat.codexThreadURL(s),
+            cursorResumeCommand: SessionFormat.cursorResumeCommand(s),
             detail: PanelSessionDetail(
                 model: s.model, dirty: s.dirty, tokens: s.tokens, window: s.window,
                 cost: s.cost, duration: s.duration,
@@ -84,6 +85,8 @@ extension StatusController {
 
     var panelAccountUsage: [ModelService: ServiceUsageBoard.Status] {
         Dictionary(uniqueKeysWithValues: ServiceUsageBoard.services.compactMap { service in
+            if service == .cursor && !agentDisplay.inPanel(Provider.cursor.id) { return nil }
+            if agentDisplay == .cursor && service != .cursor { return nil }
             let status = serviceUsage[service].status
             guard !hiddenModelServices.contains(service), status.hasKey else { return nil }
             return (service, status)
@@ -105,6 +108,7 @@ extension StatusController {
             // is not signed in through the browser OAuth flow (a `setup-token` login lacks the
             // profile scope the endpoint wants). Saying so beats an empty strip, and beats
             // inventing a number.
+            if agentDisplay == .cursor, panelAccountUsage[.cursor] != nil { return ([], "") }
             if !showsAccountLimits(for: Provider.claude.id) {
                 guard showsAccountLimits(for: Provider.codex.id) else { return ([], "No visible account limits") }
                 return ([], codexLimits ? "No Codex limit data yet" : "Codex limits are switched off in Settings")
@@ -167,7 +171,7 @@ extension StatusController {
 
     /// nil while the switch is off, so the card is absent rather than empty.
     func panelResetOdds(now: Double) -> PanelResetOdds? {
-        guard resetOddsOn, !hiddenModelServices.isSuperset(of: [.anthropic, .openai]) else { return nil }
+        guard resetOddsOn, agentDisplay != .cursor, !hiddenModelServices.isSuperset(of: [.anthropic, .openai]) else { return nil }
         let look = ResetOddsLook(odds: resetOdds, fetchedAt: resetOddsFetchedAt, problem: resetOddsProblem, now: now)
         let rows = look.products.filter { !hiddenModelServices.contains(.native(for: $0.id)) }
             .map { Self.resetOddsRow($0, agent: Provider.named($0.id), now: now) }

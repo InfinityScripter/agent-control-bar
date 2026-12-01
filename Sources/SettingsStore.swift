@@ -23,6 +23,9 @@ final class SettingsStore: ObservableObject {
     private struct Live: Equatable {
         let hooksHealth: HookHealth
         let hooksChecking: Bool
+        let cursorHooksEnabled: Bool?
+        let cursorHooksBusy: Bool
+        let cursorHookError: String?
         let codexPresent: Bool
         let codexHooks: CodexHookTrust
         let codexApproveFailed: Bool
@@ -39,7 +42,8 @@ final class SettingsStore: ObservableObject {
 
     func refresh() {
         let next = Live(hooksHealth: hooksHealth, hooksChecking: hooksChecking,
-                        codexPresent: codexPresent, codexHooks: codexHooks,
+                        cursorHooksEnabled: cursorHooksEnabled, cursorHooksBusy: cursorHooksBusy,
+                        cursorHookError: cursorHookError, codexPresent: codexPresent, codexHooks: codexHooks,
                         codexApproveFailed: codexApproveFailed,
                         updateChecking: updateChecking, updateCheckedAt: updateCheckedAt,
                         updateProblem: updateProblem, newerVersion: newerVersion,
@@ -84,6 +88,9 @@ final class SettingsStore: ObservableObject {
         controller?.applyPanelVisibility(PanelVisibility())
     }
 
+    var showWorkingCount: Binding<Bool> {
+        bind({ $0.showWorkingCount }, { $0.applyShowWorkingCount($1) }, or: false)
+    }
     var showTimer: Binding<Bool> {
         bind({ $0.showTimer }, { $0.applyShowTimer($1) }, or: false)
     }
@@ -153,6 +160,18 @@ final class SettingsStore: ObservableObject {
                        listed: controller?.codexHooksListed)
     }
     var codexApproveFailed: Bool { controller?.codexApproveFailed ?? false }
+    var cursorHooksEnabled: Bool? { controller?.cursorHooksEnabled }
+    var cursorHooksBusy: Bool { controller?.cursorHooksBusy ?? false }
+    var cursorHookError: String? { controller?.cursorHookError }
+    func updateCursorHooks(_ enabled: Bool?) { controller?.updateCursorHooks(enabled: enabled) }
+    var t3Cursor: Binding<Bool> {
+        bind({ $0.t3CursorEnabled }, { controller, value in
+            controller.t3CursorEnabled = value
+            UserDefaults.standard.set(value, forKey: "t3CursorEnabled")
+            controller.pollT3Cursor(now: Date().timeIntervalSince1970, force: true)
+        }, or: false)
+    }
+
     func approveCodexHooks() { controller?.approveCodexHooks() }
     func revealCodexHooks() { controller?.revealCodexHooks() }
 
@@ -264,6 +283,12 @@ extension StatusController {
         panelVisibility = visibility
         visibility.save(to: UserDefaults.standard)
         panelStore.refresh()
+    }
+
+    func applyShowWorkingCount(_ on: Bool) {
+        showWorkingCount = on
+        UserDefaults.standard.set(on, forKey: "showWorkingCount")
+        renderMenuBar(now: Date().timeIntervalSince1970)
     }
 
     func applyShowTimer(_ on: Bool) {

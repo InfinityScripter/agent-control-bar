@@ -38,11 +38,25 @@ const pluginOwns = !!(owner && owner.channel === "plugin" && owner.pluginRoot &&
 // Done before the lease check below, unlike the hook registration: the lease decides WHOSE
 // hook entries Claude Code runs, and both channels' Codex entries point at these two copies,
 // so they have to be on disk whoever won.
+const cursorDest = path.join(sbDir, "cursor.py");
+const cursorOnly = process.argv.includes("--cursor");
+if (process.argv.includes("--cursor-status")) {
+  process.exit(require("./cursor-config").configureCursor(home, cursorDest, "status") ? 0 : 1);
+}
 fs.mkdirSync(sbDir, { recursive: true, mode: 0o700 });
-for (const [src, dest] of [["update.js", updateDest], ["lifecycle.js", lifecycleDest]]) {
+const copies = cursorOnly ? [] : [["update.js", updateDest], ["lifecycle.js", lifecycleDest]];
+// Refresh an opted-in installation even when Cursor is closed. Without opt-in, leave it alone.
+if (cursorOnly || fs.existsSync(cursorDest)) {
+  const identity = fs.existsSync(path.join(__dirname, "identity.env")) ? "identity.env" : "../identity.env";
+  copies.push([identity, path.join(sbDir, "cursor-identity.env")], ["cursor.py", cursorDest]);
+}
+for (const [src, dest] of copies) {
   const tmp = `${dest}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, fs.readFileSync(path.join(__dirname, src)), { mode: 0o600 });
   fs.renameSync(tmp, dest);
+}
+if (cursorOnly) {
+  process.exit(require("./cursor-config").configureCursor(home, cursorDest, "install") ? 0 : 1);
 }
 
 const shellQuote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;

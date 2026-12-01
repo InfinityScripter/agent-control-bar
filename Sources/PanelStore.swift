@@ -394,6 +394,7 @@ struct PanelSession: Equatable, Identifiable {
     /// only Codex's desktop app has such a link, and only for sessions it is the right place for.
     /// Nil means the ordinary rules apply — raise the terminal or the editor it runs in.
     let threadURL: URL?
+    let cursorResumeCommand: String?
     let detail: PanelSessionDetail
     var modelService: ModelService? = nil
 
@@ -585,6 +586,7 @@ extension PanelSnapshot {
     init(_ c: StatusController, mcp: PanelMCP, update: PanelUpdate?) {
         let now = Date().timeIntervalSince1970
         visibility = c.panelVisibility
+        if c.agentDisplay == .cursor { visibility.mcp = false }
         width = c.boxWidth
         contentCap = c.panelContentCap
         sessions = c.panelSessions(now: now)

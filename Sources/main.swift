@@ -24,6 +24,15 @@ final class StatusController: NSObject, NSWindowDelegate {
     /// session file — so a count above zero means Codex is writing down less than it would, and
     /// with the whole set unapproved it writes down nothing at all.
     var codexHooksUntrusted = 0
+    var cursorHooksEnabled: Bool?
+    var cursorHooksBusy = false
+    var cursorHookError: String?
+    var t3CursorSnapshot = T3CursorSnapshot()
+    var t3CursorSessions: [String: Session] { t3CursorSnapshot.sessions }
+    var t3CursorNativeIDs: [String: String] { t3CursorSnapshot.nativeIDs }
+    var t3CursorPollID: UUID?
+    var nextT3CursorPoll: Double = 0
+    var t3CursorEnabled = UserDefaults.standard.bool(forKey: "t3CursorEnabled")
     /// How many of this app's hooks Codex lists at all, from the same file. Nil when the file was
     /// written before the count was recorded — see CodexHookTrust.
     var codexHooksListed: Int?
@@ -132,6 +141,7 @@ final class StatusController: NSObject, NSWindowDelegate {
             return SessionBoard(engine: SessionEngine())
         }
     }()
+    var cursorEditorSeenAt = -Double.infinity
     var sessionOwners: RunningProcesses.CodexSnapshot?
     var sessionOwnerProbeRunning = false
     var lastSessionOwnerProbe: Double = 0
@@ -243,6 +253,7 @@ final class StatusController: NSObject, NSWindowDelegate {
     var iconPreviewCache: [(icon: MenuBarIcon, name: String, frames: [NSImage])] = []
     var petIconCache: [String: PetIconFrames?] = [:]
     var panelVisibility = PanelVisibility()
+    var showWorkingCount = false
     var showTimer = false
     var iconSystem = false // false = brand Orange; true = adaptive black/white (template image)
     var useThinkingWords = true     // rotate a playful verb ("Manifesting…") in place of "Thinking…"
@@ -267,7 +278,9 @@ final class StatusController: NSObject, NSWindowDelegate {
     var agentChoice: String?
     var hiddenModelServices: Set<ModelService> = []
     var agentDisplay: AgentDisplay {
-        AgentDisplay.resolve(saved: agentChoice, codexInstalled: codexInstalled)
+        let cursorAvailable = cursorHooksEnabled == true || t3CursorEnabled || serviceUsage[.cursor].status.hasKey
+            || sessions.values.contains { $0.provider == Provider.cursor.id }
+        return AgentDisplay.resolve(saved: agentChoice, codexInstalled: codexInstalled, cursorAvailable: cursorAvailable)
     }
     var analytics = true            // the anonymous daily ping (Sources/Analytics.swift); env var and endpoint also gate it
     var resetOddsOn = true          // whenreset.app's odds of an early limit reset
@@ -332,6 +345,7 @@ final class StatusController: NSObject, NSWindowDelegate {
         super.init()
         let d = UserDefaults.standard
         panelVisibility = PanelVisibility(defaults: d)
+        showWorkingCount = d.bool(forKey: "showWorkingCount")
         if d.object(forKey: "showTimer") != nil { showTimer = d.bool(forKey: "showTimer") }
         if d.object(forKey: "iconSystem") != nil { iconSystem = d.bool(forKey: "iconSystem") }
         if d.object(forKey: "thinkingWords") != nil { useThinkingWords = d.bool(forKey: "thinkingWords") }

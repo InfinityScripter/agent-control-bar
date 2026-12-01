@@ -102,7 +102,7 @@ extension StatusController {
     }
 
     // The listing reloadSessions() just made, not a second contentsOfDirectory for the same answer.
-    func sessionCount() -> Int { board.fileCount }
+    func sessionCount() -> Int { board.fileCount + t3CursorSessions.count }
 
     /// Is an agent itself running, whatever it has or has not written to disk?
     ///
@@ -136,7 +136,7 @@ extension StatusController {
         let monitorsAccount = ServiceUsageBoard.services.contains {
             !hiddenModelServices.contains($0) && serviceUsage[$0].status.hasKey
         }
-        guard idleQuit.step(now: Date(), inUse: inUse, needed: sessionCount() > 0 || desktopRunning || monitorsAccount)
+        guard idleQuit.step(now: Date(), inUse: inUse, needed: sessionCount() > 0 || desktopRunning || monitorsAccount || t3CursorEnabled)
                 == .confirm else { return }
         // The process table gets the last word. A session whose hooks never fired — no node
         // on the PATH, hooks switched off, settings sources that skip the user's file —
