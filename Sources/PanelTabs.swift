@@ -229,65 +229,8 @@ struct PanelSessionRow: View {
                         // too, and the clock at the end of it was the first thing to go:
                         // "main · Running command…" with no elapsed time at all.
                         VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 6) {
-                                // Claude rows keep the original uncluttered label. Other agents get a
-                                // compact glyph so the project and surface can still fit on this line.
-                                if session.provider == Provider.codex.id {
-                                    let provider = Provider.named(session.provider)
-                                    Image(systemName: provider.glyph)
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(.secondary)
-                                        .help(provider.title + " session")
-                                }
-                                Text(session.name)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                if let question = session.questionLabel {
-                                    PanelTag(text: question).fixedSize()
-                                        .help(Session.asyncQuestionHint)
-                                }
-                                Spacer(minLength: 0)
-                                if let pct = session.pct {
-                                    Text("\(session.assumed ? "~" : "")\(pct)%")
-                                        .font(.system(size: 12).monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize()
-                                }
-                                if isCursor {
-                                    Text(session.tag.isEmpty ? "Cursor" : "Cursor · " + session.tag)
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundStyle(.primary.opacity(0.78))
-                                        .fixedSize()
-                                } else if !session.tag.isEmpty {
-                                    PanelTag(text: session.tag).fixedSize()
-                                }
-                            }
-                            HStack(spacing: 5) {
-                                // Two texts, not `activityText` in one. In one, a long branch cut
-                                // the line from its end: "codex/release-0.28.0 · Running co…",
-                                // and the status and the clock are what the line is read for. So
-                                // the branch gives way, from its middle, and they keep their
-                                // width. By priority rather than a fixed size: the status word
-                                // is the hook's label or one of the thinking words, and a long
-                                // one held rigid would push the service tag off the row. Digits
-                                // of one width, or the clock would move the branch's cut every
-                                // second; it still moves when the clock gains a digit.
-                                HStack(spacing: 0) {
-                                    if !session.branch.isEmpty {
-                                        Text(session.branch).truncationMode(.middle)
-                                        if isCursor { Spacer(minLength: 6) }
-                                        else { Text(" · ").layoutPriority(1) }
-                                    }
-                                    Text(session.progressText).monospacedDigit().layoutPriority(1)
-                                }
-                                .font(.system(size: 11, weight: session.eff == "permission" ? .semibold : .regular))
-                                .foregroundStyle(session.eff == "permission" ? Color.primary : Color.primary.opacity(0.78))
-                                .lineLimit(1)
-                                if let service = session.serviceLabel {
-                                    PanelTag(text: service).fixedSize()
-                                }
-                            }
+                            titleLine
+                            statusLine
                         }
                     }
                     .contentShape(Rectangle())
@@ -311,29 +254,7 @@ struct PanelSessionRow: View {
 
             if open {
                 PanelSessionDetailView(detail: session.detail, pct: session.pct, assumed: session.assumed)
-                VStack(alignment: .leading, spacing: 5) {
-                    if let command = session.cursorResumeCommand {
-                        Button { store.copyToPasteboard(command) } label: {
-                            Label("Copy resume command", systemImage: "doc.on.doc")
-                                .foregroundStyle(.primary)
-                        }
-                        .buttonStyle(PanelButtonStyle())
-                        .help("Copy the terminal command to resume this Cursor chat in its project")
-                    }
-                    Button { store.dismissSession(session) } label: {
-                        Text("Remove from list")
-                            .foregroundStyle(isCursor ? Color.primary.opacity(0.78) : .secondary)
-                    }
-                    .buttonStyle(PanelButtonStyle())
-                    .accessibilityLabel("Remove \(session.name) from list")
-                    Text("Hides this status until new activity. The chat and process stay open.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(isCursor ? Color.primary.opacity(0.78) : .secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 9)
+                detailActions
             }
         }
         .background(session.eff == "permission"
@@ -344,8 +265,103 @@ struct PanelSessionRow: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel((isCursor ? "Cursor " + session.tag + ", " : "") + "\(session.name), \(session.subtitle)"
-            + (session.pct.map { ", context \($0)%" } ?? ""))
+        .accessibilityLabel(rowAccessibilityLabel)
+    }
+
+    private var titleLine: some View {
+        HStack(spacing: 6) {
+            // Claude rows keep the original uncluttered label. Other agents get a
+            // compact glyph so the project and surface can still fit on this line.
+            if session.provider == Provider.codex.id {
+                let provider = Provider.named(session.provider)
+                Image(systemName: provider.glyph)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .help(provider.title + " session")
+            }
+            Text(session.name)
+                .font(.system(size: 13, weight: .medium))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if let question = session.questionLabel {
+                PanelTag(text: question).fixedSize()
+                    .help(Session.asyncQuestionHint)
+            }
+            Spacer(minLength: 0)
+            if let pct = session.pct {
+                Text("\(session.assumed ? "~" : "")\(pct)%")
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            if isCursor {
+                Text(session.tag.isEmpty ? "Cursor" : "Cursor · " + session.tag)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.primary.opacity(0.78))
+                    .fixedSize()
+            } else if !session.tag.isEmpty {
+                PanelTag(text: session.tag).fixedSize()
+            }
+        }
+    }
+
+    private var statusLine: some View {
+        HStack(spacing: 5) {
+            // Two texts, not `activityText` in one. In one, a long branch cut
+            // the line from its end: "codex/release-0.28.0 · Running co…",
+            // and the status and the clock are what the line is read for. So
+            // the branch gives way, from its middle, and they keep their
+            // width. By priority rather than a fixed size: the status word
+            // is the hook's label or one of the thinking words, and a long
+            // one held rigid would push the service tag off the row. Digits
+            // of one width, or the clock would move the branch's cut every
+            // second; it still moves when the clock gains a digit.
+            HStack(spacing: 0) {
+                if !session.branch.isEmpty {
+                    Text(session.branch).truncationMode(.middle)
+                    if isCursor { Spacer(minLength: 6) }
+                    else { Text(" · ").layoutPriority(1) }
+                }
+                Text(session.progressText).monospacedDigit().layoutPriority(1)
+            }
+            .font(.system(size: 11, weight: session.eff == "permission" ? .semibold : .regular))
+            .foregroundStyle(session.eff == "permission" ? Color.primary : Color.primary.opacity(0.78))
+            .lineLimit(1)
+            if let service = session.serviceLabel {
+                PanelTag(text: service).fixedSize()
+            }
+        }
+    }
+
+    private var detailActions: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let command = session.cursorResumeCommand {
+                Button { store.copyToPasteboard(command) } label: {
+                    Label("Copy resume command", systemImage: "doc.on.doc")
+                        .foregroundStyle(.primary)
+                }
+                .buttonStyle(PanelButtonStyle())
+                .help("Copy the terminal command to resume this Cursor chat in its project")
+            }
+            Button { store.dismissSession(session) } label: {
+                Text("Remove from list")
+                    .foregroundStyle(isCursor ? Color.primary.opacity(0.78) : .secondary)
+            }
+            .buttonStyle(PanelButtonStyle())
+            .accessibilityLabel("Remove \(session.name) from list")
+            Text("Hides this status until new activity. The chat and process stay open.")
+                .font(.system(size: 10))
+                .foregroundStyle(isCursor ? Color.primary.opacity(0.78) : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 9)
+    }
+
+    private var rowAccessibilityLabel: String {
+        (isCursor ? "Cursor " + session.tag + ", " : "") + "\(session.name), \(session.subtitle)"
+            + (session.pct.map { ", context \($0)%" } ?? "")
     }
 
     /// What stands at the head of the row. A pet says more than the dot and the spinner together —
