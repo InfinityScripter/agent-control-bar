@@ -585,33 +585,34 @@ extension PanelSnapshot {
     /// every server and tool; reading the installed bundle's Info.plist off disk).
     init(_ c: StatusController, mcp: PanelMCP, update: PanelUpdate?) {
         let now = Date().timeIntervalSince1970
+        let agents = c.agentDisplay
         visibility = c.panelVisibility
-        if c.agentDisplay == .cursor { visibility.mcp = false }
+        if !Provider.all.contains(where: { agents.inPanel($0.id) }) { visibility.mcp = false }
         width = c.boxWidth
         contentCap = c.panelContentCap
         sessions = c.panelSessions(now: now)
-        hiddenModelServices = c.hiddenModelServices
+        hiddenModelServices = agents.hiddenServices
         accountUsage = c.panelAccountUsage
-        offersClaudeHistory = c.agentDisplay.inPanel(Provider.claude.id)
+        offersClaudeHistory = agents.inPanel(Provider.claude.id)
         claudeHistory = c.claudeHistory
         if case .loaded = claudeHistory {
             let running = c.sessions.values.filter { $0.provider == Provider.claude.id }
-            let (hidden, shown) = (running.filter { c.hiddenModelServices.contains($0.modelService) },
-                                   running.filter { !c.hiddenModelServices.contains($0.modelService) })
+            let (hidden, shown) = (running.filter { agents.hiddenServices.contains($0.modelService) },
+                                   running.filter { !agents.hiddenServices.contains($0.modelService) })
             liveClaudeIDs = Set(shown.map(\.id))
             focusableClaudeIDs = Set(shown.filter(\.hasFocusTarget).map(\.id))
             hiddenLiveClaudeIDs = Set(hidden.map(\.id))
         }
-        offersCodexHistory = c.agentDisplay.inPanel(Provider.codex.id) && c.codexInstalled
+        offersCodexHistory = agents.inPanel(Provider.codex.id) && c.codexInstalled
         codexHistory = c.codexHistory
         if case .loaded = codexHistory {
             liveCodexIDs = Set(c.sessions.values.lazy.filter { $0.provider == Provider.codex.id }.map(\.id))
         }
         sessionDismissalError = c.sessionDismissalError
         offerOpenClaude = SessionRows.offersOpenClaude(rows: sessions.count, desktopRunning: c.desktopRunning,
-                                                       agents: c.agentDisplay)
+                                                       agents: agents)
         // Every session the app knows about, not the rows above — SessionRows says why.
-        codexHooksBlocked = SessionRows.codexHooksBlocked(untrusted: c.codexHooksUntrusted, agents: c.agentDisplay,
+        codexHooksBlocked = SessionRows.codexHooksBlocked(untrusted: c.codexHooksUntrusted, agents: agents,
                                                           sessions: Array(c.sessions.values))
         codexHooksUntrusted = c.codexHooksUntrusted
         codexHooksChecking = c.codexHooksChecking

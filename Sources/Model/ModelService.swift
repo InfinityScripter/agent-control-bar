@@ -1,6 +1,6 @@
 /// The model endpoint used by a session, independently of the agent that hosts it.
 enum ModelService: String, CaseIterable, Identifiable {
-    case anthropic, openai, deepseek, zai, cursor, openrouter, custom
+    case anthropic, openai, cursor, deepseek, zai, openrouter, custom
 
     var id: String { rawValue }
 
@@ -13,6 +13,14 @@ enum ModelService: String, CaseIterable, Identifiable {
         case .zai: return "Z.ai"
         case .openrouter: return "OpenRouter"
         case .custom: return "Other services"
+        }
+    }
+
+    var selectionTitle: String {
+        switch self {
+        case .anthropic: return "Claude Code (Anthropic)"
+        case .openai: return "Codex (OpenAI)"
+        default: return title
         }
     }
 

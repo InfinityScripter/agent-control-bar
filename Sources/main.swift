@@ -253,7 +253,7 @@ final class StatusController: NSObject, NSWindowDelegate {
     var iconPreviewCache: [(icon: MenuBarIcon, name: String, frames: [NSImage])] = []
     var petIconCache: [String: PetIconFrames?] = [:]
     var panelVisibility = PanelVisibility()
-    var showWorkingCount = false
+    var menuBarAppearance = MenuBarAppearance(defaults: .standard)
     var showTimer = false
     var iconSystem = false // false = brand Orange; true = adaptive black/white (template image)
     var useThinkingWords = true     // rotate a playful verb ("Manifesting…") in place of "Thinking…"
@@ -273,14 +273,15 @@ final class StatusController: NSObject, NSWindowDelegate {
     /// Which provider the switcher layout is showing. Remembered across opens: someone who
     /// switched to Codex was answering "how much Codex have I got left", not this once.
     var limitsProvider = "claude"
-    /// Which agents the bar and the panel show, as saved, or nil when nobody has picked: the
-    /// default then follows whether Codex is installed — see AgentDisplay.resolve.
-    var agentChoice: String?
-    var hiddenModelServices: Set<ModelService> = []
-    var agentDisplay: AgentDisplay {
-        let cursorAvailable = cursorHooksEnabled == true || t3CursorEnabled || serviceUsage[.cursor].status.hasKey
+    var subscriptionSelection = SubscriptionSelection(defaults: .standard)
+    var hiddenModelServices: Set<ModelService> { agentDisplay.hiddenServices }
+    private var cursorAvailable: Bool {
+        cursorHooksEnabled == true || t3CursorEnabled || serviceUsage[.cursor].status.hasKey
             || sessions.values.contains { $0.provider == Provider.cursor.id }
-        return AgentDisplay.resolve(saved: agentChoice, codexInstalled: codexInstalled, cursorAvailable: cursorAvailable)
+    }
+    var agentDisplay: AgentDisplay {
+        subscriptionSelection.display(codexInstalled: codexInstalled, cursorAvailable: cursorAvailable,
+                                      iconOnly: menuBarAppearance == .iconOnly)
     }
     var analytics = true            // the anonymous daily ping (Sources/Analytics.swift); env var and endpoint also gate it
     var resetOddsOn = true          // whenreset.app's odds of an early limit reset
@@ -345,7 +346,6 @@ final class StatusController: NSObject, NSWindowDelegate {
         super.init()
         let d = UserDefaults.standard
         panelVisibility = PanelVisibility(defaults: d)
-        showWorkingCount = d.bool(forKey: "showWorkingCount")
         if d.object(forKey: "showTimer") != nil { showTimer = d.bool(forKey: "showTimer") }
         if d.object(forKey: "iconSystem") != nil { iconSystem = d.bool(forKey: "iconSystem") }
         if d.object(forKey: "thinkingWords") != nil { useThinkingWords = d.bool(forKey: "thinkingWords") }
@@ -355,8 +355,6 @@ final class StatusController: NSObject, NSWindowDelegate {
         exactTerminalFocus = d.bool(forKey: "exactTerminalFocus")   // absent = off, which is the default
         if let s = d.string(forKey: "limitsLayout"), let l = PanelLimitsLayout(rawValue: s) { limitsLayout = l }
         if let s = d.string(forKey: "limitsProvider") { limitsProvider = s }
-        agentChoice = d.string(forKey: "agentDisplay")
-        hiddenModelServices = Set((d.stringArray(forKey: "hiddenModelServices") ?? []).compactMap(ModelService.init(rawValue:)))
         if d.object(forKey: "analytics") != nil { analytics = d.bool(forKey: "analytics") }
         if d.object(forKey: "resetOdds") != nil { resetOddsOn = d.bool(forKey: "resetOdds") }
         loadResetOddsCache()

@@ -22,7 +22,7 @@ extension StatusController {
             return s
         }
         return SessionRows.visible(Array(known.values), now: now, agents: agentDisplay,
-                                   hiding: hiddenModelServices, stalePruneAge: stalePruneAge)
+                                   stalePruneAge: stalePruneAge)
             .compactMap { known[$0] }
             .map { panelSession($0, now: now) }
     }
@@ -76,7 +76,7 @@ extension StatusController {
     /// Nothing is said during the first look after launch: it takes a fraction of a second, and a
     /// "checking" line that flashes on every launch would teach the reader to ignore the block.
     func panelHooks() -> PanelHooks? {
-        guard let problem = hookHealth.problem else { return nil }
+        guard agentDisplay.inPanel(Provider.claude.id), let problem = hookHealth.problem else { return nil }
         return PanelHooks(title: problem.title, reason: problem.reason, hint: problem.hint,
                           checking: hookCheckRunning)
     }
@@ -84,11 +84,10 @@ extension StatusController {
     // MARK: limits
 
     var panelAccountUsage: [ModelService: ServiceUsageBoard.Status] {
-        Dictionary(uniqueKeysWithValues: ServiceUsageBoard.services.compactMap { service in
-            if service == .cursor && !agentDisplay.inPanel(Provider.cursor.id) { return nil }
-            if agentDisplay == .cursor && service != .cursor { return nil }
+        let hidden = hiddenModelServices
+        return Dictionary(uniqueKeysWithValues: ServiceUsageBoard.services.compactMap { service in
             let status = serviceUsage[service].status
-            guard !hiddenModelServices.contains(service), status.hasKey else { return nil }
+            guard !hidden.contains(service), status.hasKey else { return nil }
             return (service, status)
         })
     }
@@ -108,9 +107,10 @@ extension StatusController {
             // is not signed in through the browser OAuth flow (a `setup-token` login lacks the
             // profile scope the endpoint wants). Saying so beats an empty strip, and beats
             // inventing a number.
-            if agentDisplay == .cursor, panelAccountUsage[.cursor] != nil { return ([], "") }
-            if !showsAccountLimits(for: Provider.claude.id) {
-                guard showsAccountLimits(for: Provider.codex.id) else { return ([], "No visible account limits") }
+            if !agentDisplay.inPanel(Provider.claude.id) {
+                guard agentDisplay.inPanel(Provider.codex.id) else {
+                    return ([], panelAccountUsage.isEmpty ? "No visible account limits" : "")
+                }
                 return ([], codexLimits ? "No Codex limit data yet" : "Codex limits are switched off in Settings")
             }
             return ([], LimitsStatus.emptyStripText(limitsStatus, oauthLimits: oauthLimits))
@@ -151,16 +151,12 @@ extension StatusController {
     /// The block over the strip when the last poll brought no figures, or nil while there is
     /// nothing to explain.
     func panelLimitsNotice(now: Double, provider: String = "claude") -> PanelLimitsNotice? {
-        guard showsAccountLimits(for: provider) else { return nil }
+        guard agentDisplay.inPanel(provider) else { return nil }
         let codex = provider == "codex"
         return LimitsStatus.notice(codex ? codexLimitsStatus : limitsStatus,
                                    oauthLimits: codex ? codexLimits : oauthLimits,
                                    figuresTs: codex ? codexWindows?.ts : limits?.ts, now: now, provider: provider)
             .map { PanelLimitsNotice(title: $0.title, hint: $0.hint, offerSignIn: $0.offerSignIn) }
-    }
-
-    private func showsAccountLimits(for provider: String) -> Bool {
-        agentDisplay.inPanel(provider) && !hiddenModelServices.contains(.native(for: provider))
     }
 
     static func age(of ts: Double, now: Double) -> String {
@@ -171,9 +167,10 @@ extension StatusController {
 
     /// nil while the switch is off, so the card is absent rather than empty.
     func panelResetOdds(now: Double) -> PanelResetOdds? {
-        guard resetOddsOn, agentDisplay != .cursor, !hiddenModelServices.isSuperset(of: [.anthropic, .openai]) else { return nil }
+        let agents = agentDisplay
+        guard resetOddsOn, Provider.all.contains(where: { agents.inPanel($0.id) }) else { return nil }
         let look = ResetOddsLook(odds: resetOdds, fetchedAt: resetOddsFetchedAt, problem: resetOddsProblem, now: now)
-        let rows = look.products.filter { !hiddenModelServices.contains(.native(for: $0.id)) }
+        let rows = look.products.filter { agents.inPanel($0.id) }
             .map { Self.resetOddsRow($0, agent: Provider.named($0.id), now: now) }
         return PanelResetOdds(state: look.state, rows: rows, stale: look.stale, note: look.note)
     }

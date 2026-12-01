@@ -6,12 +6,10 @@ import Cocoa
 // directory of fixture files with no controller, no status item and no backend at all.
 
 extension StatusController {
-    /// The providers the Usage window shows: the panel's own answer, so the agents setting and a
-    /// hidden model service mean the same in both.
+    /// Usage has native account figures for the selected Claude and Codex subscriptions.
     var usageProviders: [String] {
-        Provider.all.map(\.id).filter {
-            agentDisplay.inPanel($0) && !hiddenModelServices.contains(.native(for: $0))
-        }
+        let agents = agentDisplay
+        return Provider.all.map(\.id).filter(agents.inPanel)
     }
 
     /// The window's picture from the live state. The limits are the very values the panel draws
