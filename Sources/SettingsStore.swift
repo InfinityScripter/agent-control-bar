@@ -36,6 +36,7 @@ final class SettingsStore: ObservableObject {
         let updateOffer: UpdateOffer
         let limitsPollStatus: String
         let serviceAccounts: [ServiceUsageBoard.Account]
+        let hiddenServices: Set<ModelService>
         let notificationsDenied: Bool
     }
     private var live: Live?
@@ -49,7 +50,7 @@ final class SettingsStore: ObservableObject {
                         updateProblem: updateProblem, newerVersion: newerVersion,
                         updateOffer: updateOffer, limitsPollStatus: limitsPollStatus,
                         serviceAccounts: ServiceUsageBoard.services.map { serviceAccount($0) },
-                        notificationsDenied: notificationsDenied)
+                        hiddenServices: controller?.hiddenModelServices ?? [], notificationsDenied: notificationsDenied)
         guard next != live else { return }
         live = next
         objectWillChange.send()
@@ -88,8 +89,8 @@ final class SettingsStore: ObservableObject {
         controller?.applyPanelVisibility(PanelVisibility())
     }
 
-    var showWorkingCount: Binding<Bool> {
-        bind({ $0.showWorkingCount }, { $0.applyShowWorkingCount($1) }, or: false)
+    var menuBarAppearance: Binding<MenuBarAppearance> {
+        bind({ $0.menuBarAppearance }, { $0.applyMenuBarAppearance($1) }, or: .agentIcons)
     }
     var showTimer: Binding<Bool> {
         bind({ $0.showTimer }, { $0.applyShowTimer($1) }, or: false)
@@ -122,11 +123,6 @@ final class SettingsStore: ObservableObject {
     }
     var exactTerminalFocus: Binding<Bool> {
         bind({ $0.exactTerminalFocus }, { $0.applyExactTerminalFocus($1) }, or: false)
-    }
-    /// Which agents the menu bar and the panel show. The fallback is the one the controller would
-    /// resolve to on a Mac without Codex; like every fallback here it is never actually shown.
-    var agentDisplay: Binding<AgentDisplay> {
-        bind({ $0.agentDisplay }, { $0.applyAgentDisplay($1) }, or: .claude)
     }
     func modelServiceVisible(_ service: ModelService) -> Binding<Bool> {
         bind({ !$0.hiddenModelServices.contains(service) },
@@ -285,9 +281,9 @@ extension StatusController {
         panelStore.refresh()
     }
 
-    func applyShowWorkingCount(_ on: Bool) {
-        showWorkingCount = on
-        UserDefaults.standard.set(on, forKey: "showWorkingCount")
+    func applyMenuBarAppearance(_ appearance: MenuBarAppearance) {
+        menuBarAppearance = appearance
+        UserDefaults.standard.set(appearance.rawValue, forKey: "menuBarAppearance")
         renderMenuBar(now: Date().timeIntervalSince1970)
     }
 
@@ -381,20 +377,9 @@ extension StatusController {
         + "You can take it back at any time in System Settings → Privacy & Security → Automation. "
         + "Saying no also switches this off, so clicks go back to raising the terminal app."
 
-    /// Saved as soon as it is picked, even when it equals the default: a pick is a decision, and it
-    /// must not start following Codex being installed or removed the way the unpicked default does.
-    /// Rendering and panel republishing apply the pick without another session tick or sound edge.
-    func applyAgentDisplay(_ pick: AgentDisplay) {
-        agentChoice = pick.rawValue
-        UserDefaults.standard.set(pick.rawValue, forKey: "agentDisplay")
-        renderMenuBar(now: Date().timeIntervalSince1970)
-        refreshCounts()
-    }
-
     func applyModelServiceVisibility(_ service: ModelService, visible: Bool) {
-        if visible { hiddenModelServices.remove(service) }
-        else { hiddenModelServices.insert(service) }
-        UserDefaults.standard.set(hiddenModelServices.map(\.rawValue).sorted(), forKey: "hiddenModelServices")
+        let current = agentDisplay
+        subscriptionSelection.set(service, visible: visible, in: current, defaults: .standard)
         if visible, ServiceUsageBoard.services.contains(service) {
             refreshServiceUsage(service)
         }

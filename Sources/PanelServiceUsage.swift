@@ -5,7 +5,8 @@ struct PanelServiceUsage: View {
     let status: ServiceUsageBoard.Status
 
     var body: some View {
-        PanelSectionTitle(text: service == .zai ? "Z.ai Coding Plan" : service.title) {
+        PanelSectionTitle(text: service == .zai ? "Z.ai Coding Plan" : service.title,
+                          provider: service == .cursor ? Provider.cursor.id : nil) {
             if case .ready(_, let measuredAt) = status {
                 Text(measuredAt.formatted(.relative(presentation: .named)))
                     .font(.system(size: 10))
@@ -14,12 +15,13 @@ struct PanelServiceUsage: View {
         }
         switch status {
         case .ready(let usage, _):
+            let now = Date()
             PanelCard {
                 VStack(spacing: 0) {
                     ForEach(Array(usage.metrics.enumerated()), id: \.offset) { i, metric in
                         if i > 0 { PanelHairline() }
                         if service == .cursor, let used = metric.usedPercent {
-                            cursorWindow(metric, used: used)
+                            cursorWindow(metric, used: used, now: now)
                         } else {
                             metricRow(metric)
                         }
@@ -27,7 +29,7 @@ struct PanelServiceUsage: View {
                     // Every Cursor window belongs to the same billing cycle.
                     if service == .cursor, let reset = usage.metrics.first?.resetAt {
                         PanelHairline()
-                        Text(reset > Date() ? "Resets \(reset.formatted(date: .abbreviated, time: .shortened))"
+                        Text(reset > now ? "Resets \(reset.formatted(date: .abbreviated, time: .shortened))"
                                            : "Cycle ended \(reset.formatted(date: .abbreviated, time: .shortened))")
                             .font(.system(size: 10))
                             .foregroundStyle(.secondary)
@@ -47,7 +49,7 @@ struct PanelServiceUsage: View {
         }
     }
 
-    private func cursorWindow(_ metric: ModelServiceUsage.Metric, used: Int) -> some View {
+    private func cursorWindow(_ metric: ModelServiceUsage.Metric, used: Int, now: Date) -> some View {
         let remaining = 100 - used
         let fill = PanelTheme.level(Double(used) / 100) ?? Color.primary.opacity(0.5)
         return VStack(spacing: 4) {
@@ -58,7 +60,7 @@ struct PanelServiceUsage: View {
             }
             .font(.system(size: 11))
             PanelLimitBar(left: Double(remaining) / 100, fill: fill,
-                          refills: metric.resetAt.map { $0 > Date() } ?? false, mark: nil)
+                          refills: metric.resetAt.map { $0 > now } ?? false, mark: metric.paceMark(at: now))
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 8)

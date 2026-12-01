@@ -20,7 +20,8 @@ extension StatusController {
     }
 
     func refreshServiceUsage(_ service: ModelService, now: Date = Date(), minimumInterval: TimeInterval = 0) {
-        guard !hiddenModelServices.contains(service),
+        // An unconfigured Mac can discover Cursor from a saved key before any sessions exist.
+        guard !subscriptionSelection.hidden.contains(service),
               let request = serviceUsage.begin(service, at: now, minimumInterval: minimumInterval)
         else { return }
         settingsStore.refresh()

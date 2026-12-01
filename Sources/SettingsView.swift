@@ -121,13 +121,6 @@ private struct GeneralSettings: View {
         + "iTerm only — every other terminal keeps the old behaviour, because none of them tells "
         + "anyone which tab is which. Revoke it any time in Privacy & Security → Automation."
 
-    // Said here because "Hidden" is the one choice whose reach is not obvious from its name: it
-    // quiets the bar, not the panel or the sounds.
-    private static let agentFooter: String = "Which agent's sessions and limits the menu bar "
-        + "follows; the panel's sessions, limits and MCP servers follow the same choice. Hidden "
-        + "keeps only the icon in the menu bar — no status, timer or limit bars — and the panel "
-        + "still lists all agents when you click it."
-
     private static let codexFooter: String = "Current account limits are requested through Codex every five minutes "
         + "and when the menu-bar panel opens, using Codex's own sign-in. If Codex cannot answer, "
         + "the latest usable session snapshot is shown with its original measurement time. Once "
@@ -171,26 +164,29 @@ private struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker("Show", selection: store.agentDisplay) {
-                    ForEach(AgentDisplay.allCases) { pick in
-                        Text(pick.title).tag(pick)
-                    }
+                Picker("Appearance", selection: store.menuBarAppearance) {
+                    Text("Agent icons").tag(MenuBarAppearance.agentIcons)
+                    Text("Working session count").tag(MenuBarAppearance.workingCount)
+                    Text("Icon only").tag(MenuBarAppearance.iconOnly)
                 }
-                Picker("Appearance", selection: store.showWorkingCount) {
-                    Text("Agent icons").tag(false)
-                    Text("Working session count").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .disabled(store.agentDisplay.wrappedValue == .hidden)
                 // "in menu bar", because the dropdown rows keep their own timers regardless: a
                 // switch reading "Show timer" that leaves timers visible reads as broken.
                 Toggle("Timer in menu bar", isOn: store.showTimer)
-                    .disabled(store.showWorkingCount.wrappedValue)
+                    .disabled(store.menuBarAppearance.wrappedValue != .agentIcons)
                 Toggle("Thinking words", isOn: store.thinkingWords)
             } header: {
                 Text("Menu bar")
             } footer: {
-                Text(Self.agentFooter)
+                Text("Icon only keeps the panel one click away. Choose the subscriptions shown below.")
+            }
+            Section {
+                ForEach(ModelService.allCases) { service in
+                    Toggle(service.selectionTitle, isOn: store.modelServiceVisible(service))
+                }
+            } header: {
+                Text("Subscriptions and services")
+            } footer: {
+                Text("Choose which subscriptions appear in the menu bar and panel. The working count includes sessions using the selected services.")
             }
             Section {
                 Toggle("Limits", isOn: store.panelBlock(\.limits))
@@ -223,15 +219,6 @@ private struct GeneralSettings: View {
                 Text("Sessions")
             } footer: {
                 Text(Self.exactFocusFooter)
-            }
-            Section {
-                ForEach(ModelService.allCases) { service in
-                    Toggle(service.title, isOn: store.modelServiceVisible(service))
-                }
-            } header: {
-                Text("Model services")
-            } footer: {
-                Text("Choose the services shown in sessions, history, and account limits.")
             }
             Section {
                 ForEach(ServiceUsageBoard.services) { service in

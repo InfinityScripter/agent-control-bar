@@ -1,74 +1,43 @@
+<img src="assets/AppIcon.png" alt="" width="80" height="80">
+
 # Agent Control Bar
 
-English | [Русский](README.ru.md)
+**English** · [Русский](README.ru.md)
 
-https://github.com/user-attachments/assets/f44cc709-94be-40b7-88b3-2d2d4231e837
+Keep an eye on Claude Code, Codex, and Cursor from the macOS menu bar. Click the icon by the clock to see which agents are working, which conversations need an answer, and how much of your subscription is left.
 
-A macOS menu bar app for Claude Code, OpenAI Codex, and Cursor. See which sessions are working or need your answer, and check usage limits for connected accounts. Open the panel to jump to a session or switch MCP servers and tools on or off.
+[Install](#install) · [Connect an agent](#connect-an-agent) · [Working count](#working-count-in-the-menu-bar) · [Usage limits](#usage-limits) · [Missing icon](#if-the-icon-is-missing)
 
-<img src="docs/screenshots/menu-bar.png" alt="Claude and Codex side by side in the menu bar, each with its own icon, status, timer and limit bars" width="680">
+<img src="docs/screenshots/sessions.png" alt="Sessions panel. Claude Code needs an answer while Cursor works on Search filters and Codex works on Checkout tests." width="330">
 
-With **Both** selected, Claude and Codex each get a block in the menu bar. Their status, timer and limits are independent; clicking either opens the same panel.
-
-The screenshots use demo sessions and example values from the current `main` build. A DMG contains the features of its published release; newer source changes need a new release.
+Here Claude Code needs an answer while Cursor works on search filters and Codex works on checkout tests. The screenshots use demo data from a source build. See the release notes for the features in each DMG.
 
 ## Install
 
-You need macOS 13+, Node.js and the system `/usr/bin/python3`, plus Claude Code, Codex, or Cursor. The plugin needs Claude Code and Xcode Command Line Tools. The DMG is already compiled and works with a Codex-only setup.
+You need macOS 13 or later, Node.js, the system `/usr/bin/python3`, and at least one of the three agents. Choose one installation method. If both are installed, the plugin manages the hooks.
 
-The plugin command and DMG filename still use `claude-control-bar`. Existing installations keep their settings. If your installed copy is still named `Claude Control Bar.app`, use that name in the commands below.
+**Standalone app.** Download `claude-control-bar.dmg` from the [latest release](https://github.com/InfinityScripter/agent-control-bar/releases/latest), drag Agent Control Bar into Applications, and open it once. This works without Claude Code. Release builds are not notarized. If macOS blocks the first launch, open **System Settings › Privacy & Security** and choose **Open Anyway**.
 
-### Claude Code plugin
+**Claude Code plugin.** Install Xcode Command Line Tools with `xcode-select --install` if needed. Run these commands one at a time inside Claude Code:
 
-Run these commands inside Claude Code:
-
-```bash
+```text
 /plugin marketplace add InfinityScripter/agent-control-bar
-```
-
-```bash
 /plugin install claude-control-bar
 ```
 
-The next session start builds the app on your Mac. Install the Command Line Tools with `xcode-select --install` if needed; the first build can take a few minutes. Plugin updates come through Claude Code.
+Start a new Claude Code session. The first build can take a few minutes. The plugin identifier and the DMG filename still use `claude-control-bar`.
 
-### DMG
+## Connect an agent
 
-1. Download `claude-control-bar.dmg` from [the latest release](https://github.com/InfinityScripter/agent-control-bar/releases/latest).
-2. Drag Agent Control Bar into Applications.
-3. Launch it once to install its hooks, then start a new Claude Code or Codex session.
+| Agent | After installation |
+| --- | --- |
+| Claude Code | Start a new session and send a prompt. An existing session can also appear on its next prompt or tool call. |
+| Codex | Click **Approve** in **Settings › General › Codex**, then send a prompt in a new session. **Show file** reveals the app's commands in `~/.codex/hooks.json`. The installer preserves other hooks. |
+| Cursor | Turn on **Editor and terminal sessions** in **Settings › General › Cursor**, then send a prompt from the editor or terminal. To include Cursor threads from local T3 Code, turn on **Sessions in local T3 Code** separately. |
 
-The DMG is not notarized. If macOS blocks the first launch, open **System Settings → Privacy & Security → Open Anyway**, or run:
+Click the menu bar icon to open the panel. Choose **Settings** in the footer or press ⌘, to open preferences. In **Settings › General › Subscriptions and services**, choose among Claude Code (Anthropic), Codex (OpenAI), Cursor, and other model services. For example, select just Codex and Cursor to follow their sessions in the menu bar and panel. If you also select Z.ai, a Claude Code session using Z.ai appears while it is open. The app can quit when no sessions or agent processes are active and no monitoring is needed. A new session hook starts it again.
 
-```bash
-xattr -dr com.apple.quarantine "/Applications/Agent Control Bar.app"
-```
-
-Choose one install channel. The plugin takes ownership of the hooks if both are present.
-
-## First session
-
-Look for the icon near the clock in the menu bar. Click it to open **Sessions** and **MCP**; limits stay above both tabs. Click **Settings** at the bottom or press ⌘, to open settings. The app has no Dock icon unless that window is open.
-
-Session hooks start the app automatically. It stays open while it detects active sessions or agent processes, or while its panel or settings are open. A manual launch with no active session may close again after installing the hooks.
-
-Start a new session after installation. An existing Claude Code session may appear after its next prompt or tool call. For a plugin install, let the first build finish before looking for the icon. Build failures are recorded in `~/.claude/control-bar/problems.log`.
-
-### Cursor and the working-session counter
-
-In **Settings → General → Cursor**, enable **Editor and terminal sessions** to register the local Cursor hooks. Start a new chat or send a prompt. **Sessions in local T3 Code** also shows working Cursor threads and requests waiting for your answer. A T3 row opens the thread. A local editor row brings Cursor forward. If you have saved a provider filter, choose **All agents** or **Cursor** under **Show** to include these rows.
-
-For a quiet menu bar, select **Working session count** under **Settings → General → Menu bar → Appearance**. The dashed ring counts working sessions from the selected agents and visible model services. With no work in progress it shows a zero inside a quiet, solid outline. Sessions waiting for you remain in **Needs you** in the panel.
-
-To see subscription limits, set a personal Cursor API key under **General → Connected accounts → Cursor subscription**. Each bar shows the percentage remaining in the current billing cycle. The reset date appears below the bars when available.
-
-### Approve the Codex hooks
-
-Installation adds eight hooks to `~/.codex/hooks.json` and preserves your other entries. Codex requires approval before it runs them. Until then, the bar cannot receive Codex session state, and the panel shows a hook notice. Codex still writes its own session files.
-
-Click **Approve** in that notice or in **Settings → General → Codex**. You can also approve the hooks in Codex's own review screen. **What gets approved** reveals `~/.codex/hooks.json` so you can inspect the commands first. The app asks Codex to approve only its own entries, and only after your click.
-
-**Settings → About → Install hooks again** repairs the installation; approval is a separate step. To remove the hooks, use the [uninstall instructions](#uninstall) below.
+**Settings › About › Install hooks again** repairs the installation and asks Codex to approve this app’s hooks.
 
 <details>
 <summary>What the Codex hooks do</summary>
@@ -86,105 +55,75 @@ More on local files and permissions: [PRIVACY.md](PRIVACY.md).
 
 </details>
 
+## Working count in the menu bar
+
+Choose **Working session count** in **Settings › General › Menu bar › Appearance**. The number in the dashed ring counts sessions currently thinking or running tools across the agents and model services you show. When nothing is working, the ring becomes solid and shows 0. Open **Sessions › Needs you** to find conversations waiting for an answer.
+
+<img src="docs/screenshots/menu-bar.png" alt="A dashed ring with the number 2 for the working Cursor and Codex sessions." width="40">
+
+**Agent icons** shows each selected agent separately, with an optional turn timer. **Icon only** leaves a single button in the menu bar. Click it to see the same selection in the panel.
+
 ## Read and open sessions
 
-<img src="docs/screenshots/sessions.png" alt="Sessions panel with Claude and Codex limits, several session states and an expanded Codex model and context row" width="430">
+In **Sessions › Live**, **Needs you** lists unanswered questions and permission requests. **Working** lists agents thinking or using tools. **Idle** holds the remaining sessions. The timer measures the current turn. Expand a row to see its model, branch, and context usage when available.
 
-The yellow dot marks a session waiting for permission or an answer. Expand a row for model and context details. Codex keeps the complete model identifier, such as `gpt-6.1-sol`.
+Click a row to return to its terminal or editor. Cursor threads from T3 Code open in their own thread. Local Cursor editor sessions bring the editor forward. A Codex desktop session opens its conversation when a thread link is available. For Terminal or iTerm, enable **Exact terminal focus** in General to select the original tab. macOS will ask for Automation permission.
 
-**Remove from list** in the expanded row hides that status, including its attention signal and menu-bar influence. It keeps the chat and process open. The choice survives an app restart; the next hook event for that session brings it back. If saving fails, the row stays visible and the panel reports the error.
+**Remove from list** hides a session and its attention signal across app restarts. The chat keeps running and reappears on its next hook event.
 
-Closed Codex CLI sessions disappear once a local process check confirms that their terminal client has exited, even if Codex's shared app-server is still running. A live client stays listed regardless of age. An incomplete check keeps the existing status until ownership can be confirmed. Desktop, IDE and non-interactive sessions keep their existing process checks. Automatically removed statuses stay removed after restart, even if their old PID is reused. New hook activity restores them. A failed cleanup save leaves the rows visible, reports the error and retries.
+<details>
+<summary>Find a recent Claude Code or Codex chat</summary>
 
-| State | What you see |
-| --- | --- |
-| Idle | A resting icon or pet. |
-| Thinking or running a tool | An animated icon, current activity and elapsed turn time. |
-| Needs you | A yellow dot and a waiting icon or pet. |
+Choose **Claude** or **Codex** beside **Live** to search up to 50 recent local chats by title, project, branch, client, or ID. Chats already shown in Live are omitted. Use the terminal button to copy a resume command with the original directory. For supported chats, the open button takes you straight to the conversation.
 
-Each row shows its project and branch, turn timer and context usage when available. The timer belongs to the current turn, not the whole session. Turning **Timer in menu bar** off leaves the row timers visible.
+Claude history comes from local transcripts and excludes SDK automation and subagents. Codex history requires Codex 0.168 or later. Opening a saved Codex chat in ChatGPT requires the desktop app and the default local Codex profile.
 
-Click a row to return to its terminal or editor. Codex desktop sessions open their conversation through a `codex://threads/` link when available. By default, a terminal click brings its app forward. **Settings → General → Exact terminal focus** targets the session's window and tab in Terminal or iTerm; it is off by default and requires macOS Automation permission.
-
-**Live** groups sessions into **Needs you**, **Working**, and **Idle**. An unanswered Codex question appears at the top even while Codex keeps working. The amber count on **Sessions** is the number of conversations that need your attention.
-
-Select **Claude** next to **Live** to search up to 50 recent Claude Code chats by title, project, branch, client, or ID. The list comes from the newest transcripts in `~/.claude/projects`, leaving out SDK automation and subagents. Use the arrow to open a Claude app chat in the app, or the terminal button to copy a `claude --resume` command that starts in the chat's original directory. Chats shown in **Live** are omitted, and an older chat still running can be focused from history. Chats run through T3 Code or an editor have no link that opens them by id, so they offer only the resume command.
-
-When Codex is enabled, select **Codex** to search up to 50 recent, unarchived local chats by title, project, branch, client, model service, or ID. Recognized T3 Code chats show their client when the service uses OpenAI. Use the arrow to open a saved chat in ChatGPT, or the terminal button to copy its `codex resume` command with the original directory and Codex profile. Chats shown in **Live** are omitted from history. An older chat still running can be focused from history.
-
-History is loaded on demand through Codex 0.168 or later. It reads local thread metadata and respects the current account for chats that have account metadata. Opening in ChatGPT requires the desktop app and the default local Codex profile.
-
-**Settings → General → Model services** controls which sessions, attention signals, and account limits are shown. Agent Control Bar recognizes DeepSeek, Z.ai, and OpenRouter in Claude Code and Codex, and groups other configured gateways under **Other services**.
-
-In **Connected accounts**, choose **Set key…** to show the DeepSeek API balance or your Z.ai Personal Coding Plan quotas. The app stores each key in macOS Keychain and reads account data from the service itself. Hiding a service pauses its checks; **Remove key** disconnects it. [DeepSeek balance API](https://api-docs.deepseek.com/api/get-user-balance/) · [Z.ai Personal Coding Plan usage](https://docs.z.ai/devpack/extension/usage-query-plugin)
+</details>
 
 ## Usage limits
 
-The bars show what is left of each window, drawn the way T3 Code draws it. The solid part is the quota left. The hatched part is what has been spent and comes back at the reset. A line on the bar marks where even spending would be by now: if the solid part runs past the line, there is headroom; if it stops short of the line, the window runs out before it resets. In the panel an arrow beside the figure says the same thing: ↗ for spending faster than the window passes, → for on pace, ↘ for slower. The bars in the menu bar follow the same rules. A window that reports no reset time has no line and no hatch. The warning colours still start at 75% and 90% used.
+The panel shows the remaining allowance and reset time for each available Claude or Codex window. The solid part of a bar is what you can still use. The hatched part returns at reset. A tick marks where the balance would be at an even spending pace. Codex may report separate ordinary and reserve pools.
 
-Claude's limits include its 5-hour and 7-day windows, plus a separate Fable weekly window on plans that report one. Reset times appear in the panel. Codex reports its own window lengths; they are not always a 5-hour/week pair.
+To add **Cursor subscription**, open **Settings › General › Connected accounts**, click **Set key…** beside Cursor, and enter your personal Cursor API key. The key stays in macOS Keychain. Each reported category shows the percentage left. When Cursor provides the start and end dates of the current billing cycle, a tick on each bar shows how much of that time is left. The date below the bars is the end of the billing cycle. You can track Cursor sessions without this key.
 
-Codex can report an ordinary pool and a reserve pool. The menu bar prefers the ordinary pool. If only reserve figures are available, it uses them and identifies the fallback in the tooltip. The panel lists all reported pools. A provider with no usable figures gets no limit bars; it does not inherit the other provider's numbers.
+<img src="docs/screenshots/limits.png" alt="Cursor has 68% left overall, 84% for Cursor models and 47% for other models. The ticks on all three bars show 37% of the billing cycle left." width="330">
 
-After a recorded reset time passes, that window shows 100% left until the next measurement, with no old reset countdown. Codex snapshots without enough timing information are omitted.
+<details>
+<summary>Data sources and resets</summary>
 
-In **Settings → Appearance → Limits strip**, **Two rows** shows both providers together. **Switcher** gives one provider the full width; the other remains behind its tab, with a thin bar of what is left under the name.
+Claude reads 5-hour and 7-day windows through Anthropic using Claude Code's sign-in. Some plans also report a separate Fable weekly limit. A failed poll shows the age of the last reading. If signed out, choose **Sign in to Claude Code** in the panel. **Limits via Anthropic API** in General controls these requests.
 
-Under the strip, a **Reset odds** card shows whenreset.app's estimate that Claude or Codex limits get reset early within 24 hours. Its chevron unfolds the 48-hour and 7-day odds, the last reset and how many resets have been tracked for each provider. It is an estimate from past vendor announcements, not an official forecast. The app asks the site at most every 15 minutes; turn **Limit reset odds** off in General to remove the card and stop the request.
+Codex uses its own sign-in to read account limits. If that request fails, the panel uses the latest usable snapshot in local session files and shows its age. The menu bar prefers the ordinary pool and identifies a reserve fallback in its tooltip. Turn off **Codex limits** in General to stop both reads.
 
-Claude figures come from Anthropic's usage API using the OAuth token Claude Code stores locally. Turn **Limits via Anthropic API** off in General to stop the poll. Codex figures come from `account/rateLimits/read` through Codex's own app-server and sign-in. They refresh every five minutes and when the panel opens, with at least a minute between requests. If Codex cannot answer, the app uses the latest usable measurement from local rollout files in `~/.codex/sessions`, preserves its original age, and shows a separate Codex error above the strip. **Codex limits** stops both the request and the fallback read.
+Use **Settings › Appearance › Limits strip** to show Claude and Codex together or switch between them. The optional **Reset odds** card uses whenreset.app's estimates. Turn off **Limit reset odds** in General to hide the card and stop those requests.
 
-When a Claude poll brings no figures, the panel says why instead of leaving old numbers to look fresh: a block above the limits strip reads **Claude Code is not signed in** or **Limits poll failed: HTTPError**, with how old the figures below it are. The figures stay; the block goes away on the next successful poll. The first signed-out poll after the app starts also sends one macOS notification, and **Settings → General → Limits** shows a **Last poll** line under the switch. When the cause is a sign-out, the block carries a **Sign in to Claude Code** button: it opens Terminal on `claude auth login` (through a small `claude-login.command` file in `~/.claude/control-bar/`), and once you have signed in there the figures come back on the next poll. The menu bar shows the same sign-out without opening the panel: the Claude bars are dimmed with a small mark in their corner, and the tooltip reads **Claude Code is not signed in — open the panel to sign in**.
+**Connected accounts** also supports [DeepSeek balances](https://api-docs.deepseek.com/api/get-user-balance/) and [Z.ai plan quotas](https://docs.z.ai/devpack/extension/usage-query-plugin). To hide a service and pause its account checks, turn it off under **Subscriptions and services**. Use **Remove key** to disconnect it.
 
-## Usage window
+</details>
 
-**Usage** in the panel footer (⌘U) opens a separate window with three tabs. Its design and its maths are a port of the Usage page of [T3 Code](https://github.com/pingdotgg/t3code).
+## Token usage and cost
 
-- **Cost** and **Tokens** show what Claude Code and Codex used over the past 24 hours, 7, 30 or 90 days: a chart per provider, totals, cost by type and by speed tier, and a table by model or by day. Click a model for its own chart. Cost is an estimate at API prices from LiteLLM's public price table, not your bill: on a subscription it is what the same tokens would have cost through the API. **Model prices** in the header sets your own price for a model, or maps a model the table does not know to one it does.
-- **Limits** draws each limit window as a bar of what is left, with a mark where an even pace would stand and a hatch for what the next reset gives back. Click a bar for the plan, the account, the reset time and the reset credits banked on the account. **Use reset** spends one banked credit after a confirmation and cannot be undone. Redemption follows T3 Code's implementation and has so far been exercised against test servers only.
+Click **Usage** in the footer or press ⌘U. Under **Cost** or **Tokens**, choose a model and a period of 24 hours, 7, 30, or 90 days. The cost estimate uses public API prices and can differ from your bill. Choose **Model prices** to supply your own rates.
 
-The figures are counted on your Mac from both agents' session files (`~/.claude/projects`, `~/.codex/sessions`) of the last 92 days. The first scan can take up to a minute; later ones read only what changed. Codex compresses its older sessions with zstd, which macOS cannot read by itself: run `brew install zstd`, or have Node.js 22.15 or newer installed. Without either those sessions are skipped and the window says so.
+The app counts Claude Code and Codex tokens from session files on your Mac. To include older compressed Codex sessions, use Node.js 22.15 or later, or install zstd with `brew install zstd`. The window tells you if it had to skip those files.
 
-Keys: **C**, **T** and **L** switch tabs, **⇧⌘1** to **⇧⌘4** pick the period, **⌘R** refreshes, **Esc** closes.
+The **Limits** tab shows Claude and Codex windows. Click a bar to see its reset time. If your account has banked reset credits, **Use reset** spends one after confirmation. Redemption is irreversible and has only been tested against test servers. The Usage window is based on [T3 Code](https://github.com/pingdotgg/t3code).
 
 ## Switch MCP servers and tools
 
-<img src="docs/screenshots/mcp.png" alt="MCP tab with an expanded Claude server and its tool switches, plus a separate Codex server group" width="430">
+The **MCP** tab groups servers by Claude Code and Codex. Expand a server to switch individual tools on or off. Start a new agent session to pick up the changed tool list.
 
-Expand a server to see its tools. Each server and tool has a switch, so you can keep a server available while disabling tools you do not use. Claude and Codex appear in separate groups.
-
-Claude Code picks up tool changes in new sessions. Codex changes are saved to its MCP configuration; if a current conversation keeps the old tool list, start a new session.
-
-**Check MCP now** (⌘R) refreshes health and tool counts. **Open settings.json** opens Claude's settings file. Claude switches are saved there with backups; Codex switches update its own MCP configuration.
-
-Health checks start configured MCP servers to ask for their tools. Remote servers may receive connections. If Codex server discovery is slow, turn **Codex MCP servers** off in General. The app sends macOS notifications when a server goes down or comes back; if macOS has notifications switched off for the app, Settings → General → Notifications says so and opens the relevant System Settings page.
-
-## Choose what stays in the menu bar
-
-<img src="docs/screenshots/settings-general.png" alt="General settings with the Show selector, timer and thinking-word controls, limits options and Codex hook status" width="820">
-
-**Settings → General → Show** controls the menu bar and the panel's contents:
-
-| Show | Result |
-| --- | --- |
-| Claude Code | Claude's icon, status, timer and limits; Claude sessions and MCP servers in the panel. |
-| Codex | The same controls for Codex. |
-| Both | Two independent blocks in one menu bar item, with both agents in the shared panel. |
-| Hidden | An icon-only launcher. The panel and sounds still cover both agents. |
-
-Before you choose a mode, the app includes Codex when it is installed. **Thinking words** replaces *Thinking…* with Claude Code's spinner verbs, such as *Manifesting…*. Both blocks follow the timer and wording preferences.
-
-The settings window has five pages: General, Appearance, Motion, Sounds and About. General also holds the limits, MCP discovery, hook approval and anonymous-ping controls. About has update checks and hook repair.
+**Check MCP now** (⌘R) checks the configured servers and refreshes the tool counts. This can contact remote servers. Turn off **Codex MCP servers** in General if discovery is slow. With macOS notifications enabled, the app tells you when a server goes down or comes back.
 
 ## Icons, pets and sounds
 
-<img src="docs/screenshots/settings-appearance.png" alt="Appearance settings with animated menu bar icon previews, separate Claude and Codex companions and limits layout choices" width="820">
-
-Pick Claude's icon in **Settings → Appearance → Menu bar icon**: Crab Walking, Claude Spark, the Claude Code spinner or a pet. **Color** offers Orange or System; pets keep their own colors. The separate **Session rows** chooser controls Claude's row icons. **Codex icon and session rows** chooses the companion for both Codex's menu bar block and its rows. **None** restores the plain row indicators.
+Pick Claude's icon in **Settings › Appearance › Menu bar icon**: Crab Walking, Claude Spark, the Claude Code spinner or a pet. **Color** offers Orange or System; pets keep their own colors. The separate **Session rows** chooser controls Claude's row icons. **Codex icon and session rows** chooses the companion for both Codex's menu bar block and its rows. **None** restores the plain row indicators.
 
 The default crab counts working sessions: it sleeps at zero, has a cigar at one, walks at two or three, sweats at four or five, and catches fire at six or more. Idle sessions do not count. When a session needs you, it holds up a question-mark sign. Pets show three states: resting, working and waiting.
 
 Clawd, the crab, comes with the app. The chooser also finds pets in `~/.codex/pets` and companions bundled with Codex or ChatGPT desktop apps. Reopen Settings after adding a pet; no restart is needed. If selected artwork disappears, Claude's menu bar icon falls back to the crab and Codex's to its glyph; the selection is kept.
+
+[Watch the agent icons in action](https://github.com/user-attachments/assets/f44cc709-94be-40b7-88b3-2d2d4231e837).
 
 <details>
 <summary>Crab animation previews</summary>
@@ -220,21 +159,17 @@ For a custom pet, put `pet.json` and a transparent PNG or WebP sprite sheet in `
 
 **Motion** controls panel transitions and session-row pets. Off stops those animations, Subtle (default) animates controls, and Expressive adds row entrances. macOS Reduce Motion limits movement and leaves panel pets still. Menu-bar status animations keep running; panel pets animate only while the panel is open.
 
-In **Sounds → When a turn finishes**, choose a chime after every turn or only after turns longer than 1, 5 or 15 minutes; it is off by default. **When Claude needs you** controls the attention sound for both agents. That sound stays quiet when the session's terminal or app is already in front. Choose Off, Tink, Purr, Ping, Glass, Hero or Submarine; selecting a sound plays a preview.
-
-Sounds follow the **Show** selection. Both and Hidden cover both agents.
+In **Sounds › When a turn finishes**, choose a chime after every turn or only after turns longer than 1, 5 or 15 minutes; it is off by default. **When Claude needs you** controls the attention sound for the selected agents. That sound stays quiet when the session's terminal or app is already in front. Choose Off, Tink, Purr, Ping, Glass, Hero or Submarine; selecting a sound plays a preview.
 
 ## Privacy
 
-Session state and context figures are read locally. Current Codex limits are requested through Codex using its own authentication; local session snapshots are the fallback. The app does not send your conversations or project paths to the developer. The hooks make no network requests.
+Session history, project paths, and token calculations stay on your Mac. The app contacts GitHub and Homebrew for updates and reads LiteLLM's public model prices. Depending on the checks you enable, it can also contact your subscription providers, whenreset.app, and your MCP servers.
 
-The app itself checks for updates, can poll Anthropic for Claude usage and Codex for OpenAI usage, can ask whenreset.app for limit reset odds, and can connect to your configured MCP servers. The Usage window reads both agents' session files in full to count tokens — the counts stay on your Mac — and downloads LiteLLM's public price table from GitHub. A reset credit is redeemed only when you press **Use reset** and confirm. Its anonymous usage ping is on by default: at most once a day, starting 24 hours after the first launch. It contains the app version, macOS major version, CPU architecture and install channel, with no device identifier. Turn **Anonymous usage ping** off in General, or set `CONTROL_BAR_NO_ANALYTICS` in the app's environment to any value.
-
-[PRIVACY.md](PRIVACY.md) lists the network requests, local files, permissions and debug-log behavior.
+By default, the app sends its version, macOS major version, CPU architecture, and installation method to the developer. The first ping runs after 24 hours and subsequent pings run at most once a day. They contain no device identifier. Turn off **Settings › General › Anonymous usage ping** or set the `CONTROL_BAR_NO_ANALYTICS` environment variable to disable them. [Network requests, local files, and permissions](PRIVACY.md).
 
 ## Updates and Claude Code commands
 
-Plugin installs update through Claude Code. For a DMG install, click the panel's **Update available** card, read the release notes, then choose **Download and install**. The app verifies the download's GitHub SHA-256 digest before replacing itself and restarting. **Settings → About → Check now** checks manually. Release history is in [CHANGELOG.md](CHANGELOG.md).
+Plugin installs update through Claude Code. For a DMG install, click the panel's **Update available** card, read the release notes, then choose **Download and install**. The app verifies the download's GitHub SHA-256 digest before replacing itself and restarting. **Settings › About › Check now** checks manually. Release history is in [CHANGELOG.md](CHANGELOG.md).
 
 The plugin adds these commands inside Claude Code:
 
@@ -243,15 +178,19 @@ The plugin adds these commands inside Claude Code:
 
 ## Uninstall
 
-For a plugin install, run `/plugin uninstall claude-control-bar`, then move `~/Applications/Agent Control Bar.app` to the Trash.
+**Claude Code plugin.** Run `/plugin uninstall claude-control-bar` in Claude Code. Then run the bundled uninstaller in Terminal to remove the app’s remaining hooks:
 
-For a DMG install, remove the hooks first:
+```bash
+node "$HOME/Applications/Agent Control Bar.app/Contents/Resources/uninstall.js"
+```
+
+**Standalone app.** Run the same uninstaller from the copy in Applications:
 
 ```bash
 node "/Applications/Agent Control Bar.app/Contents/Resources/uninstall.js"
 ```
 
-Then move the app to the Trash. If you installed it elsewhere, adjust the command's path. The script preserves other hooks and restores your previous `statusLine` command when possible. It does not delete the app or its data folder, `~/.claude/control-bar/`.
+Then move the app to the Trash. Adjust the path if you installed it elsewhere or your copy still uses the name `Claude Control Bar.app`. The script preserves other hooks and restores your previous `statusLine` command when possible. It does not delete the app or its data folder, `~/.claude/control-bar/`.
 
 ## If the icon is missing
 

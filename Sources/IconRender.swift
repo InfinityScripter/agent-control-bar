@@ -5,29 +5,29 @@ extension StatusController {
     // MARK: render
 
     func renderMenuBar(now: Double) {
-        var agents = MenuBarAgent.shown(agentDisplay, board: board, claude: limits?.set,
+        let agents = MenuBarAgent.shown(agentDisplay, board: board, claude: limits?.set,
                                        claudeStatus: limitsStatus, oauthLimits: oauthLimits,
-                                       codex: codexWindows, now: now, hiding: hiddenModelServices)
-        if showWorkingCount && agentDisplay != .hidden {
+                                       codex: codexWindows, now: now)
+        if agents.isEmpty || menuBarAppearance == .workingCount {
             animTimer?.invalidate()
             animTimer = nil
             barTimerFPS = 0
+            barOrder = []
             let count = agents.reduce(0) { $0 + $1.working }
-            let key = "count|\(count)"
+            let key = agents.isEmpty ? "icon-only" : "count|\(count)"
             if barImageKey != key, let button = statusItem.button {
-                let image = MenuBarImage.workingCount(count)
+                let image = agents.isEmpty
+                    ? NSImage(systemSymbolName: "command.square", accessibilityDescription: "Open session panel")
+                    : MenuBarImage.workingCount(count)
                 button.contentTintColor = nil
                 button.imagePosition = .imageOnly
                 button.attributedTitle = NSAttributedString(string: "")
                 button.image = image
-                button.toolTip = image.accessibilityDescription
-                button.setAccessibilityLabel(image.accessibilityDescription)
+                button.toolTip = image?.accessibilityDescription
+                button.setAccessibilityLabel(image?.accessibilityDescription)
                 barImageKey = key
             }
             return
-        }
-        if agents.isEmpty {
-            agents = [MenuBarAgent(provider: .claude, lead: nil, mood: .sleeping, working: 0, gauge: Gauge())]
         }
         barOrder = agents.map(\.provider.id)
         // A provider taken out of the bar mid-work would come back with the width it had then.
@@ -89,7 +89,7 @@ extension StatusController {
     func animStep() { renderMenuBarFrame(now: Date().timeIntervalSince1970) }
 
     func renderMenuBarFrame(now: Double) {
-        guard let button = statusItem.button else { return }
+        guard !barOrder.isEmpty, let button = statusItem.button else { return }
         var blocks: [MenuBarImage.Block] = []
         var keys: [String] = [], frames: [String] = [], descriptions: [String] = []
         for provider in barOrder {
@@ -126,7 +126,11 @@ extension StatusController {
             keys.append(render.cacheKey + "|" + render.label + "|" + timer + "|\(column)")
             frames.append(String(frame))
             let session = render.agent.lead
-            var description = "\(render.agent.provider.title): \(session?.eff ?? "idle")"
+            var title = render.agent.provider.title
+            if let session, session.modelService != .native(for: provider) {
+                title = "\(session.modelService.title) via \(title)"
+            }
+            var description = "\(title): \(session?.eff ?? "idle")"
             if let session { description += ", " + sessionMenuLine(session) }
             if render.agent.questionMarker { description += ", Вопрос. " + Session.asyncQuestionHint }
             let gauge = render.agent.gauge
@@ -154,7 +158,7 @@ extension StatusController {
             button.image = image
             barImageKey = imageKey
         }
-        let description = agentDisplay == .hidden ? "Open session panel" : descriptions.joined(separator: "\n")
+        let description = descriptions.joined(separator: "\n")
         if button.toolTip != description { button.toolTip = description; button.setAccessibilityLabel(description) }
     }
 

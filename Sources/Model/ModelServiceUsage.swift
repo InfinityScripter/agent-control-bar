@@ -10,6 +10,13 @@ struct ModelServiceUsage: Equatable {
         let value: String
         let resetAt: Date?
         var usedPercent: Int? = nil
+        var periodStart: Date? = nil
+
+        func paceMark(at now: Date) -> Double? {
+            guard let periodStart, let resetAt, periodStart <= now, now < resetAt else { return nil }
+            let remaining = resetAt.timeIntervalSince(now) / resetAt.timeIntervalSince(periodStart)
+            return (remaining * 100).rounded() / 100
+        }
     }
 
     let metrics: [Metric]
@@ -68,21 +75,27 @@ struct ModelServiceUsage: Equatable {
     private struct CursorPeriod: Decodable {
         let metrics: [Metric]
 
-        enum CodingKeys: String, CodingKey { case planUsage, billingCycleEnd }
+        enum CodingKeys: String, CodingKey { case planUsage, billingCycleStart, billingCycleEnd }
         enum Window: String, CodingKey { case totalPercentUsed, autoPercentUsed, apiPercentUsed }
 
         init(from decoder: Decoder) throws {
             let fields = try decoder.container(keyedBy: CodingKeys.self)
             let usage = try fields.nestedContainer(keyedBy: Window.self, forKey: .planUsage)
-            let end = (try? fields.decode(Double.self, forKey: .billingCycleEnd))
-                ?? (try? fields.decode(String.self, forKey: .billingCycleEnd)).flatMap(Double.init)
-            let reset = end.flatMap { $0.isFinite && $0 > 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil }
+            func date(for key: CodingKeys) -> Date? {
+                let raw = (try? fields.decode(Double.self, forKey: key))
+                    ?? (try? fields.decode(String.self, forKey: key)).flatMap(Double.init)
+                guard let raw, raw.isFinite, raw > 0 else { return nil }
+                return Date(timeIntervalSince1970: raw / 1000)
+            }
+            let start = date(for: .billingCycleStart)
+            let reset = date(for: .billingCycleEnd)
             let windows: [(Window, String)] = [(.totalPercentUsed, "Overall"), (.autoPercentUsed, "Cursor models"),
                                                 (.apiPercentUsed, "Other models")]
             metrics = windows.compactMap { key, title in
                 guard let percent = try? usage.decode(Double.self, forKey: key), percent.isFinite else { return nil }
                 let used = Int(min(100, max(0, percent)).rounded())
-                return Metric(title: title, value: "\(used)% used", resetAt: reset, usedPercent: used)
+                return Metric(title: title, value: "\(used)% used", resetAt: reset, usedPercent: used,
+                              periodStart: start)
             }
         }
     }

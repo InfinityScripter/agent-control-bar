@@ -7,24 +7,41 @@ private struct ProviderHeaderMark: View {
 
     private static let claudeImage = Data(base64Encoded: claudeLogoPNG).flatMap(NSImage.init(data:))
     private static let codexImage = Data(base64Encoded: codexLogoPNG).flatMap(NSImage.init(data:))
+    private static let cursorImage = Data(base64Encoded: cursorLogoPNG).flatMap(NSImage.init(data:))
 
-    @ViewBuilder
+    private var image: NSImage? {
+        switch provider {
+        case Provider.claude.id: return Self.claudeImage
+        case Provider.codex.id: return Self.codexImage
+        case Provider.cursor.id: return Self.cursorImage
+        default: return nil
+        }
+    }
+
     var body: some View {
-        if provider == "codex", let image = Self.codexImage {
+        if let image {
             Image(nsImage: image)
-                .renderingMode(.original)
-                .resizable()
-                .scaledToFit()
-                .frame(width: size, height: size)
-                .accessibilityHidden(true)
-        } else if provider == "claude", let image = Self.claudeImage {
-            Image(nsImage: image)
-                .renderingMode(.template)
+                .renderingMode(provider == Provider.claude.id ? .template : .original)
                 .resizable()
                 .scaledToFit()
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+struct PanelLimitHeading: View {
+    let provider: String
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ProviderHeaderMark(provider: provider, size: 14)
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.secondary)
     }
 }
 
@@ -190,14 +207,9 @@ struct PanelView: View {
 
     /// The nearest window is a useful summary; each tile below keeps its own countdown.
     private func limitHeader(_ group: PanelLimitGroup) -> some View {
-        HStack(spacing: 4) {
-            ProviderHeaderMark(provider: group.provider, size: 14)
-            Text(group.plan.map { "\(group.title) · \($0)" } ?? group.title)
-                .font(.system(size: 10, weight: .semibold))
-                .lineLimit(1)
-        }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 3)
+        PanelLimitHeading(provider: group.provider,
+                          title: group.plan.map { "\(group.title) · \($0)" } ?? group.title)
+            .padding(.horizontal, 4)
     }
 
     /// The switcher, built like the tab bar below it because it is the same gesture in the same
