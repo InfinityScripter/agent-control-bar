@@ -57,13 +57,16 @@ struct MenuBarAgent {
 
     static func shown(_ display: AgentDisplay, board: SessionBoard, claude: LimitsSet?,
                       claudeStatus: LimitsStatus?, oauthLimits: Bool, codex: LimitsSet?,
-                      now: Double, hiding hiddenServices: Set<ModelService> = []) -> [MenuBarAgent] {
-        let figures = display.limits(claude: claude, codex: codex, forBar: true, hiding: hiddenServices)
-        return Provider.sessionProviders.filter { display.inBar($0.id) }.map { provider in
+                      now: Double) -> [MenuBarAgent] {
+        guard !display.iconOnly else { return [] }
+        let figures = display.limits(claude: claude, codex: codex, forBar: true)
+        return Provider.sessionProviders.compactMap { provider in
             let own = board.sessions.values.filter {
-                $0.provider == provider.id && !hiddenServices.contains($0.modelService)
+                $0.provider == provider.id && !display.hiddenServices.contains($0.modelService)
             }
-            let lead = board.lead(for: [provider.id], hiding: hiddenServices)
+            // A selected service can run inside another agent, such as Z.ai in Claude Code.
+            guard display.inBar(provider.id) || !own.isEmpty else { return nil }
+            let lead = board.lead(for: [provider.id], hiding: display.hiddenServices)
             let limits = LimitsBoard(claude: provider == .claude ? figures.claude : nil,
                                      codex: provider == .codex ? figures.codex : nil)
             return MenuBarAgent(provider: provider, lead: lead,
@@ -72,7 +75,7 @@ struct MenuBarAgent {
                 gauge: limits.gauge(at: now),
                 reserve: provider == .codex && limits.codexBarWindows(at: now).first?.window.title == "Reserve",
                 signedOut: provider == .claude
-                    && !hiddenServices.contains(.anthropic)
+                    && !display.hiddenServices.contains(.anthropic)
                     && LimitsStatus.signedOutShown(claudeStatus, oauthLimits: oauthLimits, figuresTs: claude?.ts),
                 asyncQuestion: provider == .codex && own.contains(where: { $0.asyncQuestion }))
         }

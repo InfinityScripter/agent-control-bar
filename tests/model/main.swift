@@ -625,9 +625,8 @@ do {
         s.eff = eff
         return s
     }
-    func keys(_ sessions: [Session], agents: AgentDisplay = .both,
-              hiding: Set<ModelService> = [], prune: Double = 900) -> [String] {
-        SessionRows.visible(sessions, now: now, agents: agents, hiding: hiding, stalePruneAge: prune)
+    func keys(_ sessions: [Session], agents: AgentDisplay = .both, prune: Double = 900) -> [String] {
+        SessionRows.visible(sessions, now: now, agents: agents, stalePruneAge: prune)
     }
     check(keys([row("old", age: 30), row("b", age: 5), row("a", age: 5)]) == ["claude:a", "claude:b", "claude:old"],
           "rows run newest first, and two events of one second keep a stable order")
@@ -657,7 +656,8 @@ do {
           && keys([codexRow], agents: .claude).isEmpty
           && keys([codexRow, row("a", age: 1)], agents: .hidden).count == 2,
           "an agent the setting leaves out is not listed, not even as the last row; Hidden is about the bar")
-    check(keys([row("g", ["modelService": "zai"]), row("a", age: 1)], hiding: [.zai]) == ["claude:a"],
+    check(keys([row("g", ["modelService": "zai"]), row("a", age: 1)],
+               agents: AgentDisplay(hiddenServices: [.zai])) == ["claude:a"],
           "a hidden model service takes its sessions out of the list")
 
     check(SessionRows.offersOpenClaude(rows: 0, desktopRunning: true, agents: .both)
@@ -4134,27 +4134,55 @@ do {
           "Hidden: the panel's strip still has both")
 }
 
-// Which agents the bar and the panel show. Never picked, it follows what the app showed before
-// the setting existed — both agents where Codex is installed — so an update hides nothing.
-check(AgentDisplay.resolve(saved: nil, codexInstalled: false) == .claude,
-      "no pick, no Codex: Claude Code")
-check(AgentDisplay.resolve(saved: nil, codexInstalled: true) == .both,
-      "no pick, Codex installed: both, as before the setting")
-check(AgentDisplay.resolve(saved: nil, codexInstalled: true, cursorAvailable: true) == .all
-      && AgentDisplay.resolve(saved: "both", codexInstalled: true, cursorAvailable: true) == .both
-      && AgentDisplay.cursor.panelProviders == ["cursor"]
-      && AgentDisplay.all.panelProviders == ["claude", "codex", "cursor"],
-      "Cursor is discovered without changing a saved selection or mixing the provider filters")
-check(AgentDisplay.resolve(saved: "codex", codexInstalled: false) == .codex,
-      "a pick is kept whether or not Codex is installed")
-check(AgentDisplay.resolve(saved: "garbage", codexInstalled: false) == .claude,
-      "an unreadable pick falls back to the default")
-check(AgentDisplay.allCases.map(\.rawValue) == ["claude", "codex", "cursor", "both", "all", "hidden"],
-      "the saved spellings are pinned: a rename would forget everybody's pick")
-check(AgentDisplay.hidden.barProviders.isEmpty && AgentDisplay.hidden.panelProviders.count == 3,
-      "Hidden empties the bar and leaves all session providers visible in the panel")
-check(AgentDisplay.codex.inBar("codex") && !AgentDisplay.codex.inPanel("claude"),
-      "Codex chosen: Codex in the bar, Claude out of the panel")
+// These shorthand selections are fixtures for the bar and panel scenarios below.
+private extension AgentDisplay {
+    static let claude = Self(hiddenServices: [.openai, .cursor])
+    static let codex = Self(hiddenServices: [.anthropic, .cursor])
+    static let both = Self(hiddenServices: [.cursor])
+    static let hidden = Self(hiddenServices: [], iconOnly: true)
+}
+
+// Subscription switches are shared by the menu bar and panel, including after an upgrade.
+do {
+    let suite = "AgentDisplayTests-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    func display(_ prefs: SubscriptionSelection, codex: Bool = true, cursor: Bool = true) -> AgentDisplay {
+        prefs.display(codexInstalled: codex, cursorAvailable: cursor,
+                      iconOnly: MenuBarAppearance(defaults: defaults) == .iconOnly)
+    }
+    let fresh = SubscriptionSelection(defaults: defaults)
+    check(display(fresh, codex: false, cursor: false).barProviders == ["claude"]
+          && display(fresh, cursor: false).barProviders == ["claude", "codex"]
+          && display(fresh, codex: false).barProviders == ["claude", "cursor"]
+          && display(fresh).barProviders == ["claude", "codex", "cursor"],
+          "unconfigured subscription switches reflect the agents discovered on this Mac")
+
+    defaults.set(["openai", "zai"], forKey: "hiddenModelServices")
+    defaults.set("both", forKey: "agentDisplay")
+    var prefs = SubscriptionSelection(defaults: defaults)
+    check(display(prefs).barProviders == ["claude"] && display(prefs).hiddenServices.contains(.zai),
+          "old agent choices and hidden services both survive the upgrade")
+    prefs.set(.cursor, visible: true, in: display(prefs), defaults: defaults)
+    let reopened = SubscriptionSelection(defaults: defaults)
+    check(display(reopened, codex: false, cursor: false).barProviders == ["claude", "cursor"],
+          "a manual pair survives a restart and does not depend on installed agents")
+    defaults.set(MenuBarAppearance.iconOnly.rawValue, forKey: "menuBarAppearance")
+    check(display(reopened).barProviders.isEmpty && display(reopened).panelProviders == ["claude", "cursor"],
+          "icon only keeps the chosen subscriptions in the panel")
+    defaults.removeObject(forKey: "menuBarAppearance")
+    for service in ModelService.allCases { prefs.set(service, visible: false, in: display(prefs), defaults: defaults) }
+    check(display(SubscriptionSelection(defaults: defaults)).panelProviders.isEmpty,
+          "an explicit empty subscription selection stays empty after reopening")
+    defaults.removeObject(forKey: "hiddenSubscriptions")
+    defaults.set("cursor", forKey: "agentDisplay")
+    check(display(SubscriptionSelection(defaults: defaults)).hiddenServices == Set(ModelService.allCases).subtracting([.cursor]),
+          "old Cursor-only mode keeps unrelated subscriptions and connected accounts hidden")
+    defaults.set("hidden", forKey: "agentDisplay")
+    check(MenuBarAppearance(defaults: defaults) == .iconOnly
+          && display(SubscriptionSelection(defaults: defaults)).panelProviders == ["claude", "cursor"],
+          "the former Hidden setting migrates to icon only and keeps the selected subscriptions")
+}
 
 // The agent setting reaches the session board as two sets: who may lead the menu bar, and whose
 // turns make a sound. A session left out of both is still a session — still reaped, still counted.
@@ -4203,9 +4231,31 @@ do {
     tick = board.tick(now: now + 2, rules: rules, pidAlive: { _ in true }, frontmost: { nil })
     check(tick.lead == nil && !tick.needsYou && board.sessions["claude:a"]?.eff == "permission",
           "hiding Z.ai silences its session without losing its real state")
-    let rendered = MenuBarAgent.shown(.claude, board: board, claude: nil, claudeStatus: nil,
-                                     oauthLimits: true, codex: nil, now: now + 2, hiding: [.zai])
+    let rendered = MenuBarAgent.shown(AgentDisplay(hiddenServices: [.zai, .openai, .cursor]),
+                                     board: board, claude: nil, claudeStatus: nil,
+                                     oauthLimits: true, codex: nil, now: now + 2)
     check(rendered.first?.lead == nil, "a hidden service cannot drive the menu bar")
+    let externalOnly = AgentDisplay(hiddenServices: Set(ModelService.allCases).subtracting([.zai]))
+    let status = LimitsStatus(json: ["state": "no-login", "ts": now + 2])
+    let external = MenuBarAgent.shown(externalOnly, board: board, claude: nil, claudeStatus: status,
+                                      oauthLimits: true, codex: nil, now: now + 2)
+    check(external.map(\.provider.id) == ["claude"] && external.first?.lead?.modelService == .zai
+          && external.first?.signedOut == false,
+          "only a host with a selected third-party session gets a block, without its native account warning")
+    let visibleRows = SessionRows.visible(Array(board.sessions.values), now: now + 2,
+                                          agents: externalOnly, stalePruneAge: 900)
+    check(visibleRows == ["claude:a"], "the panel shows Z.ai through Claude Code with Anthropic turned off")
+    disk["/claude/a.json"]?["state"] = "thinking"
+    disk["/codex/b.json"]?["state"] = "thinking"
+    let activeFiles = files.map {
+        SessionBoard.File(key: $0.key, path: $0.path, provider: $0.provider, id: $0.id,
+                          mtime: Date(timeIntervalSince1970: 4))
+    }
+    board.reload(activeFiles, read: { disk[$0] }) { _ in "" }
+    _ = board.tick(now: now + 3, rules: rules, pidAlive: { _ in true }, frontmost: { nil })
+    let working = MenuBarAgent.shown(externalOnly, board: board, claude: nil, claudeStatus: nil,
+                                     oauthLimits: true, codex: nil, now: now + 3)
+    check(working.map(\.working) == [1], "the working count includes Z.ai and excludes the hidden Codex session")
 }
 
 // Each menu bar block owns its sessions, limits and clock even while the other agent needs us.
@@ -4257,7 +4307,7 @@ do {
           "building provider blocks does not tick the board or change its edge state")
     for pick in [AgentDisplay.claude, .codex] {
         let only = MenuBarAgent.shown(pick, board: board, claude: claude, claudeStatus: nil, oauthLimits: true, codex: codex, now: now)
-        check(only.count == 1 && only[0].provider.id == pick.rawValue, "single-agent mode draws only \(pick.rawValue)")
+        check(only.count == 1 && pick.barProviders == [only[0].provider.id], "single-agent mode draws only the selected provider")
     }
     check(MenuBarAgent.shown(.hidden, board: board, claude: claude, claudeStatus: nil, oauthLimits: true, codex: codex, now: now).isEmpty,
           "Hidden has no status, clocks or bars to compose")
@@ -5582,6 +5632,22 @@ do {
           && cursor.metrics.compactMap(\.usedPercent) == [43, 0]
           && cursor.metrics.first?.resetAt?.timeIntervalSince1970 == 1_800_000_000,
           "Cursor preserves zero, skips missing windows, and reads billing-cycle milliseconds")
+    let cycle = try ModelServiceUsage.decode(Data("""
+        {"billingCycleStart":"1797408000000","billingCycleEnd":1800000000000,
+         "planUsage":{"totalPercentUsed":32,"autoPercentUsed":16,"apiPercentUsed":53}}
+        """.utf8), for: .cursor)
+    let now = Date(timeIntervalSince1970: 1_798_963_200)
+    check(cycle.metrics.map { $0.paceMark(at: now) } == [0.4, 0.4, 0.4],
+          "Cursor marks all three balances at the share of billing time left")
+    check(cursor.metrics.first?.paceMark(at: now) == nil,
+          "Cursor balances without a cycle start keep their reset date but have no mark")
+    check(cycle.metrics.first?.paceMark(at: Date(timeIntervalSince1970: 1_800_000_000)) == nil,
+          "expired Cursor balances do not draw a pace mark for the next cycle")
+    let reversed = try ModelServiceUsage.decode(Data("""
+        {"billingCycleStart":1800000000001,"billingCycleEnd":1800000000000,"planUsage":{"totalPercentUsed":32}}
+        """.utf8), for: .cursor)
+    check(reversed.metrics.first?.usedPercent == 32 && reversed.metrics.first?.paceMark(at: now) == nil,
+          "invalid Cursor cycle dates preserve the balance without a misleading mark")
     let deepSeek = try ModelServiceUsage.decode(balance, for: .deepseek)
     check(deepSeek.metrics == [.init(title: "Balance", value: "12.30 USD", resetAt: nil)],
           "DeepSeek balance preserves the displayed currency and amount")

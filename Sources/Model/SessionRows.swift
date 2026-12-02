@@ -7,16 +7,15 @@ enum SessionRows {
     /// The keys of the sessions a user should see, in the order they should see them.
     /// Each session carries its effective state in `eff` already.
     static func visible(_ sessions: [Session], now: Double, agents: AgentDisplay,
-                        hiding hiddenServices: Set<ModelService>, stalePruneAge: Double) -> [String] {
+                        stalePruneAge: Double) -> [String] {
         // Gate ONLY the desktop app: opening a conversation there seeds an idle session without
         // real activity, so a desktop session stays out until a prompt or tool fires. CLI, terminal
         // and editor sessions are launched deliberately and surface the moment they start.
-        // An agent the setting leaves out is not listed at all — not even as the one row kept below
-        // so the panel never goes empty: that row would be exactly the session asked not to show.
+        // Filter by the session's subscription before choosing a fallback row below.
         let ordered = sessions.sorted {
             $0.ts == $1.ts ? $0.key < $1.key : $0.ts > $1.ts
         }.filter { s in
-            guard agents.inPanel(s.provider), !hiddenServices.contains(s.modelService) else { return false }
+            guard !agents.hiddenServices.contains(s.modelService) else { return false }
             let gated = s.entrypoint == "claude-desktop"
             return !gated || s.started || isActiveState(s.eff)
         }

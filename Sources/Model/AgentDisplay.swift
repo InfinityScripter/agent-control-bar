@@ -1,65 +1,76 @@
-/// Which agents the app shows: the one setting that decides whose sessions and limits reach the
-/// menu bar icon, and whose rows, limits and servers the panel lists.
-///
-/// An enum and not a string like a session's provider, because this value is never written by a
-/// hook: it is the user's pick, saved by this app and read back by it, so there is no second
-/// language to keep in step with.
-enum AgentDisplay: String, CaseIterable, Identifiable {
-    case claude
-    case codex
-    case cursor
-    case both
-    case all
-    /// The menu bar keeps only its icon: no status, no timer, no limit bars. The panel still lists
-    /// every agent — it is the only place left to look, and a click on the icon is a deliberate ask.
-    case hidden
+import Foundation
 
-    var id: String { rawValue }
+/// The effective subscription selection for the current menu bar and panel.
+struct AgentDisplay: Equatable {
+    let hiddenServices: Set<ModelService>
+    var iconOnly = false
 
-    var title: String {
-        switch self {
-        case .claude: return "Claude Code"
-        case .codex: return "Codex"
-        case .cursor: return "Cursor"
-        case .both: return "Claude Code and Codex"
-        case .all: return "All agents"
-        case .hidden: return "Hidden"
-        }
-    }
-
-    /// Discover a new agent when no choice is saved. An explicit two-agent selection stays intact.
-    static func resolve(saved: String?, codexInstalled: Bool, cursorAvailable: Bool = false) -> AgentDisplay {
-        if let saved, let pick = AgentDisplay(rawValue: saved) { return pick }
-        if cursorAvailable { return .all }
-        return codexInstalled ? .both : .claude
-    }
-
-    /// The providers whose sessions and limits the menu bar icon reads.
-    var barProviders: Set<String> {
-        switch self {
-        case .claude: return [Provider.claude.id]
-        case .codex: return [Provider.codex.id]
-        case .cursor: return [Provider.cursor.id]
-        case .all: return Set(Provider.sessionProviders.map(\.id))
-        case .both: return Set(Provider.all.map(\.id))
-        case .hidden: return []
-        }
-    }
-
-    /// The providers the panel lists. Hidden is about the menu bar only; see the case above.
     var panelProviders: Set<String> {
-        self == .hidden ? Set(Provider.sessionProviders.map(\.id)) : barProviders
+        Set(Provider.sessionProviders.filter { !hiddenServices.contains(.native(for: $0.id)) }.map(\.id))
     }
 
-    func inBar(_ provider: String) -> Bool { barProviders.contains(provider) }
+    var barProviders: Set<String> { iconOnly ? [] : panelProviders }
+
+    func inBar(_ provider: String) -> Bool { !iconOnly && inPanel(provider) }
     func inPanel(_ provider: String) -> Bool { panelProviders.contains(provider) }
 
-    /// Both limit sets, with the ones this pick leaves out taken away, so the rules in LimitsBoard
-    /// — which bars the icon draws, which groups the strip lists — see only what may be shown.
-    func limits(claude: LimitsSet?, codex: LimitsSet?, forBar: Bool,
-                hiding hiddenServices: Set<ModelService> = []) -> LimitsBoard {
+    func limits(claude: LimitsSet?, codex: LimitsSet?, forBar: Bool) -> LimitsBoard {
         let shows = forBar ? barProviders : panelProviders
-        return LimitsBoard(claude: shows.contains(Provider.claude.id) && !hiddenServices.contains(.anthropic) ? claude : nil,
-                           codex: shows.contains(Provider.codex.id) && !hiddenServices.contains(.openai) ? codex : nil)
+        return LimitsBoard(claude: shows.contains(Provider.claude.id) ? claude : nil,
+                           codex: shows.contains(Provider.codex.id) ? codex : nil)
+    }
+}
+
+enum MenuBarAppearance: String {
+    case agentIcons, workingCount, iconOnly
+
+    init(defaults: UserDefaults) {
+        if let raw = defaults.string(forKey: "menuBarAppearance"), let saved = Self(rawValue: raw) {
+            self = saved
+        } else if defaults.string(forKey: "agentDisplay") == "hidden" {
+            self = .iconOnly
+        } else {
+            self = defaults.bool(forKey: "showWorkingCount") ? .workingCount : .agentIcons
+        }
+    }
+}
+
+struct SubscriptionSelection {
+    private(set) var hidden: Set<ModelService>
+    private var detectsAgents = false
+
+    init(defaults: UserDefaults) {
+        if let saved = defaults.stringArray(forKey: "hiddenSubscriptions") {
+            hidden = Set(saved.compactMap(ModelService.init(rawValue:)))
+            return
+        }
+        hidden = Set((defaults.stringArray(forKey: "hiddenModelServices") ?? []).compactMap(ModelService.init(rawValue:)))
+        // Combine the old agent picker and model-service switches on upgrade.
+        switch defaults.string(forKey: "agentDisplay") {
+        case "claude": hidden.formUnion([.openai, .cursor])
+        case "codex": hidden.formUnion([.anthropic, .cursor])
+        case "cursor": hidden.formUnion(ModelService.allCases.filter { $0 != .cursor })
+        case "both": hidden.insert(.cursor)
+        case "all", "hidden": break
+        default: detectsAgents = true
+        }
+    }
+
+    func display(codexInstalled: @autoclosure () -> Bool, cursorAvailable: @autoclosure () -> Bool,
+                 iconOnly: Bool) -> AgentDisplay {
+        var excluded = hidden
+        if detectsAgents {
+            if !cursorAvailable() { excluded.insert(.cursor) }
+            if !codexInstalled() { excluded.insert(.openai) }
+        }
+        return AgentDisplay(hiddenServices: excluded, iconOnly: iconOnly)
+    }
+
+    mutating func set(_ service: ModelService, visible: Bool, in display: AgentDisplay, defaults: UserDefaults) {
+        hidden = display.hiddenServices
+        if visible { hidden.remove(service) }
+        else { hidden.insert(service) }
+        detectsAgents = false
+        defaults.set(hidden.map(\.rawValue).sorted(), forKey: "hiddenSubscriptions")
     }
 }

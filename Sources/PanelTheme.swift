@@ -137,14 +137,19 @@ struct PanelNotice: View {
 /// a count, a timestamp, the two icon buttons over the MCP list.
 struct PanelSectionTitle<Trailing: View>: View {
     let text: String
+    var provider: String? = nil
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(text.uppercased())
-                .font(.system(size: 10, weight: .semibold))
-                .kerning(0.5)
-                .foregroundStyle(.secondary)
+            if let provider {
+                PanelLimitHeading(provider: provider, title: text)
+            } else {
+                Text(text.uppercased())
+                    .font(.system(size: 10, weight: .semibold))
+                    .kerning(0.5)
+                    .foregroundStyle(.secondary)
+            }
             Spacer(minLength: 4)
             trailing
         }
