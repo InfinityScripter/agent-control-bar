@@ -7,6 +7,16 @@ Entries up to and including 0.4.3 belong to
 [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar), the project this was forked
 from, and are kept so the history reads continuously.
 
+## [0.31.0] - 2026-12-02
+
+### Added
+- Track Cursor sessions in the editor, terminal, and local T3 Code. Under **Settings → General → Cursor**, turn on the sources you use. Click a T3 session to return to its thread, or expand a terminal session to copy its resume command.
+- Connect a personal Cursor API key under **General → Connected accounts** to see how much of your subscription allowance remains and when it resets. The key stays in macOS Keychain.
+- Choose **Working session count** under **General → Menu bar → Appearance** for a stationary ring that counts active sessions. Switching from thinking to tool use keeps the count steady.
+
+### Changed
+- The release build signs the macOS app with the project's release certificate.
+
 ## [0.30.2] - 2026-11-20
 
 ### Fixed
