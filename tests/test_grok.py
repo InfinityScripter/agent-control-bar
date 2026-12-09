@@ -28,6 +28,7 @@ import mcpbar_grok  # noqa: E402
 
 NOW = calendar.timegm((2026, 12, 9, 10, 0, 0))
 RESETS = calendar.timegm((2026, 12, 17, 13, 10, 31))
+DAY = 24 * 60 * 60
 # Ответ grok дословно, как его сняли вживую 09.12.2026 (план Team, лимит исчерпан).
 LIVE = {"status": "ok", "plan": "Team", "period": "monthly", "usedPercent": 100.0,
         "resetsAt": "2026-12-17T13:10:31Z", "payAsYouGo": {"mode": "disabled"}, "partialFailure": None}
@@ -41,6 +42,10 @@ def reply(**changes):
     found = dict(LIVE)
     found.update(changes)
     return {key: value for key, value in found.items() if value is not ...}
+
+
+def iso(seconds):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
 
 
 class GrokCase(unittest.TestCase):
@@ -334,8 +339,9 @@ class GrokRecord(unittest.TestCase):
         return record["windows"][0]
 
     def test_period_names_the_window(self):
-        self.assertEqual(self.window(period="weekly"), {
-            "kind": "weekly", "name": "Weekly", "used_percentage": 100, "resets_at": RESETS,
+        # Срок живого месячного ответа — через 8 с лишним дней, для недели такого не бывает.
+        self.assertEqual(self.window(period="weekly", resetsAt=iso(NOW + 5 * DAY)), {
+            "kind": "weekly", "name": "Weekly", "used_percentage": 100, "resets_at": NOW + 5 * DAY,
             "window_minutes": 7 * 24 * 60})
         # В месяце от 28 до 31 дня, а ответ не говорит, сколько в этом: длительности нет вовсе.
         self.assertNotIn("window_minutes", self.window(period="monthly"))
@@ -354,12 +360,22 @@ class GrokRecord(unittest.TestCase):
         for value, expected in (("2026-12-17T13:10:31Z", RESETS), ("2026-12-17T13:10:31.250Z", RESETS),
                                 ("2026-12-17T15:10:31+02:00", RESETS), ("2026-12-17T13:10:31", None),
                                 ("2026-12-09T09:00:00Z", None), ("2026-12-17", None), ("soon", None),
+                                ("9999-12-31T23:59:59Z", None), (iso(NOW + 400 * DAY), None),
                                 (RESETS, None), (None, None), (..., None)):
             with self.subTest(value=value):
                 window = self.window(resetsAt=value)
                 self.assertEqual(window.get("resets_at"), expected)
                 # Непригодный срок не попадает в файл вовсе, а не попадает туда нулём.
                 self.assertEqual("resets_at" in window, expected is not None)
+
+    def test_reset_time_is_no_further_than_its_period_reaches(self):
+        # Месячное окно, начавшееся только что, кончается не дальше чем через 31 день, недельное —
+        # через 7; день сверху — запас на часы. Срок дальше этого — не срок этого окна.
+        for period, days, kept in (("monthly", 31, True), ("monthly", 33, False), ("weekly", 7, True),
+                                   ("weekly", 9, False), ("daily", 300, True), ("daily", 400, False)):
+            with self.subTest(period=period, days=days):
+                window = self.window(period=period, resetsAt=iso(NOW + days * DAY))
+                self.assertEqual(window.get("resets_at"), NOW + days * DAY if kept else None)
 
     def test_plan_name_is_cleaned_or_left_out(self):
         for value, expected in (("Team", "Team"), ("  SuperGrok\n\tHeavy\x07 ", "SuperGrok Heavy"),

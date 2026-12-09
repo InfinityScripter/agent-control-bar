@@ -46,11 +46,14 @@ EMPTY_DETAILS = ("managed_by_team", "api_key", "model_endpoint", "self_metered")
 # таблицы, а не из слова grok: в файл статуса попадает только заранее известная строка.
 NO_PLAN_LIMIT = {"managedByTeam": "managed_by_team", "apiKey": "api_key",
                  "modelEndpoint": "model_endpoint", "selfMetered": "self_metered"}
-# Период → (имя плитки, длительность окна в минутах или None). В месяце от 28 до 31 дня, а ответ
-# не говорит, сколько в этом: неверная длительность дала бы неверный темп в панели, пропущенная —
-# только отсутствие подписи.
-PERIODS = {"weekly": ("Weekly", WEEK_MINUTES), "monthly": ("Monthly", None)}
-OTHER_PERIOD_NAME = "Plan"
+# Период → (имя плитки, длительность окна в минутах или None, дальше скольких секунд от опроса
+# срок сброса уже не срок этого окна). В месяце от 28 до 31 дня, а ответ не говорит, сколько в
+# этом: неверная длительность дала бы неверный темп в панели, пропущенная — только отсутствие
+# подписи. Горизонт — длина периода и день запаса на часы: сброс в 9999 году панель показала бы
+# как есть и никогда не сочла бы окно закончившимся, а без срока она честно не датирует цифру.
+DAY = 24 * 60 * 60
+PERIODS = {"weekly": ("Weekly", WEEK_MINUTES, 8 * DAY), "monthly": ("Monthly", None, 32 * DAY)}
+OTHER_PERIOD = ("Plan", None, 366 * DAY)
 # Слово периода становится `kind` плитки: только то, что не может оказаться e-mail или фразой.
 PERIOD_WORD = re.compile(r"[A-Za-z0-9._-]{1,32}", re.ASCII)
 
@@ -111,11 +114,11 @@ def grok_limits_record(root, now):
     period, used = root.get("period"), root.get("usedPercent")
     if not (isinstance(period, str) and PERIOD_WORD.fullmatch(period) and finite(used)):
         return invalid
-    name, minutes = PERIODS.get(period, (OTHER_PERIOD_NAME, None))
+    name, minutes, horizon = PERIODS.get(period, OTHER_PERIOD)
     window = {"kind": period, "name": name,
               "used_percentage": max(0, min(100, int(math.floor(used + 0.5))))}
     resets = future_epoch(root.get("resetsAt"), now)
-    if resets is not None:
+    if resets is not None and resets <= now + horizon:
         window["resets_at"] = resets
     if minutes is not None:
         window["window_minutes"] = minutes
