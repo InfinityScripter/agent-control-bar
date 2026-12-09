@@ -456,12 +456,19 @@ extension UsageProviderState {
         let news = result.flatMap { result in
             result.ts >= inputs.resetNewsSince && inputs.resetDismissed[provider] != result.ts ? result : nil
         }
+        // A lasting refusal ("not available in your region") stands in place of the figures, as its
+        // calm row does in the panel (LimitsStrip.init): figures from before it would read as current.
+        let calm = input.status.flatMap {
+            LimitsStatus.notice($0, oauthLimits: input.enabled, figuresTs: input.set?.ts, now: inputs.now,
+                                provider: provider)
+        }?.calm == true
+        let shown = calm ? nil : input.set
         self.provider = provider
-        set = input.set
+        set = shown
         self.account = account
         status = input.status
         pollEnabled = input.enabled
-        limits = UsageProviderLimits(provider: provider, set: input.set, account: account, now: inputs.now)
+        limits = UsageProviderLimits(provider: provider, set: shown, account: account, now: inputs.now)
         notice = Self.notice(provider: provider, input: input, hasRows: !limits.rows.isEmpty, now: inputs.now)
         resetResult = result
         resetBusy = busy

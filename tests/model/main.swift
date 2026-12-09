@@ -11241,8 +11241,13 @@ func usageChecksEveryProvider() {
           "Cost and Tokens keep Claude and Codex while Limits lists all five")
     let state = { (id: String) in snapshot.limits.first { $0.provider == id } }
     check(state("antigravity")?.notice == "Antigravity is not available in your region."
-            && state("antigravity")?.limits.rows.map(\.id) == ["zeta", "alpha"],
-          "a calm Antigravity says why in the panel's words, and its buckets keep the server's order")
+            && state("antigravity")?.limits.rows.isEmpty == true && state("antigravity")?.set == nil,
+          "a calm Antigravity says why in the panel's words, in place of its old figures as in the panel")
+    var answered = inputs
+    answered.limits["antigravity"]?.status = status("ok", "")
+    check(UsageSnapshot(answered).limits.first { $0.provider == "antigravity" }?.limits.rows.map(\.id)
+            == ["zeta", "alpha"],
+          "Antigravity's buckets keep the server's order")
     check(state("grok")?.limits.plan == "Team" && state("grok")?.limits.rows.map(\.label) == ["Monthly"]
             && state("grok")?.limits.rows.first?.usedPercent == 60 && state("grok")?.notice == nil,
           "Grok's card shows its plan and its one window")
