@@ -199,6 +199,19 @@ enum HookInstall {
         }
     }
 
+    /// What an agent's switch in Settings says when `install.js --<agent>` or `uninstall.js` failed.
+    /// They print only reasons they wrote themselves (the config writers never echo a line of the
+    /// user's file), so the reason is shown, minus the writers' "Could not read or update … at
+    /// <path>: " lead-in that this sentence already says. A missing agy used to read as "check the
+    /// file" for a file that did not exist.
+    static func switchProblem(_ run: Run, file: String) -> String {
+        var reason = describe(run)
+        if reason.hasPrefix("Could not read or update "), let lead = reason.range(of: ": ") {
+            reason = String(reason[lead.upperBound...])
+        }
+        return "Couldn't update \(file): \(reason)"
+    }
+
     /// The one line of a child's output worth showing: dyld's reason, a JavaScript error, or else
     /// the first thing it said. nil when it said nothing.
     static func summary(of output: String) -> String? {

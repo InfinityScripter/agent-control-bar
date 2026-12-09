@@ -4136,9 +4136,9 @@ do {
 
 // These shorthand selections are fixtures for the bar and panel scenarios below.
 private extension AgentDisplay {
-    static let claude = Self(hiddenServices: [.openai, .cursor])
-    static let codex = Self(hiddenServices: [.anthropic, .cursor])
-    static let both = Self(hiddenServices: [.cursor])
+    static let claude = Self(hiddenServices: [.openai, .cursor, .antigravity])
+    static let codex = Self(hiddenServices: [.anthropic, .cursor, .antigravity])
+    static let both = Self(hiddenServices: [.cursor, .antigravity])
     static let hidden = Self(hiddenServices: [], iconOnly: true)
 }
 
@@ -4147,11 +4147,13 @@ do {
     let suite = "AgentDisplayTests-" + UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
-    func display(_ prefs: SubscriptionSelection, codex: Bool = true, cursor: Bool = true) -> AgentDisplay {
+    func display(_ prefs: SubscriptionSelection, codex: Bool = true, cursor: Bool = true,
+                 antigravity: Bool = false) -> AgentDisplay {
         prefs.display(available: { service in
             switch service {
             case .openai: return codex
             case .cursor: return cursor
+            case .antigravity: return antigravity
             default: return true
             }
         }, iconOnly: MenuBarAppearance(defaults: defaults) == .iconOnly)
@@ -4196,7 +4198,7 @@ do {
     let pickedBoth = reopen()
     check(display(pickedBoth).barProviders == ["claude", "codex", "cursor"]
           && display(pickedBoth, codex: false, cursor: false).barProviders == ["claude", "codex"]
-          && display(pickedBoth).hiddenServices == [.custom, .deepseek, .openrouter, .zai],
+          && display(pickedBoth, antigravity: true).hiddenServices == [.custom, .deepseek, .openrouter, .zai],
           "a Both picked before Cursor existed shows Cursor once a Cursor source is on")
 
     forget()
@@ -4214,14 +4216,15 @@ do {
           && display(reopen(), codex: false).barProviders == ["codex", "cursor"],
           "old Codex-only pick hides Claude and shows Codex even when it is not installed")
     defaults.set("cursor", forKey: "agentDisplay")
-    check(display(reopen(), cursor: false).hiddenServices == [.anthropic, .openai, .deepseek, .zai, .openrouter, .custom]
+    check(display(reopen(), cursor: false, antigravity: true).hiddenServices
+            == [.anthropic, .openai, .deepseek, .zai, .openrouter, .custom]
           && display(reopen(), cursor: false).barProviders == ["cursor"],
           "old Cursor-only mode keeps unrelated subscriptions and connected accounts hidden")
     defaults.set(["zai"], forKey: "hiddenModelServices")
     defaults.set("hidden", forKey: "agentDisplay")
     check(MenuBarAppearance(defaults: defaults) == .iconOnly
           && display(reopen(), codex: false, cursor: false).panelProviders == ["claude", "codex"]
-          && display(reopen()).hiddenServices == [.zai],
+          && display(reopen(), antigravity: true).hiddenServices == [.zai],
           "the former Hidden setting migrates to icon only and keeps the selected subscriptions")
     defaults.set(["openai"], forKey: "hiddenModelServices")
     defaults.set("codex", forKey: "agentDisplay")
@@ -4288,7 +4291,7 @@ do {
     defaults.set("claude", forKey: "agentDisplay")
     check(display(reopen(), codex: false, cursor: false).barProviders == ["claude"]
           && display(reopen()).barProviders == ["claude", "codex", "cursor"]
-          && display(reopen()).hiddenServices == [.zai],
+          && display(reopen(), antigravity: true).hiddenServices == [.zai],
           "a saved subscription list is respected and the agents it does not name follow detection")
 }
 
@@ -4876,7 +4879,7 @@ check(Provider.all.map(\.id) == ["claude", "codex"], "both agents, Claude first"
 do {
     func command(_ id: String = "chat-1", _ surface: String = "cli", _ provider: String = "cursor") -> String? {
         let session = Session(json: ["provider": provider, "surface": surface, "cwd": "/tmp/My Repo"], id: id)
-        return SessionFormat.cursorResumeCommand(session)
+        return SessionFormat.resumeCommand(session)
     }
     check(command() == "cd '/tmp/My Repo' && agent --resume chat-1", "copy resumes the exact Cursor CLI chat in its folder")
     check(command("-option") == nil && command("a;b") == nil && command("c", "ide") == nil
@@ -5363,9 +5366,15 @@ check(HookInstall.shellAnswer("node not found\n", isExecutable: { _ in true }) =
 // path computed from its own provider.
 let listedFiles = Provider.stateFiles(home: "/h") { dir in
     if dir.hasSuffix("/cursor/state.d") { return ["abc.json"] }
+    if dir.hasSuffix("/antigravity/state.d") { return ["abc.json", "abc.json.4242.tmp"] }
     return dir.hasSuffix("/codex/state.d") ? ["abc.json", "abc.json.77.tmp"] : ["1.json", "2.tmp"]
 }
-check(listedFiles.map(\.key) == ["claude:1", "codex:abc", "cursor:abc"], "state files keyed by provider: \(listedFiles.map(\.key))")
+check(listedFiles.map(\.key) == ["claude:1", "codex:abc", "cursor:abc", "antigravity:abc"],
+      "state files keyed by provider: \(listedFiles.map(\.key))")
+check(listedFiles.first { $0.provider == "antigravity" }?.path == "/h/.claude/control-bar/antigravity/state.d/abc.json"
+        && Provider.statePath(provider: "antigravity", id: "abc", home: "/h")
+            == "/h/.claude/control-bar/antigravity/state.d/abc.json",
+      "an Antigravity file is listed from, and reaped in, its own directory, without the hook's temp files")
 check(listedFiles.first { $0.provider == "codex" }?.path == "/h/.claude/control-bar/codex/state.d/abc.json"
         && listedFiles.first { $0.provider == "codex" }?.id == "abc", "a Codex file keeps its own directory and id")
 check(Provider.statePath(provider: "codex", id: "abc", home: "/h") == "/h/.claude/control-bar/codex/state.d/abc.json"
@@ -9704,24 +9713,24 @@ do {
         """
     check(sqlite3_exec(db, seed, nil, nil, nil) == SQLITE_OK, "T3 SQLite fixture created")
     let key = "cursor:t3:a"
-    let live = try T3CursorSnapshot.read(directory: dir, development: false)
+    let live = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
     check(live.sessions[key]?.state == "thinking" && live.nativeIDs[key] == "native-a",
           "custom Cursor instance counts as working despite an old request and an optional question")
     check(live.links[key]?.absoluteString == "t3code://threads/test-environment/a",
           "the link uses the environment from the same directory as the snapshot")
     sqlite3_exec(db, "UPDATE orchestration_v2_projection_runtime_requests SET payload_json='{}' WHERE node_id='new-node'", nil, nil, nil)
-    let blocked = try T3CursorSnapshot.read(directory: dir, development: true)
+    let blocked = try T3RunSnapshot.read(directory: dir, development: true, drivers: T3RunSnapshot.drivers)
     check(blocked.sessions[key]?.state == "permission" && blocked.links[key]?.scheme == "t3code-dev",
           "a current blocking request is actionable in the matching development environment")
     sqlite3_exec(db, "INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt2','a','codex','{}','codex')", nil, nil, nil)
     sqlite3_exec(db, "INSERT INTO orchestration_v2_projection_runs VALUES('new','a',3,'pt2','codex','running','2026-12-01T11:00:00Z',NULL,'{}')", nil, nil, nil)
-    let switched = try T3CursorSnapshot.read(directory: dir, development: false)
+    let switched = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
     check(switched.sessions.isEmpty, "a thread now driven by Codex cannot resurrect its previous Cursor run")
     sqlite3_exec(db, "UPDATE orchestration_v2_projection_runs SET status='completed' WHERE ordinal=3", nil, nil, nil)
-    let obsolete = try T3CursorSnapshot.read(directory: dir, development: false)
+    let obsolete = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
     check(obsolete.sessions.isEmpty, "a completed newer run supersedes a stale running row")
     sqlite3_exec(db, "UPDATE orchestration_v2_projection_runs SET status='queued' WHERE ordinal=3", nil, nil, nil)
-    let queued = try T3CursorSnapshot.read(directory: dir, development: false)
+    let queued = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
     check(queued.sessions.count == 1, "a future queued message does not hide current work")
 
     let home = dir.appendingPathComponent("two-servers")
@@ -9732,14 +9741,266 @@ do {
     }
     try Data("invalid sqlite".utf8).write(to: broken.appendingPathComponent("statev2.sqlite"))
     try FileManager.default.createSymbolicLink(at: home.appendingPathComponent("dev"), withDestinationURL: dir)
-    let independent = T3CursorSnapshot.read(home: home)
+    let independent = T3RunSnapshot.read(home: home, drivers: T3RunSnapshot.drivers)
     check(independent.sessions.count == 1 && independent.links[key]?.scheme == "t3code-dev",
           "an unreadable production projection cannot hide an independent development session")
     sqlite3_exec(db, "UPDATE orchestration_v2_projection_runs SET status='completed'", nil, nil, nil)
-    let completed = try T3CursorSnapshot.read(directory: dir, development: false)
+    let completed = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
     check(completed.sessions.isEmpty, "completed Cursor history never appears as a live session")
 } catch {
     check(false, "T3 snapshot fixture failed: \(error)")
+}
+
+// MARK: Antigravity sessions — a session-only agent like Cursor, from T3 Code and an opt-in agy hook
+check(Provider.sessionProviders.map(\.id) == ["claude", "codex", "cursor", "antigravity"]
+        && Provider.all.map(\.id) == ["claude", "codex"],
+      "Antigravity lists sessions but stays out of the limits, MCP and Usage list")
+check(Provider.named("antigravity").stateDir(home: "/h") == "/h/.claude/control-bar/antigravity/state.d"
+        && Provider.antigravity.configFile(home: "/h") == "/h/.gemini/config/mcp_config.json"
+        && Provider.antigravity.title == "Antigravity" && Provider.antigravity.glyph == "balloon",
+      "Antigravity's hook files have their own directory, and its name and glyph come from one place")
+check(ModelService.native(for: "antigravity") == .antigravity
+        && Session(json: ["provider": "antigravity", "model": "gemini-4-neon"], id: "a").modelService == .antigravity
+        && ModelService.antigravity.title == "Antigravity"
+        && ModelService.antigravity.selectionTitle == "Antigravity (Google)",
+      "an Antigravity session is its own subscription, not Anthropic's")
+check(SubscriptionSelection.agents.contains(.antigravity), "Antigravity follows detection like Cursor")
+
+do {
+    let suite = "AntigravityDisplayTests-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    func shows(_ prefs: SubscriptionSelection, available: Bool) -> Bool {
+        prefs.display(available: { $0 == .antigravity ? available : true }, iconOnly: false)
+            .panelProviders.contains("antigravity")
+    }
+    let fresh = SubscriptionSelection(defaults: defaults)
+    check(!shows(fresh, available: false) && shows(fresh, available: true),
+          "a fresh install hides Antigravity until one of its sources is available")
+    for legacy in ["claude", "codex", "both", "hidden", "all", "cursor"] {
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set(legacy, forKey: "agentDisplay")
+        let prefs = SubscriptionSelection(defaults: defaults)
+        check(!shows(prefs, available: false) && shows(prefs, available: true),
+              "a legacy \(legacy) pick neither hides nor forces Antigravity: it follows detection")
+    }
+    defaults.removePersistentDomain(forName: suite)
+    var prefs = SubscriptionSelection(defaults: defaults)
+    prefs.set(.antigravity, visible: false, defaults: defaults)
+    check(!shows(SubscriptionSelection(defaults: defaults), available: true),
+          "an explicit hide of Antigravity holds while a source is on")
+    prefs.clearHide(.antigravity, defaults: defaults)
+    let released = SubscriptionSelection(defaults: defaults)
+    check(shows(released, available: true) && !shows(released, available: false),
+          "turning an Antigravity source on returns a hidden Antigravity to detection")
+}
+
+// Antigravity has no limits and no pet either, so it earns a menu bar slot only while it works.
+do {
+    let now = 1_800_000_000.0
+    func slots(_ state: String) -> [String] {
+        let board = SessionBoard(engine: SessionEngine())
+        board.reload([SessionBoard.File(key: "antigravity:c", path: "c", provider: "antigravity", id: "c",
+                                        mtime: Date(timeIntervalSince1970: 1))],
+                     read: { _ in ["state": state, "pid": 42, "ts": now, "startedAt": now - 60] }) { _ in "" }
+        let rules = SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 900,
+                                       thinkingWords: ["Musing"], needsYou: true)
+        _ = board.tick(now: now, rules: rules, pidAlive: { _ in true }, frontmost: { nil })
+        return MenuBarAgent.shown(AgentDisplay(hiddenServices: []), board: board, claude: nil, claudeStatus: nil,
+                                  oauthLimits: true, codex: nil, now: now).map(\.provider.id)
+    }
+    check(slots("idle") == ["claude", "codex"] && slots("done") == ["claude", "codex"],
+          "a resting Antigravity session gets no menu bar slot")
+    check(slots("thinking") == ["claude", "codex", "antigravity"], "a thinking Antigravity session gets its slot")
+}
+
+// The T3 snapshot reads every enabled driver in one query; a driver left off is not read at all.
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try Data("test-environment".utf8).write(to: dir.appendingPathComponent("environment-id"))
+    try Data("{\"pid\":\(getpid())}".utf8).write(to: dir.appendingPathComponent("server-runtime.json"))
+    var db: OpaquePointer?
+    guard sqlite3_open(dir.appendingPathComponent("statev2.sqlite").path, &db) == SQLITE_OK else {
+        fatalError("cannot create T3 test database")
+    }
+    defer { sqlite3_close(db) }
+    let seed = """
+        CREATE TABLE projection_projects(project_id,workspace_root,deleted_at,archived_at);
+        CREATE TABLE orchestration_v2_projection_threads(thread_id,project_id,updated_at,deleted_at,archived_at,payload_json,active_provider_thread_id);
+        CREATE TABLE orchestration_v2_projection_runs(run_id,thread_id,ordinal,provider_thread_id,provider,status,requested_at,completed_at,payload_json);
+        CREATE TABLE orchestration_v2_projection_provider_threads(provider_thread_id,thread_id,driver,payload_json,provider);
+        CREATE TABLE orchestration_v2_projection_runtime_requests(thread_id,node_id,status,kind,payload_json,resolved_at);
+        CREATE TABLE orchestration_v2_projection_nodes(node_id,run_id);
+        INSERT INTO projection_projects VALUES('project','/tmp/test-repo',NULL,NULL);
+        INSERT INTO orchestration_v2_projection_threads VALUES('a','project','2026-12-01T10:00:00Z',NULL,NULL,'{}','pt-a');
+        INSERT INTO orchestration_v2_projection_threads VALUES('b','project','2026-12-01T10:00:00Z',NULL,NULL,'{}','pt-b');
+        INSERT INTO orchestration_v2_projection_threads VALUES('c','project','2026-12-01T10:00:00Z',NULL,NULL,'{}','pt-c');
+        INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt-a','a','cursor','{"nativeThreadRef":{"nativeId":"native-a"}}','custom-cursor');
+        INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt-b','b','antigravity','{"nativeThreadRef":{"nativeId":"cascade-b"}}','custom-antigravity');
+        INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt-c','c','opencode','{"nativeThreadRef":{"nativeId":"native-c"}}','opencode');
+        INSERT INTO orchestration_v2_projection_runs VALUES('run-a','a',1,'pt-a','custom-cursor','running','2026-12-01T10:00:00Z',NULL,'{}');
+        INSERT INTO orchestration_v2_projection_runs VALUES('run-b','b',1,'pt-b','custom-antigravity','running','2026-12-01T10:00:00Z',NULL,'{"modelSelection":{"model":"gemini-4-neon"}}');
+        INSERT INTO orchestration_v2_projection_runs VALUES('run-c','c',1,'pt-c','opencode','running','2026-12-01T10:00:00Z',NULL,'{}');
+        """
+    check(sqlite3_exec(db, seed, nil, nil, nil) == SQLITE_OK, "T3 two-driver fixture created")
+    let both = try T3RunSnapshot.read(directory: dir, development: false, drivers: ["cursor", "antigravity"])
+    let gravity = both.sessions["antigravity:t3:b"]
+    check(Set(both.sessions.keys) == ["cursor:t3:a", "antigravity:t3:b"]
+            && both.sessions["cursor:t3:a"]?.provider == "cursor" && gravity?.provider == "antigravity",
+          "one read gives each enabled driver's run under its own provider, and nobody else's")
+    check(gravity?.isT3Run == true && gravity?.model == "gemini-4-neon" && gravity?.state == "thinking"
+            && both.nativeIDs["antigravity:t3:b"] == "cascade-b" && both.nativeIDs["cursor:t3:a"] == "native-a",
+          "an Antigravity T3 run carries its model, state and native conversation id")
+    check(both.links["antigravity:t3:b"]?.absoluteString == "t3code://threads/test-environment/b"
+            && both.links["cursor:t3:a"]?.absoluteString == "t3code://threads/test-environment/a",
+          "both agents' rows link to their own T3 thread")
+    let cursorOnly = try T3RunSnapshot.read(directory: dir, development: false, drivers: ["cursor"])
+    let gravityOnly = try T3RunSnapshot.read(directory: dir, development: false, drivers: ["antigravity"])
+    check(Set(cursorOnly.sessions.keys) == ["cursor:t3:a"] && Set(gravityOnly.sessions.keys) == ["antigravity:t3:b"]
+            && gravityOnly.nativeIDs.keys.sorted() == ["antigravity:t3:b"],
+          "a driver switched off is left out of the read")
+    let none = try T3RunSnapshot.read(directory: dir, development: false, drivers: [])
+    let stranger = try T3RunSnapshot.read(directory: dir, development: false, drivers: ["opencode"])
+    check(none.sessions.isEmpty && stranger.sessions.isEmpty,
+          "no enabled driver reads nothing, and a driver this app does not show is never read")
+    let kept = both.restricted(to: ["antigravity"])
+    check(Set(kept.sessions.keys) == ["antigravity:t3:b"] && kept.nativeIDs.keys.sorted() == ["antigravity:t3:b"]
+            && kept.links.keys.sorted() == ["antigravity:t3:b"],
+          "a read that started before a switch went off comes back without that agent's rows")
+    sqlite3_exec(db, "INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt-a2','a','antigravity','{\"nativeThreadRef\":{\"nativeId\":\"cascade-a\"}}','antigravity')", nil, nil, nil)
+    sqlite3_exec(db, "INSERT INTO orchestration_v2_projection_runs VALUES('run-a2','a',2,'pt-a2','antigravity','running','2026-12-01T11:00:00Z',NULL,'{}')", nil, nil, nil)
+    let switched = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
+    check(switched.sessions["antigravity:t3:a"] != nil && switched.sessions["cursor:t3:a"] == nil,
+          "a thread that moved from Cursor to Antigravity shows only its new agent's run")
+} catch {
+    check(false, "T3 two-driver fixture failed: \(error)")
+}
+
+// One T3 snapshot carries both agents: neither agent's rows may be forgotten for the other's, and
+// a hook row stands down only for a T3 run of its own agent.
+do {
+    let board = SessionBoard(engine: SessionEngine())
+    let date = Date(timeIntervalSince1970: 1)
+    // Both "host" rows are hook rows of agents started from T3 thread b; b's run is Antigravity's.
+    let hooks = [("antigravity", "cascade-b"), ("cursor", "cascade-b"), ("antigravity", "host"), ("cursor", "host")]
+    let files = hooks.map { provider, id in
+        SessionBoard.File(key: provider + ":" + id, path: provider + "/" + id, provider: provider, id: id, mtime: date)
+    }
+    board.reload(files, read: { path in
+        path.hasSuffix("/host")
+            ? ["t3_thread": "b", "term_bundle": "com.t3tools.t3code", "state": "thinking", "ts": 10000]
+            : ["surface": "cli", "term_program": "Apple_Terminal", "pid": 42, "state": "thinking", "ts": 10000]
+    }, branch: { _ in "" })
+    func t3Row(_ provider: String, _ thread: String) -> Session {
+        var row = Session(json: ["provider": provider, "entrypoint": "t3-code", "surface": "t3",
+                                 "t3_thread": thread, "state": "thinking", "ts": 1], id: "t3:" + thread)
+        row.version = provider + "|" + thread
+        return row
+    }
+    let cursorRun = t3Row("cursor", "a"), gravityRun = t3Row("antigravity", "b")
+    let mixed = [cursorRun.key: cursorRun, gravityRun.key: gravityRun]
+    let natives = [cursorRun.key: "native-a", gravityRun.key: "cascade-b"]
+    board.reloadExternal(mixed, nativeIDs: natives)
+    board.reloadExternal(mixed, nativeIDs: natives)
+    check(Set(board.sessions.keys) == ["cursor:t3:a", "antigravity:t3:b", "cursor:cascade-b", "cursor:host"],
+          "a mixed snapshot keeps both agents' T3 rows and mirrors only the same agent's hook rows")
+    board.reloadExternal([cursorRun.key: cursorRun], nativeIDs: natives)
+    check(Set(board.sessions.keys) == ["cursor:t3:a", "cursor:cascade-b", "antigravity:cascade-b", "antigravity:host",
+                                       "cursor:host"],
+          "an Antigravity run leaving the snapshot gives its hook rows back and keeps Cursor's run")
+
+    // A T3 row has no pid of its own and its host reports its state, so neither the hook's age
+    // caps nor the dead-pid reap may touch it.
+    let now = 100_000.0
+    var resting = t3Row("antigravity", "r")
+    resting.state = "idle"
+    board.reloadExternal([gravityRun.key: gravityRun, resting.key: resting])
+    let tick = board.tick(now: now, rules: .init(soundThreshold: 0, stalePruneAge: 300, thinkingWords: [],
+                                                 needsYou: false),
+                          pidAlive: { _ in false }, frontmost: { nil })
+    check(board.sessions[gravityRun.key]?.eff == "thinking" && board.sessions[resting.key] != nil
+            && !tick.reaped.contains { $0.isT3Run },
+          "a T3 Antigravity run keeps its state past the 900 s cap and is not reaped by a dead pid")
+}
+
+do {
+    let cli = Session(json: ["provider": "antigravity", "surface": "cli", "term_bundle": "com.apple.Terminal"], id: "c")
+    let t3 = Session(json: ["provider": "antigravity", "entrypoint": "t3-code", "surface": "t3", "t3_thread": "b"],
+                     id: "t3:b")
+    check(SessionFormat.surfaceTag(cli) == "CLI" && SessionFormat.surfaceTag(t3) == "T3"
+            && SessionFormat.canOpen(cli) && SessionFormat.canOpen(t3) && t3.isT3Run && !cli.isT3Run,
+          "Antigravity rows say where they run, and both kinds can be opened")
+    let uuid = "9c6cf6a6-1b2c-4d5e-8f90-123456789abc"
+    func command(_ id: String = uuid, _ surface: String = "cli", _ provider: String = "antigravity") -> String? {
+        SessionFormat.resumeCommand(Session(json: ["provider": provider, "surface": surface, "cwd": "/tmp/My Repo"],
+                                            id: id))
+    }
+    check(command() == "cd '/tmp/My Repo' && agy --conversation=" + uuid,
+          "copy resumes the exact agy conversation in its folder, in agy's own spelling")
+    check(command(uuid, "t3") == nil && command("-x") == nil && command("a;b") == nil
+            && command(uuid, "cli", "claude") == nil,
+          "no resume command for a T3 run, an id the shell would misread, or an agent without one")
+    check(command("chat-1", "cli", "cursor") == "cd '/tmp/My Repo' && agent --resume chat-1",
+          "Cursor's resume command is unchanged")
+}
+
+// A terminal agy row dies with its process: the hook records the agy ancestor's pid.
+do {
+    let board = SessionBoard(engine: SessionEngine())
+    let files = ["dead", "live"].map {
+        SessionBoard.File(key: "antigravity:" + $0, path: $0, provider: "antigravity", id: $0,
+                          mtime: Date(timeIntervalSince1970: 1))
+    }
+    board.reload(files, read: { id in
+        ["surface": "cli", "pid": id == "dead" ? 41 : 42, "state": "idle", "ts": 100]
+    }, branch: { _ in "" })
+    let tick = board.tick(now: 101, rules: .init(soundThreshold: 0, stalePruneAge: 900, thinkingWords: [],
+                                                 needsYou: false),
+                          pidAlive: { $0 == 42 }, frontmost: { nil })
+    check(tick.reaped.map(\.key) == ["antigravity:dead"] && Set(board.sessions.keys) == ["antigravity:live"],
+          "an agy row whose process exited is removed, and one whose process runs is kept")
+}
+
+// Only the agents T3 drives have T3 runs: a file of another agent spelled like one stays a hook row,
+// so its dead process still takes it off the panel.
+do {
+    let board = SessionBoard(engine: SessionEngine())
+    board.reload([SessionBoard.File(key: "claude:fake", path: "fake", provider: "claude", id: "fake",
+                                    mtime: Date(timeIntervalSince1970: 1))],
+                 read: { _ in ["entrypoint": "t3-code", "surface": "t3", "pid": 41, "state": "thinking", "ts": 100] },
+                 branch: { _ in "" })
+    let tick = board.tick(now: 101, rules: .init(soundThreshold: 0, stalePruneAge: 900, thinkingWords: [],
+                                                 needsYou: false),
+                          pidAlive: { _ in false }, frontmost: { nil })
+    check(tick.reaped.map(\.key) == ["claude:fake"] && board.sessions.isEmpty,
+          "a Claude file that says it is a T3 run is still reaped with its dead process")
+}
+
+// A switch that could not be applied gives the installer's own reason, not advice about a file.
+do {
+    let gemini = "~/.gemini/config/hooks.json"
+    func said(_ output: String, _ end: HookInstall.Run.End = .exited(1), file: String = gemini) -> String {
+        HookInstall.switchProblem(HookInstall.Run(end: end, output: output), file: file)
+    }
+    check(said("Could not read or update Antigravity hooks at /Users/me/.gemini/config/hooks.json: "
+               + "Antigravity CLI not found (no ~/.gemini)\n")
+            == "Couldn't update \(gemini): Antigravity CLI not found (no ~/.gemini)",
+          "a missing agy is named as such, not as a file to check")
+    check(said("Could not read or update Antigravity hooks at /Users/me/.gemini/config/hooks.json: "
+               + "\"agent-control-bar\" holds a hook this app did not write\n")
+            == "Couldn't update \(gemini): \"agent-control-bar\" holds a hook this app did not write",
+          "a stranger's hook under our name is named as such")
+    check(said("Could not read or update Cursor hooks at /Users/me/.cursor/hooks.json: EACCES\n",
+               file: "~/.cursor/hooks.json") == "Couldn't update ~/.cursor/hooks.json: EACCES",
+          "Cursor's reason is read the same way")
+    check(said("Python 3 needs the Command Line Tools: run xcode-select --install\n")
+            == "Couldn't update \(gemini): Python 3 needs the Command Line Tools: run xcode-select --install",
+          "a refusal install.js makes itself is shown whole")
+    check(said("", .timedOut) == "Couldn't update \(gemini): did not finish in time"
+            && said("") == "Couldn't update \(gemini): exited with code 1",
+          "an installer that said nothing is described by how it ended")
 }
 
 print(failures == 0 ? "\nall model checks passed" : "\n\(failures) failed")

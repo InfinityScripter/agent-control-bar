@@ -19,6 +19,7 @@ extension StatusController {
         // on a timer or once at launch.
         reloadPetLibrary()
         updateCursorHooks(enabled: nil)
+        updateAntigravityHooks(enabled: nil)
         let window = settingsWindow ?? makeSettingsWindow()
         settingsWindow = window
         if window.contentViewController == nil { installSettingsPages(in: window) }

@@ -22,9 +22,14 @@ struct Provider: Equatable {
     static let cursor = Provider(id: "cursor", title: "Cursor", glyph: "cursorarrow",
                                  stateDirPath: ".claude/control-bar/cursor/state.d",
                                  configPath: ".cursor/mcp.json")
+    /// A balloon for antigravity: Gemini's four-pointed star would read as Claude's sparkle, and the
+    /// symbol is in SF Symbols 4, so it draws on macOS 13, the oldest system the app is built for.
+    static let antigravity = Provider(id: "antigravity", title: "Antigravity", glyph: "balloon",
+                                      stateDirPath: ".claude/control-bar/antigravity/state.d",
+                                      configPath: ".gemini/config/mcp_config.json")
     /// Providers with account, limits and MCP integrations.
     static let all = [claude, codex]
-    static let sessionProviders = all + [cursor]
+    static let sessionProviders = all + [cursor, antigravity]
 
     /// A file without a known provider is Claude's: it was written before Codex existed.
     static func named(_ id: String) -> Provider { sessionProviders.first { $0.id == id } ?? claude }

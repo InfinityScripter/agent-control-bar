@@ -259,6 +259,7 @@ private struct GeneralSettings: View {
                 Text(Self.codexFooter)
             }
             cursorSection
+            antigravitySection
             if store.analyticsConfigured {
                 Section {
                     Toggle("Anonymous usage ping", isOn: store.analytics)
@@ -293,6 +294,33 @@ private struct GeneralSettings: View {
             Text("Editor and terminal sessions use ~/.cursor/hooks.json. T3 Code sessions use the local thread status.")
         }
     }
+
+    private var antigravitySection: some View {
+        Section {
+            Toggle("Sessions in local T3 Code", isOn: store.t3Antigravity)
+            if let enabled = store.antigravityHooksEnabled {
+                Toggle("Terminal sessions (agy)", isOn: Binding(get: { enabled }, set: store.updateAntigravityHooks))
+                    .disabled(store.antigravityHooksBusy)
+            } else if store.hooksManaged {
+                Button(store.antigravityHooksBusy ? "Checking agy hooks…" : "Check agy hooks") {
+                    store.updateAntigravityHooks(nil)
+                }.disabled(store.antigravityHooksBusy)
+            } else {
+                Text("Move the app to Applications to enable Antigravity terminal hooks.")
+            }
+            if let error = store.antigravityHookError { Text(error).font(.footnote) }
+        } header: {
+            Text("Antigravity")
+        } footer: {
+            Text(Self.antigravityFooter)
+        }
+    }
+
+    private static let antigravityFooter: String = "T3 Code sessions are read from its local thread "
+        + "status, read-only. Terminal sessions add hooks to ~/.gemini/config/hooks.json under the "
+        + "key agent-control-bar; agy sessions already running appear after agy restarts. Terminal "
+        + "sessions are experimental and not yet tested with a live agy run. Other Antigravity apps "
+        + "that read the same file report their sessions here too."
 
     private func serviceAccountRow(_ service: ModelService) -> some View {
         let account = store.serviceAccount(service)

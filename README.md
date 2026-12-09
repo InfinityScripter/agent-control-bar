@@ -4,7 +4,7 @@
 
 **English** · [Русский](README.ru.md)
 
-Keep an eye on Claude Code, Codex, and Cursor from the macOS menu bar. Click the icon by the clock to see which agents are working, which conversations need an answer, and how much of your subscription is left.
+Keep an eye on Claude Code, Codex, Cursor, and Antigravity from the macOS menu bar. Click the icon by the clock to see which agents are working, which conversations need an answer, and how much of your subscription is left.
 
 [Install](#install) · [Connect an agent](#connect-an-agent) · [Working count](#working-count-in-the-menu-bar) · [Usage limits](#usage-limits) · [Missing icon](#if-the-icon-is-missing)
 
@@ -34,8 +34,9 @@ Start a new Claude Code session. The first build can take a few minutes. The plu
 | Claude Code | Start a new session and send a prompt. An existing session can also appear on its next prompt or tool call. |
 | Codex | Click **Approve** in **Settings › General › Codex**, then send a prompt in a new session. **Show file** reveals the app's commands in `~/.codex/hooks.json`. The installer preserves other hooks. |
 | Cursor | Turn on **Editor and terminal sessions** in **Settings › General › Cursor**, then send a prompt from the editor or terminal. To include Cursor threads from local T3 Code, turn on **Sessions in local T3 Code** separately. |
+| Antigravity | To follow Antigravity threads from local T3 Code, turn on **Sessions in local T3 Code** in **Settings › General › Antigravity**. For the `agy` terminal command, turn on the experimental **Terminal sessions (agy)** switch in the same section, restart any running `agy`, and send a prompt. The switch adds one named hook to `~/.gemini/config/hooks.json` and keeps the other hooks in that file. |
 
-Click the menu bar icon to open the panel. Choose **Settings** in the footer or press ⌘, to open preferences. In **Settings › General › Subscriptions and services**, choose among Claude Code (Anthropic), Codex (OpenAI), Cursor, and other model services. For example, select just Codex and Cursor to follow their sessions in the menu bar and panel. If you also select Z.ai, a Claude Code session using Z.ai appears while it is open. The app can quit when no sessions or agent processes are active and no monitoring is needed. A new session hook starts it again.
+Click the menu bar icon to open the panel. Choose **Settings** in the footer or press ⌘, to open preferences. In **Settings › General › Subscriptions and services**, choose among Claude Code (Anthropic), Codex (OpenAI), Cursor, Antigravity (Google), and other model services. For example, select just Codex and Cursor to follow their sessions in the menu bar and panel. If you also select Z.ai, a Claude Code session using Z.ai appears while it is open. The app can quit when no sessions or agent processes are active and no monitoring is needed. A new session hook starts it again.
 
 **Settings › About › Install hooks again** repairs the installation and asks Codex to approve this app’s hooks.
 

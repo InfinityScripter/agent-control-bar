@@ -87,7 +87,10 @@ struct Session {
         provider == "cursor" && surface == "ide" && termBundle == Self.cursorEditorBundleID
     }
 
-    var isT3Cursor: Bool { provider == "cursor" && entrypoint == "t3-code" && surface == "t3" }
+    /// A run T3 Code reports itself (T3RunSnapshot), as opposed to a hook file. The agent is checked
+    /// too: only the snapshot writes surface "t3", but a hand-edited file of another agent must not
+    /// become a row that no age cap or reap can end.
+    var isT3Run: Bool { T3RunSnapshot.drivers.contains(provider) && entrypoint == "t3-code" && surface == "t3" }
 
     // The key this session is held under, and the reason it is not just the id: two agents
     // generate session ids independently, and one collision would make a Codex session's file
@@ -171,7 +174,7 @@ final class SessionEngine {
     // collapses to rest.
     func effectiveState(_ s: Session, now: Double) -> String {
         // T3 reports the current state on every snapshot, even during long, silent turns.
-        if s.isT3Cursor { return s.state == "done" ? "idle" : s.state }
+        if s.isT3Run { return s.state == "done" ? "idle" : s.state }
         let facts: TurnFacts?
         if !s.transcript.isEmpty, s.provider == "codex" || (s.provider == "claude" && isActiveState(s.state)) {
             facts = turnFacts(ofFileAt: s.transcript, provider: s.provider)

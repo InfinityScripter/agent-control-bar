@@ -125,15 +125,19 @@ final class SessionBoard {
 
     /// These rows live as long as their host reports them; they have no hook file or process of their own.
     func reloadExternal(_ snapshot: [String: Session], nativeIDs: [String: String] = [:]) {
-        let conversations = Set(snapshot.keys.compactMap { nativeIDs[$0] }.filter { !$0.isEmpty })
-        let threads = Set(snapshot.values.map(\.t3Thread).filter { !$0.isEmpty })
+        // Both sets carry the agent: one snapshot holds Cursor and Antigravity runs, and a hook row
+        // of one agent must not stand down for the other agent's run of a matching id or thread.
+        let conversations = Set(snapshot.compactMap { key, s in
+            nativeIDs[key].flatMap { $0.isEmpty ? nil : s.provider + ":" + $0 }
+        })
+        let threads = Set(snapshot.values.compactMap { $0.t3Thread.isEmpty ? nil : $0.provider + ":" + $0.t3Thread })
         func mirrored(_ s: Session) -> Bool {
-            guard s.provider == "cursor", !s.isT3Cursor else { return false }
-            if conversations.contains(s.id) { return true }
+            guard !s.isT3Run else { return false }
+            if conversations.contains(s.key) { return true }
             // A terminal or editor started from T3 inherits its thread id too.
             return s.termBundle == "com.t3tools.t3code" && s.termProgram.isEmpty && s.tty.isEmpty
                 && s.surface.isEmpty
-                && threads.contains(s.t3Thread)
+                && threads.contains(s.provider + ":" + s.t3Thread)
         }
         for (key, session) in mirroredHooks where !mirrored(session) {
             sessions[key] = session
@@ -145,7 +149,8 @@ final class SessionBoard {
             prevState[key] = nil
             turnStart[key] = nil
         }
-        for (key, session) in sessions where session.isT3Cursor && snapshot[key] == nil { forget(key) }
+        // By key, which carries the agent, so one agent's runs never count as the other's.
+        for (key, session) in sessions where session.isT3Run && snapshot[key] == nil { forget(key) }
         for (key, var session) in snapshot {
             guard dismissals[key] != session.version, sessions[key]?.version != session.version else { continue }
             session.eff = sessions[key]?.eff ?? ""
@@ -178,7 +183,7 @@ final class SessionBoard {
             let dead = ownership == .dead || (ownership != .alive && (s.pid > 0 ? !pidAlive(s.pid)
                                  : (s.eff == "idle" && rules.stalePruneAge > 0
                                     && now - s.ts > rules.stalePruneAge)))
-            if dead && !s.isT3Cursor {
+            if dead && !s.isT3Run {
                 out.reaped.append(s)
                 sessions[key] = s
                 continue

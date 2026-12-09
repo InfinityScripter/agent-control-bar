@@ -27,7 +27,7 @@ enum SessionFormat {
     // Claude's terminal badge needs the one entrypoint that names a terminal: an SDK run or a
     // host this build has never heard of is not a CLI session just because it is nothing else.
     static func surfaceTag(_ s: Session) -> String {
-        if s.provider == "codex" || s.provider == "cursor" { return surfaceLabel(s.surface) }
+        if ["codex", "cursor", "antigravity"].contains(s.provider) { return surfaceLabel(s.surface) }
         // "t3-code" is T3 Code running Claude in one of its threads: no terminal, an app's window.
         if s.entrypoint == "claude-desktop" || s.entrypoint == "t3-code" { return surfaceLabel("app") }
         if s.entrypoint.isEmpty { return "" }
@@ -50,11 +50,19 @@ enum SessionFormat {
         }
     }
 
-    static func cursorResumeCommand(_ s: Session) -> String? {
-        guard s.provider == "cursor", s.surface == "cli",
+    /// The command that resumes a terminal chat in its folder, for the agents whose CLI takes a
+    /// chat id. The id goes into the shell unquoted, so one that could read as an option or a
+    /// second command gets no command at all.
+    static func resumeCommand(_ s: Session) -> String? {
+        guard s.surface == "cli",
               s.id.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}\z"#, options: .regularExpression) != nil,
               let directory = HistorySearch.shellPath(s.cwd) else { return nil }
-        return "cd \(directory) && agent --resume \(s.id)"
+        switch s.provider {
+        case Provider.cursor.id: return "cd \(directory) && agent --resume \(s.id)"
+        // The "=" spelling is agy's own: its binary prints the hint as "agy --conversation=%s".
+        case Provider.antigravity.id: return "cd \(directory) && agy --conversation=\(s.id)"
+        default: return nil
+        }
     }
 
     // The link that opens ONE Codex conversation, or nil when the click belongs somewhere else.

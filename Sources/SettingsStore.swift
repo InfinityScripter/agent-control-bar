@@ -26,6 +26,9 @@ final class SettingsStore: ObservableObject {
         let cursorHooksEnabled: Bool?
         let cursorHooksBusy: Bool
         let cursorHookError: String?
+        let antigravityHooksEnabled: Bool?
+        let antigravityHooksBusy: Bool
+        let antigravityHookError: String?
         let codexPresent: Bool
         let codexHooks: CodexHookTrust
         let codexApproveFailed: Bool
@@ -44,7 +47,9 @@ final class SettingsStore: ObservableObject {
     func refresh() {
         let next = Live(hooksHealth: hooksHealth, hooksChecking: hooksChecking,
                         cursorHooksEnabled: cursorHooksEnabled, cursorHooksBusy: cursorHooksBusy,
-                        cursorHookError: cursorHookError, codexPresent: codexPresent, codexHooks: codexHooks,
+                        cursorHookError: cursorHookError,
+                        antigravityHooksEnabled: antigravityHooksEnabled, antigravityHooksBusy: antigravityHooksBusy,
+                        antigravityHookError: antigravityHookError, codexPresent: codexPresent, codexHooks: codexHooks,
                         codexApproveFailed: codexApproveFailed,
                         updateChecking: updateChecking, updateCheckedAt: updateCheckedAt,
                         updateProblem: updateProblem, newerVersion: newerVersion,
@@ -166,7 +171,20 @@ final class SettingsStore: ObservableObject {
             UserDefaults.standard.set(value, forKey: "t3CursorEnabled")
             // Turning a Cursor source on is a newer decision than an old hide of Cursor.
             if value { controller.subscriptionSelection.clearHide(.cursor, defaults: .standard) }
-            controller.pollT3Cursor(now: Date().timeIntervalSince1970, force: true)
+            controller.pollT3(now: Date().timeIntervalSince1970, force: true)
+        }, or: false)
+    }
+    var antigravityHooksEnabled: Bool? { controller?.antigravityHooksEnabled }
+    var antigravityHooksBusy: Bool { controller?.antigravityHooksBusy ?? false }
+    var antigravityHookError: String? { controller?.antigravityHookError }
+    func updateAntigravityHooks(_ enabled: Bool?) { controller?.updateAntigravityHooks(enabled: enabled) }
+    var t3Antigravity: Binding<Bool> {
+        bind({ $0.t3AntigravityEnabled }, { controller, value in
+            controller.t3AntigravityEnabled = value
+            UserDefaults.standard.set(value, forKey: "t3AntigravityEnabled")
+            // Turning an Antigravity source on is a newer decision than an old hide of it.
+            if value { controller.subscriptionSelection.clearHide(.antigravity, defaults: .standard) }
+            controller.pollT3(now: Date().timeIntervalSince1970, force: true)
         }, or: false)
     }
 

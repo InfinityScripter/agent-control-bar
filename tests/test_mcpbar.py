@@ -3821,6 +3821,24 @@ class Bundle(unittest.TestCase):
             name = "scripts/" + os.path.basename(path)
             self.assertTrue(any(name in line for line in copied), name + " не копируется в .app")
 
+    def test_build_sh_кладёт_рядом_с_установщиком_всё_что_он_берёт_из_своего_каталога(self):
+        """install.js и uninstall.js в DMG-канале запускаются из Contents/Resources: модуль,
+        который они подключают через require("./…"), или хук, который install.js копирует
+        оттуда, без строки в build.sh роняет установку агента только в собранном приложении."""
+        import re
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(repo, "build.sh")) as fh:
+            line = next(l for l in fh if l.startswith("cp ") and l.rstrip().endswith('"$STAGE_APP/Contents/Resources/"'))
+        copied = set(line.split()[1:-1])
+        needed = set()
+        for name in ("install.js", "uninstall.js"):
+            with open(os.path.join(repo, "hooks", name)) as fh:
+                source = fh.read()
+            needed |= {"hooks/" + m + ".js" for m in re.findall(r'require\("\./([\w-]+)"\)', source)}
+            needed |= {"hooks/" + m for m in re.findall(r'\["([\w-]+\.(?:py|js))",', source)}
+        self.assertIn("hooks/cursor-config.js", needed)  # разбор находит хоть что-то
+        self.assertEqual(needed - copied, set())
+
 
 class LazyCommands(unittest.TestCase):
     """Слова `usage`, `claude-reset-credit` и `codex-reset-credit` живут в своих модулях и

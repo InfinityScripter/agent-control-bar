@@ -30,6 +30,22 @@ const settingsPath = path.join(home, ".claude", "settings.json");
 // duplicate set of hooks has to go.
 const hooksOnly = process.argv.includes("--hooks-only");
 
+// Antigravity goes before Cursor: `--antigravity` carries no --hooks-only, so the Cursor block
+// below would otherwise take Cursor's hooks and sessions with it. The Cursor switch and the
+// plugin lease leave Antigravity alone; a full uninstall removes both.
+if (!hooksOnly && !process.argv.includes("--cursor")) {
+  const script = path.join(sbDir, "antigravity.py");
+  const ok = require("./antigravity-config").configureAntigravity(home, script, "remove");
+  // Files stay while our hook entry could not be removed: agy would run a missing script.
+  if (ok) {
+    fs.rmSync(script, { force: true });
+    fs.rmSync(path.join(sbDir, "antigravity-identity.env"), { force: true });
+    fs.rmSync(path.join(sbDir, "antigravity", "state.d"), { recursive: true, force: true });
+  }
+  if (process.argv.includes("--antigravity")) process.exit(ok ? 0 : 1);
+  if (!ok) process.exitCode = 1;
+}
+
 // Codex's hooks go only on a real uninstall, never on --hooks-only: the lease is a Claude Code
 // problem (it merges plugin hooks with settings.json hooks and runs both), while
 // ~/.codex/hooks.json is the single channel Codex reads. Removing and re-adding an entry there

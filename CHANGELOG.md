@@ -9,7 +9,11 @@ from, and are kept so the history reads continuously.
 
 ## [Unreleased]
 
+### Added
+- Track Antigravity sessions while they work. Under **Settings → General → Antigravity**, turn on **Sessions in local T3 Code** to see Antigravity threads running in T3 Code; click one to return to its thread. **Terminal sessions (agy)** is off by default and experimental: it adds a hook to `~/.gemini/config/hooks.json`, has not yet been tested with a live agy run, and lets you copy a terminal session's resume command. Antigravity appears in the menu bar only while one of its sessions is active.
+
 ### Fixed
+- On a Mac without the Xcode Command Line Tools, Cursor's **Editor and terminal sessions** no longer installs hooks that would ask to install those tools on every Cursor event. The switch stays off, and Settings names the reason, as it now does for any switch it cannot apply, instead of asking you to check the file.
 - Cursor stayed hidden if you had saved **Show → Both** before Cursor support arrived. An agent added after you saved that choice now appears as soon as one of its sources is on.
 - The menu bar no longer shows Cursor's arrow when no Cursor session is working. The arrow appears while a Cursor session works or waits for your permission.
 

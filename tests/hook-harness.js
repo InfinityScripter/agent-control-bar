@@ -7,7 +7,8 @@
 //   - execSync: logged to exec-log.txt. `pgrep` throws (no such process) unless the test asks for
 //     a running app; every other command throws too, which is what `ps` without a terminal looks
 //     like to ttyDev() and what launchctl/pkill look like when there is nothing to stop.
-//   - execFileSync: logged to execfile-log.txt; throws when the test asks it to fail.
+//   - execFileSync: logged to execfile-log.txt; throws when the test asks it to fail, and
+//     otherwise prints EXECFILE_STDOUT (the developer directory `xcode-select -p` would name).
 //   - spawn: logged to spawn-calls.txt (the scripts only ever spawn `open`).
 
 const fs = require("node:fs");
@@ -39,7 +40,7 @@ const STUBS = [
   `cp.execFileSync = (file, args) => {`,
   `  log(process.env.EXECFILE_LOG, [file, ...(args || [])].join(" "));`,
   `  if (process.env.EXECFILE_FAIL === "1") throw new Error("stubbed failure");`,
-  `  return "";`,
+  `  return process.env.EXECFILE_STDOUT || "";`,
   `};`,
   `cp.spawn = (cmd, args) => { log(process.env.SPAWN_LOG, cmd + " " + args.join(" ")); return { unref() {} }; };`,
   `require(process.env.SCRIPT_PATH);`,
@@ -73,7 +74,17 @@ const stateDir = (home) => path.join(barDir(home), "state.d");
 const codexStateDir = (home) => path.join(barDir(home), "codex", "state.d");
 const readJSON = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 
+// The Cursor and Antigravity switches refuse without a real /usr/bin/python3 behind the shim. The
+// answer must not depend on the machine running the tests (CI has Linux), so the sandbox gets a
+// developer directory of its own and the stubbed `xcode-select -p` names it.
+const withPython = (home) => {
+  const developer = path.join(home, "developer");
+  fs.mkdirSync(path.join(developer, "usr", "bin"), { recursive: true });
+  fs.writeFileSync(path.join(developer, "usr", "bin", "python3"), "", { mode: 0o755 });
+  return { EXECFILE_STDOUT: developer + "\n" };
+};
+
 module.exports = {
   scripts, sandbox, run, execLog, execFileLog, spawnLog,
-  barDir, stateDir, codexStateDir, readJSON,
+  barDir, stateDir, codexStateDir, readJSON, withPython,
 };
