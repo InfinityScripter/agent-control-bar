@@ -154,8 +154,12 @@ struct PanelView: View {
                     .foregroundStyle(.secondary))
             }
             if strip.tabs { providerSwitcher(strip) }
-            ForEach(strip.drawn) { PanelLimitGroupView(group: $0, header: strip.headers) }
-            ForEach(strip.calm) { PanelLimitCalmRowView(row: $0) }
+            ForEach(strip.wells) { well in
+                switch well {
+                case .group(let group): PanelLimitGroupView(group: group, header: strip.headers)
+                case .calm(let row): PanelLimitCalmRowView(row: row)
+                }
+            }
         }
     }
 
@@ -470,9 +474,10 @@ struct PanelLimitRowView: View {
             PanelLimitBar(left: row.leftFraction, fill: PanelTheme.limitFill(row.level), refills: row.refills,
                           mark: row.paceMark)
                 .frame(minWidth: LimitsStripLayout.minBar, maxWidth: .infinity)
-            // The arrow gives way before the reset does: "↻ 19h 59m" leaves no room for it.
+            // The column fits the widest countdown with its arrow (the model check measures it);
+            // past that, a countdown no window has, the arrow gives way before the reset does.
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
+                HStack(spacing: LimitsStripLayout.arrowGap) {
                     arrow
                     reset
                 }
@@ -508,7 +513,7 @@ struct PanelLimitRowView: View {
     @ViewBuilder
     private var arrow: some View {
         if let pace = row.pace {
-            Image(systemName: Self.paceGlyph(pace))
+            Image(systemName: pace.glyph)
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .help(row.paceTip ?? "")
@@ -521,14 +526,6 @@ struct PanelLimitRowView: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .fixedSize()
-    }
-
-    private static func paceGlyph(_ pace: LimitPace) -> String {
-        switch pace {
-        case .ahead: return "arrow.up.right"
-        case .on:    return "arrow.right"
-        case .under: return "arrow.down.right"
-        }
     }
 }
 

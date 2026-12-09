@@ -5,8 +5,8 @@ extension NamedWindow {
     /// writes it from one bucket of `agy usage --json`: the bucket's kind, its cleaned name and a
     /// percentage, plus a reset and a length only when agy said them unambiguously.
     ///
-    /// No badge: a badge is what earns a tile Fable's tint in the strip, and an Antigravity bucket
-    /// is a model's quota of its own, not a slice of somebody's week.
+    /// No badge: a badge names a model's slice of somebody's week ("Fable · 7d"), and an
+    /// Antigravity bucket is a model's quota of its own.
     init?(antigravity object: [String: Any]) {
         guard let kind = object["kind"] as? String, !kind.isEmpty,
               let window = LimitWindow(json: object) else { return nil }
@@ -21,8 +21,8 @@ extension LimitsSet {
     /// antigravity/limits.json. The writer only keeps it while agy reports percentages, so a file
     /// with nothing readable in it is no set at all rather than an empty group.
     ///
-    /// A repeated title or kind is dropped: a tile is identified by its title in the panel and a
-    /// window by its key in the one-line summary, and two tiles answering to one name would make
+    /// A repeated title or kind is dropped: a row is read by its name in the panel and a window
+    /// is found by its key in the one-line summary, and two rows answering to one name would make
     /// both of those ambiguous. The writer already keeps them unique; this is the reader not
     /// trusting a file it did not write.
     init?(antigravity root: [String: Any]) {

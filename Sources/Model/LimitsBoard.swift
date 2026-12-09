@@ -40,7 +40,8 @@ struct LimitsBoard {
             case Provider.claude.id, Provider.codex.id:
                 let account = accounts[set.provider]
                 let base = set.usable(drawn, account: account, now: now)
-                let extras = LimitRows.extras(account, provider: set.provider, baseKeys: Set(base.map(\.key)), now: now)
+                let extras = LimitRows.extras(account, provider: set.provider, baseKeys: Set(base.map(\.key)),
+                                              figuresTs: set.ts, now: now)
                 windows = LimitRows.capped(base: base, extras: extras)
             case Provider.antigravity.id:
                 windows = AntigravityLimits.panelWindows(drawn)

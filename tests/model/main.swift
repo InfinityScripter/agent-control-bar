@@ -10407,14 +10407,14 @@ func limitsRowsChecks04() {
 
     let claude = UsageAccount(json: ["ts": now - 60, "spend": ["enabled": true, "usedPercent": 50.4]],
                               provider: "claude")
-    let spend = LimitRows.extras(claude, provider: "claude", baseKeys: [], now: now).map { LimitRow($0, now: now) }
+    let spend = LimitRows.extras(claude, provider: "claude", baseKeys: [], figuresTs: now - 60, now: now).map { LimitRow($0, now: now) }
     check(spend.map(\.name) == ["Spend · mo"] && spend.first?.remaining == 50
             && spend.first?.spoken == "Monthly spend: 50% left",
           "the monthly spend is a row with a short name on screen and its full name for VoiceOver")
     let codex = UsageAccount(json: ["ts": now - 60, "extraWindows": [
         ["id": "individual", "kind": "monthly", "name": "Monthly credit limit", "usedPercent": 30,
          "resetsAt": now + 7500]]], provider: "codex")
-    let credits = LimitRows.extras(codex, provider: "codex", baseKeys: [], now: now).map { LimitRow($0, now: now) }
+    let credits = LimitRows.extras(codex, provider: "codex", baseKeys: [], figuresTs: now - 60, now: now).map { LimitRow($0, now: now) }
     check(credits.map(\.name) == ["Credits · mo"] && credits.first?.id == "individual"
             && credits.first?.reset == "↻ 2h 5m" && credits.first?.timeLeft == nil,
           "Codex's monthly credit limit is a row with its reset and, without a length, no line")
@@ -10656,8 +10656,8 @@ func limitsRowsChecks09() {
           "Claude 4, Codex 3 and Antigravity 3 in rows are three headed groups 6pt apart: \(rows.height)")
     check(limitsRowsStrip(all, now: now, switcher: true, accounts: accounts).height == 36 + 6 + 100,
           "behind the tabs only the shown group is reserved, without its header")
-    check(calm.count == 1 && limitsRowsStrip(all, now: now, calm: calm, accounts: accounts).height == 322 + 6 + 34,
-          "a calm row adds 6 + 34")
+    check(calm.count == 1 && limitsRowsStrip(all, now: now, calm: calm, accounts: accounts).height == 322 - 96 + 34,
+          "a calm row takes the place of Antigravity's group: 34pt where its three rows took 96")
     check(limitsRowsStrip(LimitsBoard(claude: nil, codex: nil), now: now, calm: calm).height == 34,
           "a calm row alone is 34pt, where its notice block reserved 66")
     check(limitsRowsStrip(LimitsBoard(claude: nil, codex: nil), now: now, emptyNote: "No figures yet").height == 32
@@ -10759,13 +10759,8 @@ func limitsRowsChecks13() {
     // name is a layout bug rather than an unusual one. Model and bucket names come from the
     // service and are allowed to be cut.
     let now = limitsRowsAt(9, 13, 40)
-    let nameFont = NSFont.systemFont(ofSize: 11)
-    let figure = ("100%" as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)])
-        .width
-    func fits(_ name: String) -> Bool {
-        (name as NSString).size(withAttributes: [.font: nameFont]).width + LimitsStripLayout.nameGap + figure
-            <= LimitsStripLayout.nameColumn
-    }
+    // The model's own measure, the one that decides whether the tooltip names the row.
+    func fits(_ name: String) -> Bool { LimitRowText.fits(name, beside: 100) }
     let window: [String: Any] = ["used_percentage": 0]
     let claude = Limits(json: ["five_hour": window, "seven_day": window, "seven_day_fable": window])?.set.windows ?? []
     let codex = [("primary", 300), ("secondary", 10080), ("primary", 43200), ("primary", 0), ("secondary", 0)].compactMap {
@@ -10775,10 +10770,10 @@ func limitsRowsChecks13() {
                     legacyReserve: false)
     }
     let extras = LimitRows.extras(UsageAccount(json: ["spend": ["enabled": true, "usedPercent": 1]], provider: "claude"),
-                                  provider: "claude", baseKeys: [], now: now)
+                                  provider: "claude", baseKeys: [], figuresTs: 0, now: now)
         + LimitRows.extras(UsageAccount(json: ["extraWindows": [["id": "individual", "kind": "monthly",
                                                                  "name": "Monthly credit limit", "usedPercent": 1]]],
-                                        provider: "codex"), provider: "codex", baseKeys: [], now: now)
+                                        provider: "codex"), provider: "codex", baseKeys: [], figuresTs: 0, now: now)
     let cursorJSON = #"{"billingCycleEnd":1800000000000,"planUsage":{"totalPercentUsed":1,"autoPercentUsed":1}}"#
     let cursorAPI = #"{"billingCycleEnd":1800000000000,"planUsage":{"apiPercentUsed":1}}"#
     let cursor = [cursorJSON, cursorAPI].compactMap { try? ModelServiceUsage.decode(Data($0.utf8), for: .cursor) }
@@ -10791,6 +10786,107 @@ func limitsRowsChecks13() {
           "the two full names that would be cut are why the panel shortens them")
 }
 limitsRowsChecks13()
+
+func limitsRowsChecks14() {
+    // The last column holds the pace arrow and the countdown together. The widest countdown a
+    // window can have is a day's last hours or a month's last days; with the arrow 2pt before it
+    // that has to fit, or ViewThatFits drops the arrow for a whole day of a 7-day window and
+    // flicks it on and off as a 5-hour window's minutes change width.
+    let resetFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+    let countdown = ["↻ 23h 59m", "↻ 15h 20m", "↻ 4h 59m", "↻ 29d 23h", "↻ 30d 23h"]
+        .map { ($0 as NSString).size(withAttributes: [.font: resetFont]).width }.max() ?? 0
+    let glyph = [LimitPace.ahead, .on, .under].map { pace -> CGFloat in
+        NSImage(systemSymbolName: pace.glyph, accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold))?.size.width ?? .infinity
+    }.max() ?? .infinity
+    check(countdown + LimitsStripLayout.arrowGap + glyph <= LimitsStripLayout.resetColumn,
+          "the widest countdown fits beside the widest pace arrow: \(countdown) + \(LimitsStripLayout.arrowGap) + \(glyph)"
+            + " in \(LimitsStripLayout.resetColumn)pt")
+    // 266pt inside a well: the panel's 282 less 8 on each side.
+    let bar = 266 - LimitsStripLayout.nameColumn - 2 * LimitsStripLayout.columnGap - LimitsStripLayout.resetColumn
+    check(bar >= LimitsStripLayout.minBar, "the bar keeps at least \(LimitsStripLayout.minBar)pt: \(bar)")
+
+    // A name the row shortens or cuts is named in full in the tooltip; one shown whole is not.
+    let now = limitsRowsAt(9, 13, 40)
+    let account = UsageAccount(json: ["ts": now, "spend": ["enabled": true, "usedPercent": 50.5], "extraWindows": [
+        ["id": "seven_day_opus", "kind": "weekly", "name": "Opus", "usedPercent": 79.5, "windowMinutes": 10080,
+         "resetsAt": now + 86_400]]], provider: "claude")
+    let extras = LimitRows.extras(account, provider: "claude", baseKeys: [], figuresTs: now, now: now)
+        .map { LimitRow($0, now: now) }
+    let spend = extras.first { $0.id == "monthly_spend" }
+    check(spend?.name == "Spend · mo" && spend?.tip == "Monthly spend: 50% left",
+          "a shortened name is said in full in the tooltip: \(spend?.tip ?? "none")")
+    let credits = LimitRows.extras(UsageAccount(json: ["ts": now, "extraWindows": [
+        ["id": "individual", "kind": "monthly", "name": "Monthly credit limit", "usedPercent": 30]]], provider: "codex"),
+                                   provider: "codex", baseKeys: [], figuresTs: now, now: now).map { LimitRow($0, now: now) }
+    check(credits.first?.tip == "Monthly credit limit: 70% left", "so is Codex's credit limit: \(credits.first?.tip ?? "none")")
+    let long = LimitRow(NamedWindow(key: "gemini-pro", title: "Gemini 3.1 Pro (High Thinking)", badge: nil, minutes: nil,
+                                    window: LimitWindow(used: 40, resets: nil)), now: now)
+    check(!LimitRowText.fits(long.name, beside: long.remaining) && long.tip == "Gemini 3.1 Pro (High Thinking): 60% left",
+          "a service's name too long for the column is cut on screen and said in full in the tooltip")
+    let opus = extras.first { $0.id == "seven_day_opus" }
+    check(opus.map { LimitRowText.fits($0.name, beside: $0.remaining) && !$0.tip.contains("Opus") } == true,
+          "a name shown whole keeps the tooltip to the figures")
+
+    // A fraction on disk rounds the way the Usage window rounds it, or one window reads two ways.
+    let usage = UsageProviderLimits(provider: "claude", set: nil, account: account, now: now).rows
+    let pairs = ["monthly_spend", "seven_day_opus"].map { id in
+        (extras.first { $0.id == id }?.remaining, usage.first { $0.id == id }?.remainingPercent)
+    }
+    check(pairs.allSatisfy { $0.0 != nil && $0.0 == $0.1 } && spend?.remaining == 50 && opus?.remaining == 21,
+          "a half percent left rounds as in the Usage window: \(pairs)")
+    check(opus?.level == nil, "79.5% used is 21% left there too, so the row is not amber")
+
+    // account.json is written by the poll alone; limits.json by the statusLine too, and the group
+    // is dated by limits.json. Rows from a sidecar three polls behind would stand under that age.
+    let claude = LimitsSet(provider: "claude", windows: [limitsRowsWindow("five_hour", 10, 300, now + 3600)],
+                           source: "statusline", ts: now, plan: nil)
+    func claudeKeys(_ accountTs: Double) -> [String] {
+        let sidecar = UsageAccount(json: ["ts": accountTs, "spend": ["enabled": true, "usedPercent": 95]], provider: "claude")
+        return LimitsBoard(claude: claude, codex: nil).rows(at: now, accounts: ["claude": sidecar]).first?.windows.map(\.key) ?? []
+    }
+    check(claudeKeys(now - 600) == ["five_hour", "monthly_spend"], "a sidecar two polls behind still adds its rows")
+    check(claudeKeys(now - 1200) == ["five_hour"], "one twenty minutes behind the limits file adds none")
+    let codex = LimitsSet(codex: ["windows": [["kind": "primary", "used_percentage": 10, "window_minutes": 300,
+                                               "resets_at": now + 3600]], "source": "rollout", "ts": now])!
+    let codexAccount = UsageAccount(json: ["ts": now - 86_400, "extraWindows": [
+        ["id": "individual", "kind": "monthly", "name": "Monthly credit limit", "usedPercent": 95]]], provider: "codex")
+    check(LimitsBoard(claude: nil, codex: codex).rows(at: now, accounts: ["codex": codexAccount]).first?.windows
+            .map(\.key) == ["primary"],
+          "Codex's credit limit from a day-old sidecar is not drawn beside a fresh rollout reading")
+
+    // A lasting state stands in place of the provider's group, not under every group with the
+    // old figures still drawn above it.
+    let ag = LimitsSet(provider: "antigravity", windows: [limitsRowsWindow("pro", 20, nil, now - 3600)],
+                       source: "agy-usage", ts: now - 86_400, plan: nil)
+    let cursor = LimitsSet(provider: "cursor", windows: [NamedWindow(key: "autoPercentUsed", title: "Cursor models",
+                                                                     badge: nil, minutes: nil,
+                                                                     window: LimitWindow(used: 20, resets: nil))],
+                           source: "cursor-api", ts: now, plan: nil)
+    let calm = LimitsStatus.antigravityNotice(LimitsStatus(json: ["state": "failed", "ts": now, "detail": "no_license"]),
+                                              enabled: true, figuresTs: ag.ts, now: now)
+        .flatMap { LimitCalmRow($0, provider: "antigravity") }.map { [$0] } ?? []
+    let board = LimitsBoard(claude: claude, codex: nil, antigravity: ag, cursor: cursor)
+    let strip = limitsRowsStrip(board, now: now, calm: calm)
+    check(calm.count == 1 && strip.groups.map(\.provider) == ["claude", "cursor"],
+          "a calm Antigravity has no group of old figures beside its row")
+    check(strip.wells.map(\.id) == ["claude", "antigravity", "cursor"],
+          "and its row stands where its group would, before Cursor: \(strip.wells.map(\.id))")
+    check(strip.height == LimitsStripLayout.groupHeight(rows: 1, header: true) * 2 + 34 + 12,
+          "the strip reserves the calm row in place of the group: \(strip.height)")
+    check(strip.dump == [
+        "Limits  [rows]  150pt",
+        "  Claude · measured just now  [header]  52pt",
+        "    5 hours  90% left  ↻ 1h 0m  line at 20%  pace under",
+        "  Antigravity — No license on this account  [calm]  34pt",
+        "  Cursor · measured just now  [header]  52pt",
+        "    Cursor models  80% left  —",
+    ], "the dump lists them in that order:\n" + strip.dump.joined(separator: "\n"))
+    let tabs = limitsRowsStrip(board, now: now, switcher: true, pick: "cursor", calm: calm)
+    check(tabs.groups.map(\.provider) == ["claude", "cursor"] && tabs.wells.map(\.id) == ["cursor", "antigravity"],
+          "behind the tabs the calm row has no tab and stays under the group shown")
+}
+limitsRowsChecks14()
 
 print(failures == 0 ? "\nall model checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)

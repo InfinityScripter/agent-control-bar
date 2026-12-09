@@ -87,7 +87,7 @@ The panel shows each available Claude or Codex window as one row: what is left, 
 
 To add **Cursor subscription**, open **Settings › General › Connected accounts**, click **Set key…** beside Cursor, and enter your personal Cursor API key. The key stays in macOS Keychain. Each reported allowance gets a row beside the other providers' limits, with the percentage left and the time until the billing cycle ends. When Cursor reports both its Cursor models and other models allowances, the combined Overall figure is hidden. When Cursor provides the start and end dates of the current billing cycle, a tick on each bar shows how much of that time is left. You can track Cursor sessions without this key.
 
-<img src="docs/screenshots/limits.png" alt="Cursor has 68% left overall, 84% for Cursor models and 47% for other models. The ticks on all three bars show 37% of the billing cycle left." width="330">
+<img src="docs/screenshots/limits.png" alt="Cursor's two allowances as rows: 84% left for Cursor models and 47% for other models. The tick on each bar shows 37% of the billing cycle left." width="330">
 
 <details>
 <summary>Data sources and resets</summary>

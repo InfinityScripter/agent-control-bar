@@ -14,6 +14,8 @@ from, and are kept so the history reads continuously.
   for individual models and its monthly spend, and Codex's monthly credit limit. Each provider
   shows at most four rows, its own 5-hour and weekly windows first; the fullest of the others
   fill the rest. No new requests are made: the figures come from data the app already reads.
+  These rows are left out while that data is more than 15 minutes older than the provider's
+  other figures, for example when **Limits via Anthropic API** is off.
 
 ### Changed
 - Antigravity's limit rows are named by model family and window, such as **Gemini · 5-hour** or **Claude & GPT (shared) · Weekly**, following the rules T3 Code uses for the same quotas. A quota whose family the app does not recognize keeps the name Antigravity reports. A `weekly` quota now has a known length, so its pace can be drawn.
@@ -22,10 +24,10 @@ from, and are kept so the history reads continuously.
   provider's rows sit together under a header with its plan ("Claude · Max") and how old the
   figures are, so the footer no longer lists every provider's age. A lone Claude keeps its rows
   without a header, and its age stays in the footer. Hover over a row to see the reset as a clock
-  time ("Resets 3:45 PM · in 2h 5m").
+  time ("Resets 3:45 PM · in 2h 5m"), and the full name of a window whose name the row shortens.
 - Colour in a bar now only means little is left: Fable's window is no longer indigo. At 20% left
-  the bar turns amber and at 10% red, and the figure turns a darker shade of the same colour that
-  stays readable on a light panel.
+  the bar turns amber and at 10% red, and the figure gets its own shade of that colour, chosen to
+  stay readable in light and dark mode.
 - Limit bars turn amber when 20% is left (80% used) instead of 75% used, in the menu bar and in
   the panel, the same point where T3 Code warns; red still starts at 10% left. A session's
   context bar in the panel follows the same threshold.

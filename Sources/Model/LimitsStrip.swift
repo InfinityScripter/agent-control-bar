@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 // The panel's limits strip as rows, laid out the way T3 Code lays out a provider's windows in its
 // thread details: one well per provider, a header, then one row per window with the name and what
@@ -62,6 +62,16 @@ extension LimitPace {
         case .under: return "under"
         }
     }
+
+    /// The row's arrow. Here rather than in the view so the model check can measure the widest
+    /// one beside the widest countdown.
+    var glyph: String {
+        switch self {
+        case .ahead: return "arrow.up.right"
+        case .on: return "arrow.right"
+        case .under: return "arrow.down.right"
+        }
+    }
 }
 
 // MARK: - Words
@@ -88,13 +98,27 @@ enum LimitRowText {
         return UsageLimitText.resetsIn(resetsAt, now: now, style: .refill) ?? "—"
     }
 
+    /// Whether `name` shows whole in the first column beside its figure, the word "left" already
+    /// gone, as the row drops it before it cuts a name. Measured in the fonts the row draws in: a
+    /// service's model or bucket name has no length limit, and one that does not fit is cut on
+    /// screen, so the tooltip has to say it.
+    static func fits(_ name: String, beside remaining: Int) -> Bool {
+        let nameWidth = (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11)]).width
+        let figureWidth = ("\(remaining)%" as NSString)
+            .size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)]).width
+        return nameWidth + LimitsStripLayout.nameGap + figureWidth <= LimitsStripLayout.nameColumn
+    }
+
     static let evenSpending = "The line is where even spending would be."
 
     /// The row's tooltip, up to three lines: what is left and where even spending would be, what
     /// the line is, and when the window resets as a clock time with the countdown after it.
-    static func tip(remaining: Int, timeLeft: Int?, resetsAt: Double?, now: Double,
+    /// `name` leads the first line when the row shows it shortened or cut: the tooltip is the only
+    /// place a sighted reader can find out what "Spend · mo" stands for.
+    static func tip(name: String? = nil, remaining: Int, timeLeft: Int?, resetsAt: Double?, now: Double,
                     locale: Locale, timeZone: TimeZone) -> String {
-        var lines = ["\(remaining)% left" + (timeLeft.map { " · \($0)% of the window left" } ?? "")]
+        var lines = [(name.map { $0 + ": " } ?? "") + "\(remaining)% left"
+            + (timeLeft.map { " · \($0)% of the window left" } ?? "")]
         if timeLeft != nil { lines.append(evenSpending) }
         if let resetsAt, resetsAt > now {
             let countdown = resetsAt - now < 60 ? "in <1m"
@@ -145,15 +169,18 @@ struct LimitRow: Equatable, Identifiable {
 
     init(_ window: NamedWindow, now: Double, locale: Locale = .current, timeZone: TimeZone = .current) {
         let resetsAt = window.window.resets.flatMap { $0 > now ? $0 : nil }
+        let full = LimitRowText.name(title: window.title, badge: window.badge)
+        let shown = LimitRowText.shortNames[window.key] ?? full
         id = window.key
-        name = LimitRowText.shortNames[window.key] ?? LimitRowText.name(title: window.title, badge: window.badge)
+        name = shown
         remaining = window.window.remaining
         refills = resetsAt != nil
         timeLeft = window.timeLeftPercent(at: now)
         pace = window.pace(at: now)
         reset = LimitRowText.reset(resetsAt, now: now)
-        tip = LimitRowText.tip(remaining: remaining, timeLeft: timeLeft, resetsAt: resetsAt, now: now,
-                               locale: locale, timeZone: timeZone)
+        let named = shown != full || !LimitRowText.fits(shown, beside: remaining)
+        tip = LimitRowText.tip(name: named ? full : nil, remaining: remaining, timeLeft: timeLeft, resetsAt: resetsAt,
+                               now: now, locale: locale, timeZone: timeZone)
         paceTip = pace.map { UsageLimitText.paceLabel($0.word) }
         // The full name, and the badge as words: "7d" read out is "seven d".
         let fullName = ([window.title] + [window.badge.map(Gauge.spoken)].compactMap { $0 }).joined(separator: ", ")
@@ -251,6 +278,19 @@ struct LimitCalmRow: Equatable, Identifiable {
 
 // MARK: - The strip
 
+/// One well under the tabs: a provider's group, or the calm row standing in its place.
+enum LimitsWell: Equatable, Identifiable {
+    case group(LimitGroup)
+    case calm(LimitCalmRow)
+
+    var id: String {
+        switch self {
+        case .group(let group): return group.provider
+        case .calm(let row): return row.provider
+        }
+    }
+}
+
 /// Everything the strip is built from, as plain values — the same pattern as UsageInputs, so the
 /// whole strip can be built and checked without a controller.
 struct LimitsStripInputs {
@@ -329,16 +369,35 @@ struct LimitsStrip: Equatable {
                 + Self.points(LimitsStripLayout.tabsHeight) + (tabNames ? "" : "  [logos only]"))
         }
         let onScreen = Set(drawn.map(\.provider))
-        for group in groups {
-            let mark = onScreen.contains(group.provider)
-                ? (headers ? "  [header]" : "") + "  "
-                    + Self.points(LimitsStripLayout.groupHeight(rows: group.rows.count, header: headers))
-                : "  [behind the switcher]"
-            lines.append("  " + group.tip + mark)
-            lines += group.rows.map { "    " + $0.dump }
+        // Every group, with the ones behind the tabs marked; in rows, in the order they are drawn.
+        for well in tabs ? groups.map(LimitsWell.group) + calm.map(LimitsWell.calm) : wells {
+            switch well {
+            case .group(let group):
+                let mark = onScreen.contains(group.provider)
+                    ? (headers ? "  [header]" : "") + "  "
+                        + Self.points(LimitsStripLayout.groupHeight(rows: group.rows.count, header: headers))
+                    : "  [behind the switcher]"
+                lines.append("  " + group.tip + mark)
+                lines += group.rows.map { "    " + $0.dump }
+            case .calm(let row):
+                lines.append("  \(row.title) — \(row.reason)  [calm]  " + Self.points(LimitsStripLayout.calmRowHeight))
+            }
         }
-        lines += calm.map { "  \($0.title) — \($0.reason)  [calm]  " + Self.points(LimitsStripLayout.calmRowHeight) }
         return lines
+    }
+
+    /// The wells top to bottom. In rows a calm row stands where its provider's group would, in the
+    /// strip's provider order, so a provider keeps its place whether it has figures or a reason.
+    /// Behind the tabs it stays under the one group shown: it has no tab, and moving it above or
+    /// below that group as the tabs change would make it jump.
+    var wells: [LimitsWell] {
+        let wells = drawn.map(LimitsWell.group) + calm.map(LimitsWell.calm)
+        guard !tabs else { return wells }
+        let order = [Provider.claude, .codex, .antigravity, .cursor].map(\.id)
+        let rank = { (well: LimitsWell) in order.firstIndex(of: well.id) ?? order.count }
+        return wells.indices.sorted { a, b in
+            (rank(wells[a]), a) < (rank(wells[b]), b)
+        }.map { wells[$0] }
     }
 
     private static func points(_ value: CGFloat) -> String { "\(Double(value).clampedInt)pt" }
@@ -346,11 +405,17 @@ struct LimitsStrip: Equatable {
 
 extension LimitsStrip {
     init(_ inputs: LimitsStripInputs) {
-        let groups = inputs.board.rows(at: inputs.now, accounts: inputs.accounts).map { entry in
-            LimitGroup(entry.set, windows: entry.windows, account: inputs.accounts[entry.set.provider],
-                       now: inputs.now, earlyReset: inputs.earlyReset[entry.set.provider],
-                       locale: inputs.locale, timeZone: inputs.timeZone)
-        }
+        // A calm row takes its provider's place rather than standing beside its group: nothing
+        // updates those figures while the state lasts (agy's limits file stays when a check
+        // fails), and buckets whose resets have passed would read full under it.
+        let calm = Set(inputs.calm.map(\.provider))
+        let groups = inputs.board.rows(at: inputs.now, accounts: inputs.accounts)
+            .filter { !calm.contains($0.set.provider) }
+            .map { entry in
+                LimitGroup(entry.set, windows: entry.windows, account: inputs.accounts[entry.set.provider],
+                           now: inputs.now, earlyReset: inputs.earlyReset[entry.set.provider],
+                           locale: inputs.locale, timeZone: inputs.timeZone)
+            }
         self.init(groups: groups, calm: inputs.calm, switcher: inputs.switcher,
                   shown: LimitsBoard.showing(inputs.pick, among: groups.map(\.provider)) ?? inputs.pick,
                   emptyNote: inputs.emptyNote)
@@ -379,13 +444,18 @@ enum LimitsStripLayout {
     static let namedTabs = 3
 
     // A row's columns on the 266pt inside a well (the panel's 282 less 8 on each side): name and
-    // figure | gap | bar | gap | pace arrow and reset. The bar takes what is left, about 76pt.
+    // figure | gap | bar | gap | pace arrow and reset. The bar takes what is left, about 70pt.
     static let nameColumn: CGFloat = 112
     static let columnGap: CGFloat = 8
     static let minBar: CGFloat = 48
-    static let resetColumn: CGFloat = 62
+    /// The widest countdown ("↻ 23h 59m", 54.6pt) beside the widest arrow (11pt) and arrowGap,
+    /// rounded up. T3's 62 drops the arrow for a 7-day window's whole last day and makes a 5-hour
+    /// window's arrow come and go as its minutes change width; the model check measures it.
+    static let resetColumn: CGFloat = 68
     /// Between a name and its figure. 3 rather than 4 is what fits "Cursor models" beside "100%".
     static let nameGap: CGFloat = 3
+    /// Between the pace arrow and the countdown. 2 rather than T3's 4 keeps the bar 2pt wider.
+    static let arrowGap: CGFloat = 2
 
     static func groupHeight(rows: Int, header: Bool) -> CGFloat {
         pad + (header ? headerHeight + headerGap : 0) + rowHeight * CGFloat(max(0, rows)) + pad
@@ -436,24 +506,38 @@ enum LimitRows {
     /// what is left, so a Codex account showing both pools has no room for its credit limit.
     static let cap = 4
 
+    /// How far account.json may lag the limits file before its rows are left out: three of the
+    /// five-minute polls. Only the poll writes account.json, while the statusLine keeps rewriting
+    /// limits.json, and the group is dated by limits.json — so with the poll off or failing, a
+    /// spend from last month would stand under "just now" for good.
+    static let staleAfter: Double = 900
+
     /// Claude's model weeks and monthly spend, Codex's monthly credit limit, from account.json —
     /// a file the panel already re-reads every tick. A window the limits file has too is skipped:
     /// its figure wins, as in the Usage window. The rest pass the base windows' rule, so a figure
-    /// measured in a window that has rolled over since reads empty.
-    static func extras(_ account: UsageAccount?, provider: String, baseKeys: Set<String>, now: Double) -> [NamedWindow] {
-        guard let account else { return [] }
+    /// measured in a window that has rolled over since reads empty. `figuresTs` is the limits
+    /// file's stamp, the one the group's age shows.
+    static func extras(_ account: UsageAccount?, provider: String, baseKeys: Set<String>, figuresTs: Double,
+                       now: Double) -> [NamedWindow] {
+        guard let account, account.ts >= figuresTs - staleAfter else { return [] }
         var windows = account.extraWindows.filter { !baseKeys.contains($0.id) }.map { extra in
             // A nameless entry is called by its kind, as the Usage window calls it.
             NamedWindow(key: extra.id, title: extra.name.isEmpty ? extra.kind.capitalized : extra.name,
                         badge: NamedWindow.short(minutes: extra.windowMinutes), minutes: extra.windowMinutes,
-                        window: LimitWindow(used: extra.usedPercent.rounded().clampedInt, resets: extra.resetsAt))
+                        window: LimitWindow(used: used(extra.usedPercent), resets: extra.resetsAt))
         }
         if let spend = account.spend, spend.enabled, let used = spend.usedPercent, !baseKeys.contains("monthly_spend") {
             windows.append(NamedWindow(key: "monthly_spend", title: "Monthly spend", badge: nil, minutes: nil,
-                                       window: LimitWindow(used: used.rounded().clampedInt, resets: nil)))
+                                       window: LimitWindow(used: Self.used(used), resets: nil)))
         }
         return LimitsSet(provider: provider, windows: windows, source: "account", ts: account.ts, plan: nil)
             .drawable(at: now)
+    }
+
+    /// The sidecar's fractions rounded as the Usage window rounds them: what is LEFT, half up. Rounding
+    /// what is used first turns 50.5% used into 49% left here and 50% there.
+    private static func used(_ percent: Double) -> Int {
+        100 - UsageLimitMath.remainingPercent(usedPercent: percent)
     }
 
     static func capped(base: [NamedWindow], extras: [NamedWindow]) -> [NamedWindow] {

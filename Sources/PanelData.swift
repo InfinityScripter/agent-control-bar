@@ -146,8 +146,8 @@ extension StatusController {
     }
 
     /// The lasting states, each one quiet row in the strip ("Antigravity · Not available in your
-    /// region"). Drawn even when old figures are on disk: the group then stands with it, as the
-    /// orange block stands over stale figures.
+    /// region") in place of the provider's group, even when old figures are on disk: see
+    /// LimitsStrip.init.
     func panelCalmRows(now: Double) -> [LimitCalmRow] {
         [Provider.claude, .codex, .antigravity].compactMap { agent in
             limitsNotice(now: now, provider: agent.id).flatMap { LimitCalmRow($0, provider: agent.id) }

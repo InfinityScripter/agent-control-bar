@@ -330,7 +330,8 @@ extension Limits {
             sevenDay.map { NamedWindow(key: "seven_day", title: "7 days", badge: nil,
                                        minutes: 10080, window: $0) },
             // The badge is what says this is the model's slice of the week rather than the
-            // account's own window, and it is what earns the row its own tint in the strip.
+            // account's own window. It is a word in the row's name only: colour in the strip
+            // means "little left", never which kind of window it is.
             fable.map { NamedWindow(key: "seven_day_fable", title: "Fable", badge: "7d",
                                     minutes: 10080, window: $0) },
         ]

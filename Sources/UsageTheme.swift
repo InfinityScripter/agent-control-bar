@@ -32,12 +32,14 @@ enum UsageTheme {
     /// The one filled button (a confirmation) and focus rings.
     static let primary = token(light: 0x1b4ed8, dark: 0x346bf1)
     static let primaryForeground = Color.white
-    static let warning = token(light: 0xfe9a00, dark: 0xfe9a00)
-    static let warningForeground = token(light: 0xbb4d00, dark: 0xffb900)
+    // T3's warning and error pairs live in LimitLevel, so the panel's rows and this window cannot
+    // drift apart on what "little left" looks like.
+    static let warning = color(LimitLevel.warning.fill)
+    static let warningForeground = color(LimitLevel.warning.figure)
     static let warningSurface = token(light: 0xfe9a00, dark: 0xfe9a00, lightAlpha: 0.08, darkAlpha: 0.16)
     static let warningBorder = token(light: 0xfe9a00, dark: 0xfe9a00, lightAlpha: 0.32, darkAlpha: 0.32)
-    static let destructive = token(light: 0xfb2c36, dark: 0xfb414a)
-    static let destructiveForeground = token(light: 0xc10007, dark: 0xff6467)
+    static let destructive = color(LimitLevel.critical.fill)
+    static let destructiveForeground = color(LimitLevel.critical.figure)
     /// What a dialog dims the page with.
     static let scrim = token(light: 0xfcfcfc, dark: 0x000000, lightAlpha: 0.6, darkAlpha: 0.64)
     /// Placeholder blocks while the first figures load.
