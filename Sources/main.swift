@@ -441,14 +441,14 @@ final class StatusController: NSObject, NSWindowDelegate {
         // Its own slow timer, and outside pollLimits(): see pollAntigravityLimits.
         antigravityLimitsTimer = Timer.scheduledTimer(withTimeInterval: AntigravityLimits.pollInterval,
                                                       repeats: true) { [weak self] _ in
-            self?.pollAntigravityLimits(now: Date().timeIntervalSince1970)
+            self?.pollAntigravityLimits(now: Date().timeIntervalSince1970, scheduled: true)
         }
         pollLimits()
         refreshNotificationAuthStatus()
         tick()
         // After the first tick: whether Antigravity is shown can hang on its session files, which
-        // that tick is what reads.
-        pollAntigravityLimits(now: Date().timeIntervalSince1970)
+        // that tick is what reads, and so is the last check's status the launch may wait on.
+        pollAntigravityLimits(now: Date().timeIntervalSince1970, scheduled: true)
         try? FileManager.default.removeItem(atPath: (NSHomeDirectory() as NSString).appendingPathComponent(".claude/control-bar/quit-intent"))
         // CONTROL_BAR_DUMP_MENU=1 builds the dropdown once, prints it and quits. Looking at the
         // real thing is not a reliable check: a crowded menu bar parks items off-screen behind a

@@ -29,7 +29,8 @@ the switch that stops it.
   calls `account/read` to learn the e-mail address of the signed-in ChatGPT account. Credit ids,
   the account id and the workspace name are not stored. Switch **Codex limits** off in
   Settings → General to stop these requests and the session-snapshot fallback.
-- **Antigravity limits every 15 minutes, and on panel opens at most once every five minutes**,
+- **Antigravity limits every 15 minutes, and on panel opens at most once every five minutes**
+  (every six hours instead of 15 minutes while agy gives a lasting refusal, such as region),
   only while the Antigravity CLI (`agy`) is installed and Antigravity is shown: the app runs
   `agy usage --json`, one run at a time. agy makes the request to Google under its own sign-in;
   the app does not read agy's credentials. Each run starts agy, which may also send its own usage

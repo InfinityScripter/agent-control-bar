@@ -12,6 +12,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -345,6 +346,31 @@ time.sleep(30)
                             os.kill(int(pid), 9)
                         except (ProcessLookupError, ValueError):
                             pass
+
+    def test_stopping_a_group_of_zombies_is_still_a_timeout(self):
+        # macOS отвечает EPERM на killpg группы, где остались одни зомби: лидера мы уже подобрали,
+        # потомка launchd ещё нет. Это не отказ agy, а та же остановка по таймауту.
+        self.agy(body="time.sleep(30)\n")
+        real_killpg = os.killpg
+        calls = []
+
+        def killpg(pid, sig):
+            calls.append(sig)
+            if len(calls) == 1:
+                real_killpg(pid, signal.SIGKILL)
+            raise PermissionError(1, "Operation not permitted")
+
+        with mock.patch.object(mcpbar_antigravity, "AGY_TIMEOUT", 1), \
+                mock.patch.object(mcpbar_antigravity.os, "killpg", side_effect=killpg):
+            self.assertEqual(mcpbar_antigravity.fetch_antigravity_limits(), "failed timeout")
+        self.assertEqual(calls, [signal.SIGTERM, signal.SIGKILL])
+
+    def test_reason_after_long_warnings_is_still_read(self):
+        # Причину agy печатает последней строкой; предупреждения до неё не должны её вытеснить.
+        noise = "warning: something verbose\n" * 400
+        self.agy(stderr=noise + REGION_REFUSAL + "\n", code=1)
+        self.assertGreater(len(noise), mcpbar_antigravity.AGY_STDERR_LIMIT)
+        self.assertEqual(mcpbar_antigravity.fetch_antigravity_limits(), "failed region_unavailable")
 
     def test_email_never_reaches_disk(self):
         email = "someone@example.com"

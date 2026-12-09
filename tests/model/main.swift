@@ -10207,6 +10207,22 @@ do {
     poll.finish()
     check(poll.begin(now: now + 301, force: true), "the Settings switch skips the pause")
 
+    // `region` above was checked at `now`.
+    check(AntigravityLimits.settledRecheck == 6 * 3600, "a settled refusal is asked again every six hours")
+    check(AntigravityLimits.scheduledWaits(after: region, now: now + 900)
+            && AntigravityLimits.scheduledWaits(after: region, now: now + 6 * 3600 - 1)
+            && !AntigravityLimits.scheduledWaits(after: region, now: now + 6 * 3600),
+          "after a region refusal the timer skips agy until six hours have passed")
+    let timedOut = LimitsStatus(json: ["state": "failed", "ts": now, "detail": "timeout"])
+    let noLimits = LimitsStatus(json: ["state": "empty", "ts": now, "detail": "no_windows"])
+    check(!AntigravityLimits.scheduledWaits(after: timedOut, now: now + 900)
+            && !AntigravityLimits.scheduledWaits(after: ok, now: now + 900)
+            && !AntigravityLimits.scheduledWaits(after: noLimits, now: now + 900)
+            && !AntigravityLimits.scheduledWaits(after: nil, now: now + 900),
+          "a passing failure, a good check, an empty answer and no check at all keep the 15 minutes")
+    check(!AntigravityLimits.scheduledWaits(after: region, now: now - 60),
+          "a status stamped in the future does not stop the timer for good")
+
     check(AntigravityLimits.binaryCandidates(home: "/h")
             == ["/h/.local/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy"],
           "agy is looked for where its installer and Homebrew put it, in that order")

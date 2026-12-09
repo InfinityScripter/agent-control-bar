@@ -102,7 +102,9 @@ def run_agy_usage(binary, timeout=None):
             for stop in (signal.SIGTERM, signal.SIGKILL):
                 try:
                     os.killpg(process.pid, stop)
-                except ProcessLookupError:
+                # PermissionError — так macOS отвечает, когда в группе остались одни зомби: лидера
+                # wait уже подобрал, потомка launchd ещё нет. Группа своя, чужих в ней нет.
+                except (ProcessLookupError, PermissionError):
                     pass
                 try:
                     process.wait(AGY_KILL_GRACE)
@@ -110,7 +112,8 @@ def run_agy_usage(binary, timeout=None):
                     pass
             return None, b"", b""
         out.seek(0)
-        err.seek(0)
+        # Хвост, а не начало: причину agy печатает последней, после любых предупреждений.
+        err.seek(max(0, os.fstat(err.fileno()).st_size - AGY_STDERR_LIMIT))
         return code, out.read(AGY_STDOUT_LIMIT + 1), err.read(AGY_STDERR_LIMIT)
 
 

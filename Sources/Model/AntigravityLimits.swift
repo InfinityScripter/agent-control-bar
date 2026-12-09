@@ -46,6 +46,19 @@ enum AntigravityLimits {
     /// Opening the panel asks again at most this often: thirty opens an hour cost twelve agy starts
     /// at most, where Codex's minute would have cost thirty.
     static let openDebounce: Double = 300
+    /// How often the timer asks again after a refusal the next check will not change — region,
+    /// licence, account. At 15 minutes that was 96 agy starts a day for the same grey line.
+    static let settledRecheck: Double = 6 * 3600
+
+    /// Whether a check nobody asked for (the timer, the app's launch) should skip agy this time:
+    /// the last check ended in a calm refusal less than `settledRecheck` ago. Opening the panel and
+    /// the Settings switch still ask, so someone who just fixed the cause sees it within minutes.
+    /// A status stamped in the future does not count, or a clock set back would stop the timer.
+    static func scheduledWaits(after status: LimitsStatus?, now: Double) -> Bool {
+        guard let status, status.state == "failed",
+              words(state: status.state, detail: status.detail).calm else { return false }
+        return (0..<settledRecheck).contains(now - status.ts)
+    }
     /// The strip's row fits three tiles before each one is too narrow for its figure.
     static let panelTiles = 3
     /// What the panel reserves for the status block before laying it out (panelStripExtra): the
