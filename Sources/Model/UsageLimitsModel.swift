@@ -150,22 +150,26 @@ extension UsageAccount {
 
 /// The sidecars carry the providers' own plan words; the names shown are T3's.
 enum UsagePlan {
-    /// "max" → "Claude Max Subscription". An unknown word is shown in title case rather than
-    /// dropped: a new tier should read oddly, not vanish.
-    static func claudeLabel(_ subscriptionType: String?) -> String? {
+    /// "max" → "Max", the word the panel's header shows. An unknown word is shown in title case
+    /// rather than dropped: a new tier should read oddly, not vanish.
+    static func claudeShort(_ subscriptionType: String?) -> String? {
         let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "_-"))
         let words = (subscriptionType ?? "").components(separatedBy: separators).filter { !$0.isEmpty }
         guard !words.isEmpty else { return nil }
-        let short: String
         switch words.joined().lowercased() {
-        case "claudemaxsubscription", "claudemax5xsubscription", "max", "maxplan", "max5": short = "Max"
-        case "claudemax20xsubscription", "max20": short = "Ultra"
-        case "claudeenterprisesubscription", "enterprise": short = "Enterprise"
-        case "claudeteamsubscription", "team": short = "Team"
-        case "claudeprosubscription", "pro": short = "Pro"
-        case "claudefreesubscription", "free": short = "Free"
-        default: short = words.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }.joined(separator: " ")
+        case "claudemaxsubscription", "claudemax5xsubscription", "max", "maxplan", "max5": return "Max"
+        case "claudemax20xsubscription", "max20": return "Ultra"
+        case "claudeenterprisesubscription", "enterprise": return "Enterprise"
+        case "claudeteamsubscription", "team": return "Team"
+        case "claudeprosubscription", "pro": return "Pro"
+        case "claudefreesubscription", "free": return "Free"
+        default: return words.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }.joined(separator: " ")
         }
+    }
+
+    /// "max" → "Claude Max Subscription", the Usage window's label.
+    static func claudeLabel(_ subscriptionType: String?) -> String? {
+        guard let short = claudeShort(subscriptionType) else { return nil }
         // A word that already says "Claude" or "Subscription" is not wrapped in it a second time.
         let squeezed = short.lowercased().replacingOccurrences(of: " ", with: "")
         switch (squeezed.hasPrefix("claude"), squeezed.hasSuffix("subscription")) {
@@ -200,6 +204,27 @@ enum UsagePlan {
     static func codexLabel(limitsPlan: String?, accountPlan: String?) -> String? {
         (limitsPlan == "unknown" ? nil : codexLabel(limitsPlan)) ?? codexLabel(accountPlan)
             ?? codexLabel(limitsPlan)
+    }
+
+    /// The panel header's plan: the label without the "ChatGPT" and "Subscription" every Codex
+    /// plan shares, which a 266pt header has no room for. A word the table does not know is shown
+    /// as it came, as the panel always did; "unknown" names no plan, so it shows nothing.
+    static func codexShort(limitsPlan: String?, accountPlan: String?) -> String? {
+        var core = codexLabel(limitsPlan: limitsPlan, accountPlan: accountPlan) ?? ""
+        if core.hasPrefix("ChatGPT") { core.removeFirst("ChatGPT".count) }
+        if core.hasSuffix("Subscription") { core.removeLast("Subscription".count) }
+        core = core.trimmingCharacters(in: .whitespaces)
+        if !core.isEmpty { return core }
+        return [limitsPlan, accountPlan].compactMap { $0 }.first { !$0.isEmpty && $0 != "unknown" }
+    }
+
+    /// The plan word a provider's header shows, from wherever that provider keeps it.
+    static func short(provider: String, limitsPlan: String?, account: UsageAccount?) -> String? {
+        switch provider {
+        case Provider.claude.id: return claudeShort(account?.subscriptionType)
+        case Provider.codex.id: return codexShort(limitsPlan: limitsPlan, accountPlan: account?.planType)
+        default: return limitsPlan
+        }
     }
 }
 

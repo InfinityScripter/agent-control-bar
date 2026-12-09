@@ -11,6 +11,9 @@ struct ModelServiceUsage: Equatable {
         let resetAt: Date?
         var usedPercent: Int? = nil
         var periodStart: Date? = nil
+        /// The response field the figure came from, where one service reports several pools:
+        /// how the limits strip tells Cursor's combined figure from its two pools.
+        var id: String? = nil
 
         func paceMark(at now: Date) -> Double? {
             guard let periodStart, let resetAt, periodStart <= now, now < resetAt else { return nil }
@@ -95,7 +98,7 @@ struct ModelServiceUsage: Equatable {
                 guard let percent = try? usage.decode(Double.self, forKey: key), percent.isFinite else { return nil }
                 let used = Int(min(100, max(0, percent)).rounded())
                 return Metric(title: title, value: "\(used)% used", resetAt: reset, usedPercent: used,
-                              periodStart: start)
+                              periodStart: start, id: key.rawValue)
             }
         }
     }

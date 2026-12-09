@@ -78,18 +78,10 @@ enum AntigravityLimits {
     }
 
     /// The fullest `panelTiles` windows, shown in the file's (the server's) order. Fullest because
-    /// the strip is for "am I about to run out"; at equal fullness the earlier reset bites sooner,
-    /// and after that the file's order keeps the pick stable from one tick to the next.
+    /// the strip is for "am I about to run out"; the rule is LimitsSet.fullest, which also picks
+    /// Claude's and Codex's extra rows.
     static func panelWindows(_ windows: [NamedWindow]) -> [NamedWindow] {
-        guard windows.count > panelTiles else { return windows }
-        let ranked = windows.indices.sorted { a, b in
-            let (wa, wb) = (windows[a].window, windows[b].window)
-            if wa.used != wb.used { return wa.used > wb.used }
-            let (ra, rb) = (wa.resets ?? .greatestFiniteMagnitude, wb.resets ?? .greatestFiniteMagnitude)
-            return ra != rb ? ra < rb : a < b
-        }
-        let kept = Set(ranked.prefix(panelTiles))
-        return windows.indices.filter(kept.contains).map { windows[$0] }
+        LimitsSet.fullest(windows, keep: panelTiles)
     }
 
     /// What the panel and Settings call each outcome the script writes. `calm` is for a state the
@@ -135,6 +127,22 @@ enum AntigravityLimits {
         }
     }
 
+    /// The few words a calm state's one row carries beside "Antigravity", or nil for a state that
+    /// is not calm. A separate table rather than a fourth part of `words`: the model check holds
+    /// the two to the same set of states.
+    static func calmReason(state: String, detail: String) -> String? {
+        if state == "empty" { return detail == "amount_only" ? "Quota is counts only" : "No limits reported" }
+        switch detail {
+        case "region_unavailable": return "Not available in your region"
+        case "ineligible": return "Account not eligible"
+        case "no_license": return "No license on this account"
+        case "unsupported_auth": return "Needs a Google sign-in"
+        case "no_quota": return "No quota for this account"
+        case "not_installed": return "agy not found"
+        default: return nil
+        }
+    }
+
     /// The strip's one line when Antigravity is the only provider shown and has neither figures nor
     /// a status block. Without agy no check will ever run, so "no data yet" would promise one.
     static func emptyStripText(enabled: Bool, installed: Bool) -> String {
@@ -173,7 +181,8 @@ extension LimitsStatus {
         guard enabled, let status, status.state != "ok" else { return nil }
         let words = AntigravityLimits.words(state: status.state, detail: status.detail)
         let age = figuresTs.map { "Showing figures from \(LimitsNote.age(of: $0, now: now)). " } ?? ""
-        return LimitsNotice(title: words.title, hint: age + words.hint, offerSignIn: false, calm: words.calm)
+        return LimitsNotice(title: words.title, hint: age + words.hint, offerSignIn: false, calm: words.calm,
+                            reason: AntigravityLimits.calmReason(state: status.state, detail: status.detail))
     }
 
     /// The line under the Settings switch. "" without a status file, so a Mac where agy has never

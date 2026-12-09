@@ -11,6 +11,9 @@ from, and are kept so the history reads continuously.
 
 ### Changed
 - Antigravity's limit tiles are named by model family and window, such as **Gemini · 5-hour** or **Claude & GPT (shared) · Weekly**, following the rules T3 Code uses for the same quotas. A quota whose family the app does not recognize keeps the name Antigravity reports. A `weekly` quota now has a known length, so its pace can be drawn.
+- Limit bars turn amber when 20% is left (80% used) instead of 75% used, in the menu bar and in
+  the panel, the same point where T3 Code warns; red still starts at 10% left. A session's
+  context bar in the panel follows the same threshold.
 
 ### Fixed
 - An Antigravity quota you have not used yet no longer shows a reset time that moves forward with every check.

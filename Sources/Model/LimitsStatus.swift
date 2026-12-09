@@ -29,6 +29,9 @@ struct LimitsNotice: Equatable {
     /// A lasting state rather than a failure — Antigravity not offered in this region, say — drawn
     /// as a quiet grey line, not the orange warning a broken poll gets.
     var calm = false
+    /// A calm state's few words for the one row it is drawn as ("Not available in your region");
+    /// the title and hint go to its tooltip.
+    var reason: String? = nil
 }
 
 extension LimitsStatus {

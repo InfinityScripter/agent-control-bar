@@ -14,12 +14,13 @@ struct AgentDisplay: Equatable {
     func inBar(_ provider: String) -> Bool { !iconOnly && inPanel(provider) }
     func inPanel(_ provider: String) -> Bool { panelProviders.contains(provider) }
 
-    func limits(claude: LimitsSet?, codex: LimitsSet?, antigravity: LimitsSet? = nil,
+    func limits(claude: LimitsSet?, codex: LimitsSet?, antigravity: LimitsSet? = nil, cursor: LimitsSet? = nil,
                 forBar: Bool) -> LimitsBoard {
         let shows = forBar ? barProviders : panelProviders
         return LimitsBoard(claude: shows.contains(Provider.claude.id) ? claude : nil,
                            codex: shows.contains(Provider.codex.id) ? codex : nil,
-                           antigravity: shows.contains(Provider.antigravity.id) ? antigravity : nil)
+                           antigravity: shows.contains(Provider.antigravity.id) ? antigravity : nil,
+                           cursor: shows.contains(Provider.cursor.id) ? cursor : nil)
     }
 }
 
