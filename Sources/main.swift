@@ -192,6 +192,20 @@ final class StatusController: NSObject, NSWindowDelegate {
     let codexHome = (NSHomeDirectory() as NSString).appendingPathComponent(".codex")
     /// Codex is installed: its servers and hooks can be asked about.
     var codexInstalled: Bool { FileManager.default.fileExists(atPath: codexHome) }
+    /// Antigravity's quota, read from antigravity/limits.json, which only mcpbar.py writes.
+    var antigravityWindows: LimitsSet?
+    var antigravityLimitsMTime: Date?
+    /// How the last `agy usage` check ended. It stays meaningful while the figures are gone:
+    /// "not available in your region" is the usual answer, not a passing failure.
+    var antigravityLimitsStatus: LimitsStatus?
+    var antigravityLimitsStatusMTime: Date?
+    var antigravityLimitsPoll = AntigravityLimitsPoll()
+    var antigravityLimitsTimer: Timer?
+    /// Asked afresh like codexInstalled, so installing agy later needs no restart. A few stats of
+    /// fixed paths, cheap enough for agentAvailable.
+    var antigravityInstalled: Bool {
+        AntigravityLimits.installed(home: NSHomeDirectory()) { FileManager.default.isExecutableFile(atPath: $0) }
+    }
     var selfUpdating = false            // one update at a time (DMG install or source build)
     var updateBuild: Process?           // the in-flight source build; Quit terminates it (see quit())
     var updateDownload: URLSessionDownloadTask?  // the in-flight DMG download; Quit cancels it
@@ -265,6 +279,7 @@ final class StatusController: NSObject, NSWindowDelegate {
     var useThinkingWords = true     // rotate a playful verb ("Manifesting…") in place of "Thinking…"
     var oauthLimits = true          // poll Anthropic's usage endpoint for the 5h/7d/Fable limits
     var codexLimits = true          // ask Codex for current account limits
+    var antigravityLimits = true    // run `agy usage` for Antigravity's quota; nothing runs without agy
     /// Whether Codex's MCP servers are listed and switchable. On by default like the limits, and
     /// for the same reason — a machine without Codex sees nothing either way — but its own
     /// switch, because this one is the half that starts every configured server to ask it for its
@@ -282,7 +297,8 @@ final class StatusController: NSObject, NSWindowDelegate {
     var subscriptionSelection = SubscriptionSelection(defaults: .standard)
     var hiddenModelServices: Set<ModelService> { agentDisplay.hiddenServices }
     /// Whether this Mac has a source for an agent left on detection. Read several times per tick,
-    /// so it stays cheap: state in memory plus one stat of ~/.codex (codexInstalled).
+    /// so it stays cheap: state in memory plus one stat of ~/.codex (codexInstalled) and at most
+    /// three of agy's install paths (antigravityInstalled).
     private func agentAvailable(_ service: ModelService) -> Bool {
         switch service {
         case .openai: return codexInstalled
@@ -290,8 +306,11 @@ final class StatusController: NSObject, NSWindowDelegate {
             return cursorHooksEnabled == true || t3CursorEnabled || serviceUsage[.cursor].status.hasKey
                 || sessions.values.contains { $0.provider == Provider.cursor.id }
         case .antigravity:
+            // agy with its limits switch on counts as a source of its own: someone who uses only
+            // the agy command, with no hook and no T3 Code, would otherwise never see the limits.
             return antigravityHooksEnabled == true || t3AntigravityEnabled
                 || sessions.values.contains { $0.provider == Provider.antigravity.id }
+                || (antigravityLimits && antigravityInstalled)
         // Only agents reach here. A new one without its own case stays hidden until it gets one,
         // rather than showing up for everybody.
         default: return false
@@ -368,6 +387,7 @@ final class StatusController: NSObject, NSWindowDelegate {
         if d.object(forKey: "thinkingWords") != nil { useThinkingWords = d.bool(forKey: "thinkingWords") }
         if d.object(forKey: "oauthLimits") != nil { oauthLimits = d.bool(forKey: "oauthLimits") }
         if d.object(forKey: "codexLimits") != nil { codexLimits = d.bool(forKey: "codexLimits") }
+        if d.object(forKey: "antigravityLimits") != nil { antigravityLimits = d.bool(forKey: "antigravityLimits") }
         if d.object(forKey: "codexServers") != nil { codexServers = d.bool(forKey: "codexServers") }
         exactTerminalFocus = d.bool(forKey: "exactTerminalFocus")   // absent = off, which is the default
         if let s = d.string(forKey: "limitsLayout"), let l = PanelLimitsLayout(rawValue: s) { limitsLayout = l }
@@ -418,9 +438,17 @@ final class StatusController: NSObject, NSWindowDelegate {
             self?.pollCodexLimits(now: now.timeIntervalSince1970)
             self?.pollServiceUsage(now: now)
         }
+        // Its own slow timer, and outside pollLimits(): see pollAntigravityLimits.
+        antigravityLimitsTimer = Timer.scheduledTimer(withTimeInterval: AntigravityLimits.pollInterval,
+                                                      repeats: true) { [weak self] _ in
+            self?.pollAntigravityLimits(now: Date().timeIntervalSince1970)
+        }
         pollLimits()
         refreshNotificationAuthStatus()
         tick()
+        // After the first tick: whether Antigravity is shown can hang on its session files, which
+        // that tick is what reads.
+        pollAntigravityLimits(now: Date().timeIntervalSince1970)
         try? FileManager.default.removeItem(atPath: (NSHomeDirectory() as NSString).appendingPathComponent(".claude/control-bar/quit-intent"))
         // CONTROL_BAR_DUMP_MENU=1 builds the dropdown once, prints it and quits. Looking at the
         // real thing is not a reliable check: a crowded menu bar parks items off-screen behind a

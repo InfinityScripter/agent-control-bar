@@ -18,6 +18,7 @@ MCP-картину ведёт этот скрипт (mcp.json), рисует в�
     claude-history   прочитать последние разговоры Claude Code и переписать history.json
     claude-reset-credit <id>  потратить накопленный сброс лимитов Claude; исход — в reset-credit-result.json
     codex-limits     получить текущую квоту Codex и codex/account.json; rollout — запасной источник
+    antigravity-limits  спросить квоту Antigravity у agy (agy usage --json) и переписать antigravity/limits.json
     codex-reset-credit        потратить накопленный сброс лимитов Codex; исход — в codex/reset-credit-result.json
     usage            пересчитать историю расхода (стоимость и токены) в usage/summary.json; --refresh — по кнопке
     codex-attention  снять живое ожидание разрешения Codex и переписать codex/attention.json
@@ -2539,6 +2540,11 @@ def main(argv):
         return mcpbar_resets.command(command, rest)
     elif command == "codex-limits":
         print(codex.fetch_codex_limits())
+    elif command == "antigravity-limits":
+        # Импорт по требованию, как у usage: запуск agy и разбор его ответа нужны одной команде.
+        import mcpbar_antigravity
+
+        return mcpbar_antigravity.command(rest)
     elif command == "codex-attention":
         print(codex.fetch_codex_attention())
     elif command == "claude-history":

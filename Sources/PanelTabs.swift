@@ -196,7 +196,8 @@ struct PanelSessionRow: View {
     @ObservedObject var store: PanelStore
 
     @Environment(\.colorScheme) private var scheme
-    /// Cursor and Antigravity have no limits and no pet, so their rows name the agent instead.
+    /// Cursor and Antigravity have no pet and no limit bars in the menu bar, so their rows name the
+    /// agent instead.
     private var sessionOnly: Bool { !Provider.all.contains { $0.id == session.provider } }
     private var agentTitle: String { Provider.named(session.provider).title }
 

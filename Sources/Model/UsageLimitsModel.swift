@@ -386,6 +386,10 @@ extension LimitsSet {
     /// with the plan it reads, so the two never show one window two ways. The name stays the
     /// session's own. `account` is the provider's account.json, nil when it has not been read.
     func usable(_ drawn: [NamedWindow], account: UsageAccount?, now: Double) -> [NamedWindow] {
+        // The blocking rule knows Claude's and Codex's windows only. Anything else used to fall
+        // into Claude's branch, where a bucket that happened to be keyed five_hour could be
+        // rewritten as spent.
+        guard provider == Provider.claude.id || provider == Provider.codex.id else { return drawn }
         let ordinary = drawn.compactMap {
             UsageWindowFacts($0, provider: provider, plan: plan ?? account?.planType, recordTs: ts)
         }.filter { !$0.reserve }

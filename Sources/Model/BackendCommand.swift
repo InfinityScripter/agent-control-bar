@@ -114,7 +114,11 @@ enum BackendCommand {
         case .mcpRefresh(let provider):
             return provider == "codex" ? ["codex-mcp", "refresh"] : ["refresh"]
         case .limits(let provider):
-            return [provider == "codex" ? "codex-limits" : "limits"]
+            switch provider {
+            case "codex": return ["codex-limits"]
+            case "antigravity": return ["antigravity-limits"]
+            default: return ["limits"]
+            }
         case .codexHooks:
             return ["codex-hooks"]
         case .codexAttention:

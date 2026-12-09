@@ -108,10 +108,17 @@ extension StatusController {
             // profile scope the endpoint wants). Saying so beats an empty strip, and beats
             // inventing a number.
             if !agentDisplay.inPanel(Provider.claude.id) {
-                guard agentDisplay.inPanel(Provider.codex.id) else {
-                    return ([], panelAccountUsage.isEmpty ? "No visible account limits" : "")
+                if agentDisplay.inPanel(Provider.codex.id) {
+                    return ([], codexLimits ? "No Codex limit data yet" : "Codex limits are switched off in Settings")
                 }
-                return ([], codexLimits ? "No Codex limit data yet" : "Codex limits are switched off in Settings")
+                if agentDisplay.inPanel(Provider.antigravity.id) {
+                    // The status block already says why ("not available in your region"); a second
+                    // line under it saying there is no data would only repeat it.
+                    if panelLimitsNotice(now: now, provider: Provider.antigravity.id) != nil { return ([], "") }
+                    return ([], AntigravityLimits.emptyStripText(enabled: antigravityLimits,
+                                                                 installed: antigravityInstalled))
+                }
+                return ([], panelAccountUsage.isEmpty ? "No visible account limits" : "")
             }
             return ([], LimitsStatus.emptyStripText(limitsStatus, oauthLimits: oauthLimits))
         }
@@ -152,11 +159,23 @@ extension StatusController {
     /// nothing to explain.
     func panelLimitsNotice(now: Double, provider: String = "claude") -> PanelLimitsNotice? {
         guard agentDisplay.inPanel(provider) else { return nil }
-        let codex = provider == "codex"
-        return LimitsStatus.notice(codex ? codexLimitsStatus : limitsStatus,
-                                   oauthLimits: codex ? codexLimits : oauthLimits,
-                                   figuresTs: codex ? codexWindows?.ts : limits?.ts, now: now, provider: provider)
-            .map { PanelLimitsNotice(title: $0.title, hint: $0.hint, offerSignIn: $0.offerSignIn) }
+        let notice: LimitsNotice?
+        switch provider {
+        case Provider.codex.id:
+            notice = LimitsStatus.notice(codexLimitsStatus, oauthLimits: codexLimits,
+                                         figuresTs: codexWindows?.ts, now: now, provider: provider)
+        case Provider.antigravity.id:
+            // Without agy nothing is asked, so a status file left from before it was removed has
+            // nothing current to say.
+            notice = LimitsStatus.notice(antigravityLimitsStatus,
+                                         oauthLimits: antigravityLimits && antigravityInstalled,
+                                         figuresTs: antigravityWindows?.ts, now: now, provider: provider)
+        default:
+            notice = LimitsStatus.notice(limitsStatus, oauthLimits: oauthLimits,
+                                         figuresTs: limits?.ts, now: now, provider: provider)
+        }
+        return notice.map { PanelLimitsNotice(title: $0.title, hint: $0.hint, offerSignIn: $0.offerSignIn,
+                                              calm: $0.calm) }
     }
 
     static func age(of ts: Double, now: Double) -> String {
@@ -205,13 +224,18 @@ extension StatusController {
         return max(PanelTheme.minContentHeight, available)
     }
 
-    /// How much taller a second provider makes the strip than the one row the constant below
-    /// assumes. Without it the list is allowed to grow into space the strip has taken, and a long
-    /// session list pushes the panel's top edge up off the icon it hangs from.
+    /// How much taller more providers make the strip than the one row the constant below assumes.
+    /// Without it the list is allowed to grow into space the strip has taken, and a long session
+    /// list pushes the panel's top edge up off the icon it hangs from.
     ///
-    /// Two numbers rather than a measurement because the cap is computed before the strip is laid
-    /// out: in rows, a second header, a second row of cells and the gap between them; in the
-    /// switcher, the tabs above the one row of cells that is already counted.
+    /// Numbers rather than a measurement because the cap is computed before the strip is laid
+    /// out: in rows, a header, a row of cells and the gap above it for each provider after the
+    /// first; in the switcher, the tabs above the one row of cells that is already counted.
+    ///
+    /// Antigravity's status block is counted too, unlike Claude's and Codex's: theirs come and go
+    /// with a failed poll, while "not available in your region" is on screen for as long as that
+    /// stays true — on such a Mac, always. So is the footer's second line, which three providers'
+    /// ages need (LimitsNote.footer).
     var panelStripExtra: CGFloat {
         // The reset-odds card sits above the scrolling half too, one line folded and a block per
         // provider unfolded.
@@ -222,9 +246,14 @@ extension StatusController {
             if case .ready(let data, _) = status { return height + 29 + CGFloat(data.metrics.count * 18) }
             return height + 54
         } : 0
-        guard panelVisibility.limits,
-              limitsBoard.shown(at: Date().timeIntervalSince1970).count > 1 else { return odds + accounts }
-        return odds + accounts + (limitsLayout == .rows ? 97 : 40)
+        guard panelVisibility.limits else { return odds + accounts }
+        let now = Date().timeIntervalSince1970
+        let groups = limitsBoard.shown(at: now).count
+        let strip: CGFloat = groups > 1 ? (limitsLayout == .rows ? CGFloat(groups - 1) * 97 : 40) : 0
+        let footerLine: CGFloat = groups > 2 ? 13 : 0
+        let notice = panelLimitsNotice(now: now, provider: Provider.antigravity.id) != nil
+            ? AntigravityLimits.noticeHeight : 0
+        return odds + accounts + strip + footerLine + notice
     }
 
     /// The banner, the limits strip, the tabs and the footer, plus the gap under the menu bar.

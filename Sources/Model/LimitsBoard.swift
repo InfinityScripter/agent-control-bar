@@ -1,24 +1,31 @@
-/// Both agents' limit figures, and every rule about which of them the menu bar icon and the panel's
+/// Every agent's limit figures, and every rule about which of them the menu bar icon and the panel's
 /// strip show. The icon, the strip and the height reserved for the strip used to decide this each
 /// on their own, outside the model check, and they disagreed: the strip counted Claude as present
 /// when it had any window and Codex only when it had one worth drawing.
 struct LimitsBoard {
     let claude: LimitsSet?
     let codex: LimitsSet?
+    /// Strip only. Its buckets are model quotas whose lengths agy may not report, checked every
+    /// 15 minutes: there is no honest two-character bar label for them and the icon would look
+    /// live while it was not, so `gauge` never reads this.
+    var antigravity: LimitsSet? = nil
 
-    /// Every provider with something to draw at `now`, Claude first, with its windows as drawn —
-    /// a window whose reset has passed since it was measured reads as empty, see
-    /// `LimitsSet.drawable(at:)`.
+    /// Every provider with something to draw at `now`, Claude first and Antigravity last, with its
+    /// windows as drawn — a window whose reset has passed since it was measured reads as empty, see
+    /// `LimitsSet.drawable(at:)`. Antigravity keeps only the windows its row has room for, picked
+    /// from the drawn ones so a bucket that has just reset does not crowd out a full one.
     func shown(at now: Double) -> [(set: LimitsSet, windows: [NamedWindow])] {
-        [claude, codex].compactMap { set in
+        [(claude, false), (codex, false), (antigravity, true)].compactMap { set, capped in
             guard let set else { return nil }
-            let windows = set.drawable(at: now)
+            let drawn = set.drawable(at: now)
+            let windows = capped ? AntigravityLimits.panelWindows(drawn) : drawn
             return windows.isEmpty ? nil : (set, windows)
         }
     }
 
-    /// What the menu bar icon draws. Claude's 5-hour and weekly pair when it has either; Codex's
-    /// first two labelled windows only when Claude has no figures at all. The icon has room for two
+    /// What the menu bar icon draws, never Antigravity's (see above). Claude's 5-hour and weekly
+    /// pair when it has either; Codex's first two labelled windows only when Claude has no figures
+    /// at all. The icon has room for two
     /// labelled bars, and a pair mixed from two accounts would need a provider mark beside each one
     /// to mean anything — so whoever has numbers gets the bars.
     ///

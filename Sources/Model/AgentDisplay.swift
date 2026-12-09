@@ -14,10 +14,12 @@ struct AgentDisplay: Equatable {
     func inBar(_ provider: String) -> Bool { !iconOnly && inPanel(provider) }
     func inPanel(_ provider: String) -> Bool { panelProviders.contains(provider) }
 
-    func limits(claude: LimitsSet?, codex: LimitsSet?, forBar: Bool) -> LimitsBoard {
+    func limits(claude: LimitsSet?, codex: LimitsSet?, antigravity: LimitsSet? = nil,
+                forBar: Bool) -> LimitsBoard {
         let shows = forBar ? barProviders : panelProviders
         return LimitsBoard(claude: shows.contains(Provider.claude.id) ? claude : nil,
-                           codex: shows.contains(Provider.codex.id) ? codex : nil)
+                           codex: shows.contains(Provider.codex.id) ? codex : nil,
+                           antigravity: shows.contains(Provider.antigravity.id) ? antigravity : nil)
     }
 }
 
@@ -91,7 +93,7 @@ struct SubscriptionSelection {
     }
 
     /// `available` runs several times per tick for every automatic agent, so it must stay cheap:
-    /// memory, or at most a stat of a single path.
+    /// memory, or at most a stat of a few fixed paths.
     func display(available: (ModelService) -> Bool, iconOnly: Bool) -> AgentDisplay {
         let undetected = Self.agents.subtracting(hidden).subtracting(shown).filter { !available($0) }
         return AgentDisplay(hiddenServices: hidden.union(undetected), iconOnly: iconOnly)

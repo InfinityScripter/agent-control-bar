@@ -2632,8 +2632,20 @@ check(LimitsNote.footer([(title: "Claude", age: "1d ago"), (title: "Codex", age:
         == "Claude 1d ago · Codex just now",
       "two providers each carry their own age")
 check(LimitsNote.footer([(title: "A", age: "1h ago"), (title: "B", age: "2h ago"),
-                         (title: "C", age: "3h ago")]) == "A 1h ago · B 2h ago · C 3h ago",
-      "and a third one is joined the same way")
+                         (title: "C", age: "3h ago")]) == "A 1h ago · B 2h ago\nC 3h ago",
+      "a third one starts a second line, between entries rather than inside one")
+do {
+    // The footer's room: the panel's 300pt less its 9pt padding and the footer's own 3pt on each
+    // side, in the 10.5pt the note is drawn in. On one line three providers' widest ages measured
+    // about 318pt here and were cut to "…Antigravity 14 m…".
+    let font = NSFont.systemFont(ofSize: 10.5)
+    let ages = ["just now", "59 min ago", "23h ago", "28d ago"]
+    let widest = ages.flatMap { a in ages.map { b in
+        LimitsNote.footer([(title: "Claude", age: a), (title: "Codex", age: b), (title: "Antigravity", age: a)])
+    } }.flatMap { $0.components(separatedBy: "\n") }
+        .map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+    check(widest <= 276, "every line of a three-provider footer fits the panel: \(widest)pt")
+}
 
 // MARK: LimitsSet — one shape for two providers, and one place that decides "this is stale"
 
@@ -4951,6 +4963,7 @@ let backendGolden: [(BackendCommand, [String])] = [
     (.mcpRefresh(provider: "claude"), ["refresh"]),
     (.limits(provider: "claude"), ["limits"]),
     (.limits(provider: "codex"), ["codex-limits"]),
+    (.limits(provider: "antigravity"), ["antigravity-limits"]),
     (.mcpRefresh(provider: "codex"), ["codex-mcp", "refresh"]),
     (.codexHooks, ["codex-hooks"]),
     (.codexHooksApprove, ["codex-hooks", "approve"]),
@@ -4991,6 +5004,8 @@ let deadlineGolden: [(BackendCommand, TimeInterval)] = [
     (.toggleTool(provider: "claude", server: "wiki", tool: "Read", prefix: "wiki", on: false), 120),
     (.limits(provider: "claude"), 120),
     (.limits(provider: "codex"), 120),
+    // agy's own budget (30 s plus two kill graces) sits well under this net.
+    (.limits(provider: "antigravity"), 120),
     (.codexHooks, 120),
     (.codexHooksApprove, 120),
     (.codexHistory, 120),
@@ -10001,6 +10016,237 @@ do {
     check(said("", .timedOut) == "Couldn't update \(gemini): did not finish in time"
             && said("") == "Couldn't update \(gemini): exited with code 1",
           "an installer that said nothing is described by how it ended")
+}
+
+// MARK: Antigravity limits — a third provider in the strip, read from what `agy usage` reported
+// scripts/mcpbar_antigravity.py is the only writer of antigravity/limits.json and its status file;
+// these checks pin what the panel makes of them. Antigravity never draws in the menu bar or the
+// Usage window: its buckets are model quotas, not 5-hour and weekly windows.
+do {
+    let now = 1_796_810_400.0   // 2026-12-09 10:00Z, the clock the Python tests freeze
+    func agWindow(_ key: String, _ used: Int, title: String? = nil, minutes: Int? = nil,
+                  resets: Double? = nil) -> NamedWindow {
+        NamedWindow(key: key, title: title ?? key, badge: nil, minutes: minutes,
+                    window: LimitWindow(used: used, resets: resets))
+    }
+    func agSet(_ windows: [NamedWindow], ts: Double = 1_796_810_400) -> LimitsSet {
+        LimitsSet(provider: "antigravity", windows: windows, source: "agy-usage", ts: ts, plan: nil)
+    }
+
+    // The file as the writer lays it out: windows in the server's order, a percentage, and the
+    // reset and length only when agy said them unambiguously.
+    let parsed = LimitsSet(antigravity: [
+        "ts": 1_796_810_400, "source": "agy-usage",
+        "windows": [
+            ["kind": "gemini-pro", "name": "Gemini Pro", "used_percentage": 20,
+             "resets_at": 1_796_828_400.0, "window_minutes": 300],
+            ["kind": "flash", "name": "Flash", "used_percentage": 5],
+        ],
+    ])
+    check(parsed?.provider == "antigravity" && parsed?.windows.map(\.title) == ["Gemini Pro", "Flash"],
+          "antigravity/limits.json reads as Antigravity's set, titled by the bucket names")
+    check(parsed?.windows.first?.window == LimitWindow(used: 20, resets: 1_796_828_400)
+            && parsed?.windows.first?.minutes == 300 && parsed?.windows.first?.badge == nil
+            && parsed?.windows.first?.key == "gemini-pro",
+          "a window keeps its kind as the key, its percentage, reset and length, and no badge")
+    check(parsed?.source == "agy-usage" && parsed?.plan == nil && parsed?.ts == 1_796_810_400,
+          "the record keeps its source and stamp, and names no plan")
+
+    check(LimitsSet(antigravity: ["ts": 1.0, "windows": [] as [Any]]) == nil
+            && LimitsSet(antigravity: ["ts": 1.0]) == nil,
+          "a file without windows is no set, not an empty strip")
+    let partial = LimitsSet(antigravity: ["windows": [
+        ["kind": "a", "name": "A"],
+        ["kind": "b", "used_percentage": 10, "window_minutes": 0],
+        ["kind": "c", "name": "Quota", "used_percentage": 30],
+        ["name": "Keyless", "used_percentage": 40],
+    ]])
+    check(partial?.windows.map(\.key) == ["b"],
+          "a window without a percentage or a kind is dropped, and so is a repeated title: "
+            + "\(partial?.windows.map(\.key) ?? [])")
+    check(partial?.windows.first?.title == "Quota" && partial?.windows.first?.minutes == nil,
+          "an unnamed bucket is called Quota, and a zero length is no length")
+
+    let dated = agSet([agWindow("gone", 80, resets: now - 1), agWindow("undated", 60)], ts: now - 600)
+    check(dated.drawable(at: now).map { $0.window.used } == [0, 60],
+          "a passed reset draws empty, and a polled window with no date stays as measured")
+
+    let claudeSet = LimitsSet(provider: "claude", windows: [
+        agWindow("five_hour", 40, minutes: 300, resets: now + 3600),
+    ], source: "oauth", ts: now - 60, plan: nil)
+    let codexSet = LimitsSet(provider: "codex", windows: [
+        agWindow("primary", 10, minutes: 300, resets: now + 600),
+    ], source: "app-server", ts: now - 60, plan: nil)
+    let five = agSet([10, 90, 50, 70, 30].map { agWindow("w\($0)", $0, resets: now + 3600) })
+    let board = LimitsBoard(claude: claudeSet, codex: codexSet, antigravity: five)
+    check(board.shown(at: now).map(\.set.provider) == ["claude", "codex", "antigravity"],
+          "Antigravity is the third group, after Claude and Codex")
+    check(board.shown(at: now).last?.windows.map(\.key) == ["w90", "w50", "w70"],
+          "of five buckets the three fullest are drawn, in the file's order")
+    let ties = agSet([agWindow("late", 50, resets: now + 7200), agWindow("soon", 50, resets: now + 3600),
+                      agWindow("never", 50), agWindow("soon2", 50, resets: now + 3600),
+                      agWindow("low", 10, resets: now + 60)])
+    check(AntigravityLimits.panelWindows(ties.windows).map(\.key) == ["late", "soon", "soon2"],
+          "equal fullness goes to the earlier reset, then to the file's order")
+    check(AntigravityLimits.panelWindows(Array(five.windows.prefix(2))).map(\.key) == ["w10", "w90"],
+          "three or fewer buckets are drawn as they are")
+    // The three are picked from the windows as drawn: a full bucket whose reset has passed reads
+    // empty and must not take a tile from a fuller live one until the next check.
+    let justReset = agSet([agWindow("reset", 100, resets: now - 1)]
+        + [60, 50, 40, 30].map { agWindow("w\($0)", $0, resets: now + 3600) })
+    check(LimitsBoard(claude: nil, codex: nil, antigravity: justReset).shown(at: now).first?.windows.map(\.key)
+            == ["w60", "w50", "w40"],
+          "a bucket that has just reset gives its tile to the fullest live ones")
+
+    let labelled = agSet([agWindow("pro", 70, minutes: 300, resets: now + 3600),
+                          agWindow("week", 20, minutes: 10080, resets: now + 86_400)])
+    check(LimitsBoard(claude: nil, codex: nil, antigravity: labelled).gauge(at: now).isEmpty,
+          "Antigravity never draws bars on the menu bar icon, even with labelled windows")
+    check(AgentDisplay(hiddenServices: [.antigravity])
+            .limits(claude: nil, codex: nil, antigravity: labelled, forBar: false).antigravity == nil
+            && AgentDisplay(hiddenServices: [])
+            .limits(claude: nil, codex: nil, antigravity: labelled, forBar: false).antigravity != nil,
+          "a hidden Antigravity takes its figures out of the strip, a shown one keeps them")
+
+    // The Usage window's session-blocked-by-the-week rule is Claude's and Codex's: a bucket that
+    // happens to be called five_hour beside a full seven_day must not be rewritten by it.
+    let lookalike = agSet([agWindow("five_hour", 30, minutes: 300, resets: now + 3600),
+                           agWindow("seven_day", 100, minutes: 10080, resets: now + 86_400)])
+    let drawn = lookalike.drawable(at: now)
+    check(lookalike.usable(drawn, account: nil, now: now) == drawn,
+          "Antigravity's windows are drawn as measured, even beside a spent one")
+
+    // The words. Calm ones say something that will not change by the next check; the rest are
+    // the usual warning block.
+    let words: [(String, String, String, String, Bool)] = [
+        ("failed", "region_unavailable", "Antigravity is not available in your region",
+         "Limits will appear when Antigravity works for this account.", true),
+        ("failed", "ineligible", "This account can't use Antigravity",
+         "Limits will appear once Antigravity accepts this account.", true),
+        ("failed", "not_signed_in", "Antigravity is not signed in",
+         "Run agy in Terminal to sign in. Limits return on the next check.", false),
+        ("failed", "no_license", "This account has no Antigravity license",
+         "Limits will appear once the account has access.", true),
+        ("failed", "unsupported_auth", "Antigravity limits need a Google sign-in",
+         "agy is using an API key, which has no account quota to show.", true),
+        ("failed", "no_quota", "Antigravity has no quota for this account",
+         "Limits will appear once Antigravity reports a quota.", true),
+        ("failed", "backend_unavailable", "Antigravity's quota service is unavailable",
+         "Next check in 15 min.", false),
+        ("failed", "timeout", "Antigravity limits check timed out", "Next check in 15 min.", false),
+        ("failed", "invalid_reply", "Antigravity returned limits this app can't read",
+         "agy may have changed its output. Next check in 15 min.", false),
+        ("failed", "not_installed", "The agy command was not found",
+         "Install the Antigravity CLI, or put agy in ~/.local/bin.", true),
+        ("failed", "cli_error", "Antigravity limits check failed",
+         "agy usage ended with an error. Next check in 15 min.", false),
+        ("failed", "something_new", "Antigravity limits check failed",
+         "agy usage ended with an error. Next check in 15 min.", false),
+        ("empty", "no_windows", "Antigravity reported no limits", "Next check in 15 min.", true),
+        ("empty", "amount_only", "Antigravity reports quota as counts only",
+         "Only percentage limits can be drawn as bars.", true),
+    ]
+    for (state, detail, title, hint, calm) in words {
+        let status = LimitsStatus(json: ["state": state, "ts": now, "detail": detail])
+        let notice = LimitsStatus.antigravityNotice(status, enabled: true, figuresTs: nil, now: now)
+        check(notice == LimitsNotice(title: title, hint: hint, offerSignIn: false, calm: calm),
+              "\(state)/\(detail) reads \"\(title)\"\(calm ? ", calm" : ""): \(String(describing: notice))")
+    }
+    // The panel reserves the block's height before laying it out (panelStripExtra), so every block
+    // the words can make has to fit it, with the longest age the hint can start with. Measured in
+    // the fonts and widths PanelView draws them in: a calm block is 9 + an 11pt title + 3 + a 10pt
+    // hint + 9, 266pt wide, then 7 below; a warning is the orange title line (6 + 11pt + 6), 6,
+    // an 11pt hint 274pt wide, then 7 below.
+    func textHeight(_ text: String, _ size: CGFloat, _ width: CGFloat) -> CGFloat {
+        ceil((text as NSString).boundingRect(with: NSSize(width: width, height: 1000),
+                                             options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                             attributes: [.font: NSFont.systemFont(ofSize: size)]).height)
+    }
+    for (state, detail, _, _, _) in words {
+        let status = LimitsStatus(json: ["state": state, "ts": now, "detail": detail])
+        guard let notice = LimitsStatus.antigravityNotice(status, enabled: true, figuresTs: now - 59 * 60,
+                                                          now: now) else { continue }
+        let height = notice.calm
+            ? 9 + textHeight(notice.title, 11, 266) + 3 + textHeight(notice.hint, 10, 266) + 9 + 7
+            : 6 + textHeight(notice.title, 11, 250) + 6 + 6 + textHeight(notice.hint, 11, 274) + 7
+        check(height <= AntigravityLimits.noticeHeight,
+              "\(state)/\(detail) fits the height the strip reserves for it: \(height)pt")
+    }
+
+    // With Claude and Codex hidden the strip's only line is Antigravity's. Without agy no check
+    // will ever run, so "no data yet" would promise one that never comes.
+    check(AntigravityLimits.emptyStripText(enabled: true, installed: true) == "No Antigravity limit data yet"
+            && AntigravityLimits.emptyStripText(enabled: true, installed: false) == "The agy command was not found"
+            && AntigravityLimits.emptyStripText(enabled: false, installed: false)
+                == "Antigravity limits are switched off in Settings",
+          "the lone Antigravity strip says why it is empty")
+
+    let region = LimitsStatus(json: ["state": "failed", "ts": now, "detail": "region_unavailable"])
+    let ok = LimitsStatus(json: ["state": "ok", "ts": now, "detail": ""])
+    check(LimitsStatus.antigravityNotice(region, enabled: true, figuresTs: now - 7200, now: now)?.hint
+            == "Showing figures from 2h ago. Limits will appear when Antigravity works for this account.",
+          "with figures on screen the hint says how old they are first")
+    check(LimitsStatus.antigravityNotice(region, enabled: false, figuresTs: nil, now: now) == nil
+            && LimitsStatus.antigravityNotice(ok, enabled: true, figuresTs: nil, now: now) == nil
+            && LimitsStatus.antigravityNotice(nil, enabled: true, figuresTs: nil, now: now) == nil,
+          "switched off, a good check and no status file have nothing to say")
+    check(LimitsStatus.notice(region, oauthLimits: true, figuresTs: nil, now: now, provider: "antigravity")
+            == LimitsStatus.antigravityNotice(region, enabled: true, figuresTs: nil, now: now),
+          "the panel's one notice entry point hands Antigravity to its own words")
+
+    var poll = AntigravityLimitsPoll()
+    check(AntigravityLimits.pollInterval == 900 && AntigravityLimits.openDebounce == 300
+            && AntigravityLimits.panelTiles == 3,
+          "agy is asked every 15 minutes, on open at most every 5, for at most three tiles")
+    check(poll.begin(now: now) && poll.inFlight, "the first check starts")
+    check(!poll.begin(now: now + 10) && !poll.begin(now: now + 10, force: true),
+          "nothing starts beside a check on its way, forced or not")
+    poll.finish()
+    check(!poll.inFlight && !poll.begin(now: now + 299.9) && poll.begin(now: now + 300),
+          "an opening panel waits out five minutes since the last start")
+    poll.finish()
+    check(poll.begin(now: now + 301, force: true), "the Settings switch skips the pause")
+
+    check(AntigravityLimits.binaryCandidates(home: "/h")
+            == ["/h/.local/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy"],
+          "agy is looked for where its installer and Homebrew put it, in that order")
+    check(AntigravityLimits.installed(home: "/h", exists: { $0 == "/h/.local/bin/agy" })
+            && !AntigravityLimits.installed(home: "/h", exists: { _ in false }),
+          "any one candidate makes agy installed; none makes it absent")
+
+    check(LimitsStatus.antigravityPollLine(ok, polledAge: "4 min ago") == "Last check: ok · 4 min ago"
+            && LimitsStatus.antigravityPollLine(region, polledAge: "4 min ago")
+                == "Last check 4 min ago: Antigravity is not available in your region"
+            && LimitsStatus.antigravityPollLine(nil, polledAge: "4 min ago") == "",
+          "the Settings line names the last check's outcome and age")
+}
+
+// The same seam as Codex's: files the real fetch_antigravity_limits() wrote from a fake agy.
+let antigravitySeamPath = FileManager.default.currentDirectoryPath + "/build/seam/antigravity-limits.json"
+if let data = FileManager.default.contents(atPath: antigravitySeamPath),
+   let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+    let seamSet = LimitsSet(antigravity: raw)
+    check(seamSet?.provider == "antigravity" && seamSet?.source == "agy-usage"
+            && seamSet?.windows.first?.window == LimitWindow(used: 20, resets: 1_796_828_400),
+          "the real writer's 20% and reset cross into Swift unchanged")
+} else {
+    check(false, "antigravity seam fixture missing at \(antigravitySeamPath) — run the python suite "
+        + "first (/usr/bin/python3 -m unittest discover -s tests), it writes "
+        + "build/seam/antigravity-limits.json")
+}
+let antigravityStatusSeamPath = FileManager.default.currentDirectoryPath
+    + "/build/seam/antigravity-limits-status.json"
+if let data = FileManager.default.contents(atPath: antigravityStatusSeamPath),
+   let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+    let seamStatus = LimitsStatus(json: raw)
+    let seamNotice = LimitsStatus.antigravityNotice(seamStatus, enabled: true, figuresTs: nil,
+                                                    now: seamStatus?.ts ?? 0)
+    check(seamNotice?.title == "Antigravity is not available in your region" && seamNotice?.calm == true,
+          "the real writer's region refusal reads as the calm region line")
+} else {
+    check(false, "antigravity status seam fixture missing at \(antigravityStatusSeamPath) — run the "
+        + "python suite first (/usr/bin/python3 -m unittest discover -s tests), it writes "
+        + "build/seam/antigravity-limits-status.json")
 }
 
 print(failures == 0 ? "\nall model checks passed" : "\n\(failures) failed")

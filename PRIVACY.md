@@ -29,6 +29,16 @@ the switch that stops it.
   calls `account/read` to learn the e-mail address of the signed-in ChatGPT account. Credit ids,
   the account id and the workspace name are not stored. Switch **Codex limits** off in
   Settings → General to stop these requests and the session-snapshot fallback.
+- **Antigravity limits every 15 minutes, and on panel opens at most once every five minutes**,
+  only while the Antigravity CLI (`agy`) is installed and Antigravity is shown: the app runs
+  `agy usage --json`, one run at a time. agy makes the request to Google under its own sign-in;
+  the app does not read agy's credentials. Each run starts agy, which may also send its own usage
+  analytics to Google, and the app cannot turn that off. From the answer the app keeps each
+  quota's name and id, its percentage, window length and reset time in `antigravity/limits.json`,
+  and how the run ended, as a fixed category, in `antigravity/limits-status.json`. Nothing else
+  agy prints is saved, and a quota name containing `@` is replaced, so an account e-mail never
+  reaches disk. Switch **Antigravity limits** off in Settings → General → Antigravity and the
+  app never starts agy for this.
 - **Redeeming a banked reset credit — only when you press Use / Use reset in the Usage window
   and confirm.** It spends one credit on your account and cannot be undone; the app never
   redeems anything on its own. For Claude the app sends one
@@ -79,7 +89,7 @@ the switch that stops it.
   own preferences so the panel can show it at launch. Switch **Limit reset odds** off in
   Settings → General and this request never happens, and the kept answer is deleted.
 
-GitHub, Homebrew, Anthropic, OpenAI, DeepSeek, Z.ai, Cursor and whenreset.app see requests sent to their
+GitHub, Homebrew, Anthropic, OpenAI, Google (through agy), DeepSeek, Z.ai, Cursor and whenreset.app see requests sent to their
 services. Only the anonymous ping described below goes to the developer. There is no crash reporting
 or analytics kit in the binary. Token counts, costs and transcripts are never part of any request.
 
@@ -231,10 +241,11 @@ Everything of its own lives under `~/.claude/control-bar/`. The complete list:
   summaries from Codex's local index. The private `codex/history.json` snapshot stores IDs,
   titles, directories, branches, host and model service labels, update times, and profile path.
   Prompts, replies, and credentials are excluded from the snapshot.
-- **The limits:** `limits.json`, and `codex/limits.json` for Codex's windows — percentages,
-  window lengths, reset stamps, plan, source and measurement times. Beside them, `limits-status.json`
-  and `codex/limits-status.json` record how each provider's latest poll ended, when, and a short
-  reason. The Codex reason is a fixed error category. These status files never contain tokens
+- **The limits:** `limits.json`, `codex/limits.json` for Codex's windows and
+  `antigravity/limits.json` for Antigravity's quotas (with each quota's name and id) — percentages,
+  window lengths, reset stamps, plan, source and measurement times. Beside them, `limits-status.json`,
+  `codex/limits-status.json` and `antigravity/limits-status.json` record how each provider's latest
+  poll ended, when, and a short reason. The Codex and Antigravity reasons are fixed categories. These status files never contain tokens
   or raw responses; the panel reads them to explain why figures stopped updating.
 - **Account details and reset credits:** `account.json` and `codex/account.json` — plan, account
   e-mail, extra limit rows, the monthly spend percentage and banked reset credits (for Claude
@@ -347,3 +358,6 @@ same way. Turning the switch off removes the app's entry and its local session r
 `antigravity` driver from the running T3 server's SQLite database (`statev2.sqlite` in
 `~/.t3/userdata` or `~/.t3/dev`, or under `$T3CODE_HOME`) in read-only mode. The monitor holds its
 snapshot in memory. It does not read message bodies. Neither part contacts a server.
+
+**Antigravity limits** is on by default and does nothing until agy is installed; it runs
+`agy usage`, which does contact Google, as described under Network.

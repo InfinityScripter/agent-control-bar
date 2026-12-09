@@ -26,6 +26,9 @@ struct LimitsNotice: Equatable {
     let hint: String
     /// Only a signed-out Claude Code can be fixed from the panel; a network failure cannot.
     let offerSignIn: Bool
+    /// A lasting state rather than a failure — Antigravity not offered in this region, say — drawn
+    /// as a quiet grey line, not the orange warning a broken poll gets.
+    var calm = false
 }
 
 extension LimitsStatus {
@@ -39,6 +42,9 @@ extension LimitsStatus {
     /// would sit over live numbers.
     static func notice(_ status: LimitsStatus?, oauthLimits: Bool, figuresTs: Double?, now: Double,
                        provider: String = "claude") -> LimitsNotice? {
+        if provider == Provider.antigravity.id {
+            return antigravityNotice(status, enabled: oauthLimits, figuresTs: figuresTs, now: now)
+        }
         if provider == "codex" {
             guard oauthLimits, let status, status.state != "ok" else { return nil }
             let reason: String
