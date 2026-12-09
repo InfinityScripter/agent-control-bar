@@ -117,6 +117,10 @@ enum BackendCommand {
             switch provider {
             case "codex": return ["codex-limits"]
             case "antigravity": return ["antigravity-limits"]
+            // Spelled out one by one: the default is Claude's poll, and a provider missing here
+            // would quietly send Claude's OAuth request on its timer.
+            case "grok": return ["grok-limits"]
+            case "opencode": return ["opencode-limits"]
             default: return ["limits"]
             }
         case .codexHooks:

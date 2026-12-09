@@ -83,11 +83,11 @@ Claude history comes from local transcripts and excludes SDK automation and suba
 
 ## Usage limits
 
-The panel shows the remaining allowance and reset time for each available Claude or Codex window. The solid part of a bar is what you can still use. The hatched part returns at reset. A tick marks where the balance would be at an even spending pace. Codex may report separate ordinary and reserve pools.
+The panel shows each available Claude or Codex window as one row: what is left, a bar, an arrow for your spending pace and the time to reset. The solid part of a bar is what you can still use. The hatched part returns at reset. A tick marks where the balance would be at an even spending pace. A bar turns amber at 20% left and red at 10%. Each provider's rows sit under a header with its plan and the age of the figures; hover over a row for the reset as a clock time. Codex may report separate ordinary and reserve pools. When the account reports them, Claude's weekly limits for individual models, its monthly spend and Codex's monthly credit limit get rows too, up to four per provider.
 
-To add **Cursor subscription**, open **Settings › General › Connected accounts**, click **Set key…** beside Cursor, and enter your personal Cursor API key. The key stays in macOS Keychain. Each reported category shows the percentage left. When Cursor provides the start and end dates of the current billing cycle, a tick on each bar shows how much of that time is left. The date below the bars is the end of the billing cycle. You can track Cursor sessions without this key.
+To add **Cursor subscription**, open **Settings › General › Connected accounts**, click **Set key…** beside Cursor, and enter your personal Cursor API key. The key stays in macOS Keychain. Each reported allowance gets a row beside the other providers' limits, with the percentage left and the time until the billing cycle ends. When Cursor reports both its Cursor models and other models allowances, the combined Overall figure is hidden. When Cursor provides the start and end dates of the current billing cycle, a tick on each bar shows how much of that time is left. You can track Cursor sessions without this key.
 
-<img src="docs/screenshots/limits.png" alt="Cursor has 68% left overall, 84% for Cursor models and 47% for other models. The ticks on all three bars show 37% of the billing cycle left." width="330">
+<img src="docs/screenshots/limits.png" alt="Cursor's two allowances as rows: 84% left for Cursor models and 47% for other models. The tick on each bar shows 37% of the billing cycle left." width="330">
 
 <details>
 <summary>Data sources and resets</summary>
@@ -96,9 +96,13 @@ Claude reads 5-hour and 7-day windows through Anthropic using Claude Code's sign
 
 Codex uses its own sign-in to read account limits. If that request fails, the panel uses the latest usable snapshot in local session files and shows its age. The menu bar prefers the ordinary pool and identifies a reserve fallback in its tooltip. Turn off **Codex limits** in General to stop both reads.
 
-Antigravity limits appear only in the panel and come from `agy usage`, run every 15 minutes with agy's own sign-in once you turn on **Antigravity limits** in **Settings › General › Antigravity** (off by default).
+Antigravity limits come from `agy usage`, run every 15 minutes with agy's own sign-in once you turn on **Antigravity limits** in **Settings › General › Antigravity** (off by default).
 
-Use **Settings › Appearance › Limits strip** to show Claude and Codex together or switch between them. The optional **Reset odds** card uses whenreset.app's estimates. Turn off **Limit reset odds** in General to hide the card and stop those requests.
+Grok's plan limit comes from `grok usage --json`, with Grok Build's own sign-in. OpenCode Go's session, weekly and monthly limits come from `opencode.ai`, asked with the API key OpenCode stores on this Mac, read-only. Both are on by default and run only when the app finds grok, or OpenCode's data: every 15 minutes, and when you open the panel if the last check is over 5 minutes old. If Grok has no plan limit for your sign-in, or you have no OpenCode Go subscription, nothing is drawn for it and the check backs off to every 6 hours. Turn them off with **Grok limits** and **OpenCode Go limits** in **Settings › General**. [PRIVACY.md](PRIVACY.md) describes the request and the key.
+
+The panel and the **Limits** tab of the Usage window show the same figures for every provider: Claude, Codex, Antigravity, Cursor, Grok and OpenCode Go. Cost and Tokens cover Claude and Codex, whose local session data the app reads.
+
+Use **Settings › Appearance › Limits strip** to show all providers together or switch between them. The optional **Reset odds** card uses whenreset.app's estimates. Turn off **Limit reset odds** in General to hide the card and stop those requests.
 
 **Connected accounts** also supports [DeepSeek balances](https://api-docs.deepseek.com/api/get-user-balance/) and [Z.ai plan quotas](https://docs.z.ai/devpack/extension/usage-query-plugin). To hide a service and pause its account checks, turn it off under **Subscriptions and services**. Use **Remove key** to disconnect it.
 

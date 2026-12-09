@@ -97,8 +97,15 @@ struct Gauge {
     static func level(_ value: Double) -> NSColor? {
         // nil means "neutral": nothing alarming, so the whole image can stay a template and
         // behave like every other menu bar icon — light on a dark bar, dark on a light one.
-        if value >= 0.90 { return NSColor(srgbRed: 0.90, green: 0.25, blue: 0.20, alpha: 1) }
-        if value >= 0.75 { return NSColor(srgbRed: 0.95, green: 0.60, blue: 0.10, alpha: 1) }
+        // The thresholds are the panel's (LimitLevel, on what is left), so a bar beside the icon
+        // and its row in the panel change colour on the same figure. The colours stay these two:
+        // the menu bar cannot tell a dark bar from a light one, so it has no per-appearance pair.
+        if value >= Double(100 - LimitLevel.criticalLeft) / 100 {
+            return NSColor(srgbRed: 0.90, green: 0.25, blue: 0.20, alpha: 1)
+        }
+        if value >= Double(100 - LimitLevel.warningLeft) / 100 {
+            return NSColor(srgbRed: 0.95, green: 0.60, blue: 0.10, alpha: 1)
+        }
         return nil
     }
 

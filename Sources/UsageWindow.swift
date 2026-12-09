@@ -167,15 +167,21 @@ extension StatusController {
         }
     }
 
-    /// Ask both providers for limits now. The panel's polls are debounced because opening it
+    /// Ask every provider for limits now. The panel's polls are debounced because opening it
     /// twice in a minute is not a request; a pressed refresh button is one. Still one flight per
     /// provider: a poll already on its way — the window's own opening poll, usually — is the
-    /// answer, not a reason for a second. Both go through the panel's own poll functions, so
-    /// the timers and the debounces are re-armed exactly as after any other poll.
+    /// answer, not a reason for a second. All go through the panel's own poll functions, so the
+    /// timers and the debounces are re-armed exactly as after any other poll — and so their
+    /// switches hold: agy is started only with Antigravity's limits switch on.
+    ///
+    /// Only here, not on opening the window or its tab: those would start agy or grok, or send
+    /// OpenCode's key, on every visit.
     private func refreshUsageLimits() {
         let wall = Date().timeIntervalSince1970
         pollClaudeLimits(now: wall, force: true)
         pollCodexLimits(now: wall, force: true)
+        pollAntigravityLimits(now: wall, force: true)
+        for provider in Provider.limitsOnly.map(\.id) { pollSlowLimits(provider, now: wall, force: true) }
         usage.now = wall
         usageStore.refresh()
     }
@@ -183,8 +189,10 @@ extension StatusController {
     /// A limits poll is on its way, whoever asked for it: the refresh button spins and stands
     /// back for the timer's poll and the opening one as much as for its own.
     var usageLimitsRefreshing: Bool {
-        codexLimitsPoll.inFlight || ClaudeLimitsPoll.inFlight(
-            now: Date().timeIntervalSince1970, lastStart: lastLimitsPoll, running: claudeLimitsRunning)
+        codexLimitsPoll.inFlight || antigravityLimitsPoll.inFlight
+            || slowLimits.values.contains { $0.poll.inFlight }
+            || ClaudeLimitsPoll.inFlight(now: Date().timeIntervalSince1970, lastStart: lastLimitsPoll,
+                                         running: claudeLimitsRunning)
     }
 
     /// A limits poll came back, whoever asked for it. With the window on screen its files are

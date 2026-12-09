@@ -315,6 +315,25 @@ def codex_pool(model):
 # просто начали бы меняться местами от опроса к опросу.
 CODEX_WINDOW_KINDS = ("primary", "secondary")
 CODEX_WINDOW_ORDER = {kind: at for at, kind in enumerate(CODEX_WINDOW_KINDS)}
+# Правило T3 Code (codexUsageLimits.ts): у этих тарифов первое окно — месяц, а его длину Codex
+# может не назвать. Без неё панель подписала бы месячный лимит как «Session» и не нарисовала темп.
+CODEX_MONTHLY_PLANS = ("free", "go")
+CODEX_MONTH_MINUTES = 30 * 24 * 60
+
+
+def codex_month_window(record):
+    """Месяц первому окну обычного пула у Free и Go, если Codex не назвал его длину.
+
+    Решает тариф всей записи, а не снимка: минимальные снимки rollout приходят без тарифа, и
+    merge_codex_limits берёт его из прежнего файла. По тарифу снимка подпись прыгала бы с
+    «30 days» на «Session» в зависимости от того, какой путь опроса сработал последним.
+    Резервный пул не трогается: его первое окно — не первое окно тарифа.
+    """
+    if record.get("plan") not in CODEX_MONTHLY_PLANS:
+        return
+    for window in record["windows"]:
+        if window.get("pool") == "codex" and window.get("kind") == "primary" and "window_minutes" not in window:
+            window["window_minutes"] = CODEX_MONTH_MINUTES
 
 
 def codex_limits_record(snapshot, ts=None, now=None, model=None, source="rollout"):
@@ -322,7 +341,9 @@ def codex_limits_record(snapshot, ts=None, now=None, model=None, source="rollout
 
     Наружу идут факты, а не подписи: процент, длительность окна в минутах и момент
     сброса epoch-секундами. Как назвать окно в панели, решает Swift — у разных планов
-    Codex окна разные, и на Free вторичного окна нет вовсе.
+    Codex окна разные, и на Free вторичного окна нет вовсе. Одна длительность не от Codex —
+    месяц у Free и Go (codex_month_window, правило T3 Code): с ней панель рисует темп, а значок
+    в строке меню, когда у Claude цифр нет, — полоску «30d».
 
     `ts` — время самой записи, а не время записи файла: снимок может быть недельной
     давности, и панель обязана показывать возраст цифр честно, иначе «12% за 5 часов»
@@ -369,6 +390,7 @@ def codex_limits_record(snapshot, ts=None, now=None, model=None, source="rollout
     record = {"ts": stamp, "source": source, "windows": windows}
     if plan:
         record["plan"] = plan
+    codex_month_window(record)
     return record
 
 
@@ -448,6 +470,7 @@ def merge_codex_limits(previous, fresh):
     # вот минимальные — нет, и терять подписку из-за одного бедного снимка незачем.
     if not record.get("plan") and isinstance(previous, dict) and previous.get("plan"):
         record["plan"] = previous["plan"]
+    codex_month_window(record)
     return record
 
 

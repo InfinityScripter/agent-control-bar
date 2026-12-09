@@ -15,20 +15,10 @@ enum LimitsNote {
         return hours < 24 ? "\(hours)h ago" : "\(hours / 24)d ago"
     }
 
-    /// The footer line, one entry per provider that has figures. Each provider is dated by its own
-    /// stamp: one shared "oldest" stamp let a Claude poll that stopped a day ago make live Codex
-    /// figures read "1d ago". A lone provider needs no name to be told apart from anything.
-    ///
-    /// Two entries fit the panel's width; three ("Claude 4 min ago · Codex 3 min ago · Antigravity
-    /// 14 min ago", about 304pt of 276) were cut mid-age, so the third starts a second line.
-    static func footer(_ groups: [(title: String, age: String)]) -> String {
-        switch groups.count {
-        case 0: return ""
-        case 1: return "Limits · " + groups[0].age
-        default:
-            let entries = groups.map { "\($0.title) \($0.age)" }
-            let first = entries.prefix(2).joined(separator: " · ")
-            return entries.count > 2 ? first + "\n" + entries.dropFirst(2).joined(separator: " · ") : first
-        }
-    }
+    /// The footer line. Only one group is ever drawn without a header — a lone Claude, or the
+    /// provider behind the switcher's tabs — and a header carries its own provider's age, so the
+    /// footer dates one provider and needs no name: there is nothing on screen to tell it from.
+    /// Each provider is dated by its own stamp: one shared "oldest" stamp once let a Claude poll
+    /// that stopped a day ago make live Codex figures read "1d ago".
+    static func footer(age: String) -> String { "Limits · " + age }
 }

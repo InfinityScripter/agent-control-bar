@@ -150,22 +150,26 @@ extension UsageAccount {
 
 /// The sidecars carry the providers' own plan words; the names shown are T3's.
 enum UsagePlan {
-    /// "max" → "Claude Max Subscription". An unknown word is shown in title case rather than
-    /// dropped: a new tier should read oddly, not vanish.
-    static func claudeLabel(_ subscriptionType: String?) -> String? {
+    /// "max" → "Max", the word the panel's header shows. An unknown word is shown in title case
+    /// rather than dropped: a new tier should read oddly, not vanish.
+    static func claudeShort(_ subscriptionType: String?) -> String? {
         let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "_-"))
         let words = (subscriptionType ?? "").components(separatedBy: separators).filter { !$0.isEmpty }
         guard !words.isEmpty else { return nil }
-        let short: String
         switch words.joined().lowercased() {
-        case "claudemaxsubscription", "claudemax5xsubscription", "max", "maxplan", "max5": short = "Max"
-        case "claudemax20xsubscription", "max20": short = "Ultra"
-        case "claudeenterprisesubscription", "enterprise": short = "Enterprise"
-        case "claudeteamsubscription", "team": short = "Team"
-        case "claudeprosubscription", "pro": short = "Pro"
-        case "claudefreesubscription", "free": short = "Free"
-        default: short = words.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }.joined(separator: " ")
+        case "claudemaxsubscription", "claudemax5xsubscription", "max", "maxplan", "max5": return "Max"
+        case "claudemax20xsubscription", "max20": return "Ultra"
+        case "claudeenterprisesubscription", "enterprise": return "Enterprise"
+        case "claudeteamsubscription", "team": return "Team"
+        case "claudeprosubscription", "pro": return "Pro"
+        case "claudefreesubscription", "free": return "Free"
+        default: return words.map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }.joined(separator: " ")
         }
+    }
+
+    /// "max" → "Claude Max Subscription", the Usage window's label.
+    static func claudeLabel(_ subscriptionType: String?) -> String? {
+        guard let short = claudeShort(subscriptionType) else { return nil }
         // A word that already says "Claude" or "Subscription" is not wrapped in it a second time.
         let squeezed = short.lowercased().replacingOccurrences(of: " ", with: "")
         switch (squeezed.hasPrefix("claude"), squeezed.hasSuffix("subscription")) {
@@ -200,6 +204,27 @@ enum UsagePlan {
     static func codexLabel(limitsPlan: String?, accountPlan: String?) -> String? {
         (limitsPlan == "unknown" ? nil : codexLabel(limitsPlan)) ?? codexLabel(accountPlan)
             ?? codexLabel(limitsPlan)
+    }
+
+    /// The panel header's plan: the label without the "ChatGPT" and "Subscription" every Codex
+    /// plan shares, which a 266pt header has no room for. A word the table does not know is shown
+    /// as it came, as the panel always did; "unknown" names no plan, so it shows nothing.
+    static func codexShort(limitsPlan: String?, accountPlan: String?) -> String? {
+        var core = codexLabel(limitsPlan: limitsPlan, accountPlan: accountPlan) ?? ""
+        if core.hasPrefix("ChatGPT") { core.removeFirst("ChatGPT".count) }
+        if core.hasSuffix("Subscription") { core.removeLast("Subscription".count) }
+        core = core.trimmingCharacters(in: .whitespaces)
+        if !core.isEmpty { return core }
+        return [limitsPlan, accountPlan].compactMap { $0 }.first { !$0.isEmpty && $0 != "unknown" }
+    }
+
+    /// The plan word a provider's header shows, from wherever that provider keeps it.
+    static func short(provider: String, limitsPlan: String?, account: UsageAccount?) -> String? {
+        switch provider {
+        case Provider.claude.id: return claudeShort(account?.subscriptionType)
+        case Provider.codex.id: return codexShort(limitsPlan: limitsPlan, accountPlan: account?.planType)
+        default: return limitsPlan
+        }
     }
 }
 
@@ -348,9 +373,21 @@ extension UsageProviderLimits {
         self.title = Provider.named(provider).title
         self.email = account?.email
         self.credits = account?.resetCredits
-        self.plan = provider == "codex"
-            ? UsagePlan.codexLabel(limitsPlan: set?.plan, accountPlan: account?.planType)
-            : UsagePlan.claudeLabel(account?.subscriptionType)
+        switch provider {
+        case Provider.codex.id: plan = UsagePlan.codexLabel(limitsPlan: set?.plan, accountPlan: account?.planType)
+        case Provider.claude.id: plan = UsagePlan.claudeLabel(account?.subscriptionType)
+        default: plan = set?.plan
+        }
+        // Everyone else's windows are drawn as their writers named and ordered them, as in the
+        // panel: no sidecar rows, no blocking rule (it knows Claude's and Codex's windows only),
+        // and no re-sorting, which would shuffle Antigravity's buckets by their ids.
+        guard provider == Provider.claude.id || provider == Provider.codex.id else {
+            rows = (set?.drawable(at: now) ?? []).map { window in
+                let facts = UsageWindowFacts(named: window, recordTs: set?.ts ?? 0)
+                return UsageLimitRow((facts, facts.used), now: now)
+            }
+            return
+        }
 
         var windows = (set?.drawable(at: now) ?? []).compactMap {
             UsageWindowFacts($0, provider: provider, plan: set?.plan ?? account?.planType, recordTs: set?.ts ?? 0)
@@ -414,6 +451,15 @@ extension UsageWindowFacts {
         }
     }
 
+    /// A window of a provider whose writer names its rows: Antigravity's buckets, Cursor's pools,
+    /// Grok's plan, OpenCode Go's session, week and month. Its title is the label.
+    init(named window: NamedWindow, recordTs: Double) {
+        let kind = ["session", "weekly", "monthly"].contains(window.key) ? window.key : "other"
+        self.init(id: window.key, kind: kind, label: window.title, used: usageClampPercent(Double(window.window.used)),
+                  resetsAt: window.window.resets, minutes: window.minutes, ts: window.ts ?? recordTs, reserve: false,
+                  paceUsed: Double(window.window.used))
+    }
+
     /// Claude's rows come from a fixed list. limits.json also carries per-model and codename
     /// windows that T3 does not show, and a row made from "every key in the file" would.
     init?(claude window: NamedWindow, recordTs: Double) {
@@ -429,7 +475,8 @@ extension UsageWindowFacts {
         let reserve = window.key.hasPrefix("reserve:")
         // No guessed length for the Reserve pool: the slot fallbacks describe the ordinary pair.
         // A guessed length only names the row. The clock keeps the real one, so a window of unknown
-        // length has no pace tick here, as it has no line on the panel.
+        // length has no pace tick here, as it has no line on the panel. Free and Go's month arrives
+        // in the file instead (mcpbar_codex.py writes it by T3 Code's rule), so that row has a clock.
         let assumed = window.minutes
             ?? (reserve ? nil : UsageLimitMath.codexFallbackMinutes(slot: window.key, plan: plan))
         let kind = assumed.map(UsageLimitMath.codexKind) ?? "other"

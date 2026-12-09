@@ -32,7 +32,8 @@ the switch that stops it.
 - **Antigravity limits every 15 minutes, and on panel opens at most once every five minutes**
   (every six hours instead of 15 minutes while agy gives a lasting refusal, such as region),
   only while the Antigravity CLI (`agy`) is installed and Antigravity is shown: the app runs
-  `agy usage --json`, one run at a time. agy makes the request to Google under its own sign-in;
+  `agy usage --json`, one run at a time; the Usage window's refresh button asks once more. agy
+  makes the request to Google under its own sign-in;
   the app does not read agy's credentials. Each run starts agy, which may also send its own usage
   analytics to Google, and the app cannot turn that off. From the answer the app keeps each
   quota's name and id, its percentage, window length and reset time in `antigravity/limits.json`,
@@ -40,6 +41,32 @@ the switch that stops it.
   agy prints is saved, and a quota name containing `@` is replaced, so an account e-mail never
   reaches disk. Switch **Antigravity limits** off in Settings → General → Antigravity and the
   app never starts agy for this.
+- **Grok's plan limit every 15 minutes, and on panel opens at most once every five minutes**
+  (every six hours instead while grok reports no plan limit for this sign-in, or is too old to
+  report one), only while `grok` is found in `~/.local/bin`, `/opt/homebrew/bin` or
+  `/usr/local/bin` and Grok is shown. On by default. The app runs `grok usage --json` (xAI's Grok
+  Build CLI), one run at a time; the Usage window's refresh button asks once more. Grok's
+  own background service makes the request to xAI under its own sign-in. The script does not read
+  `~/.grok/auth.json` or any other Grok credential and contacts no host itself. From the answer
+  it keeps the plan name, the limit's period, its percentage and its reset time in
+  `grok/limits.json`, and how the run ended, as a fixed category, in `grok/limits-status.json`.
+  Nothing else grok prints is saved, and a plan name containing `@` is left out, so an account
+  e-mail never reaches disk. Switch **Grok limits** off in Settings → General → Grok and the app
+  never starts grok for this.
+- **OpenCode Go limits every 15 minutes, and on panel opens at most once every five minutes**
+  (every six hours instead while no key is found or the account has no Go subscription), only
+  while OpenCode's `auth.json` or `opencode.db` exists and OpenCode Go is shown. **On by default:**
+  as soon as OpenCode's data is on this Mac, the app sends the key OpenCode stored to opencode.ai,
+  the service that key belongs to. The Usage window's refresh button asks once more. One run sends a `GET` to
+  `https://opencode.ai/zen/go/v1/usage` with an API key OpenCode has stored on this Mac (see
+  "What it reads on your machine"). It tries a second or third stored key only when the one
+  before is refused with `401` or `403`, so a run makes at most three requests. The key travels
+  in the `Authorization` header, over HTTPS, to `opencode.ai` and to no other host: redirects
+  are refused outright, and the request names this app, not OpenCode, in its `User-Agent`. From
+  the answer the app keeps three percentages (session, weekly, monthly) with their reset times
+  in `opencode/limits.json`, and how the run ended, as a fixed category, in
+  `opencode/limits-status.json`. Nothing else from the answer is saved. Switch **OpenCode Go
+  limits** off in Settings → General → OpenCode Go and the key is never read or sent.
 - **Redeeming a banked reset credit — only when you press Use / Use reset in the Usage window
   and confirm.** It spends one credit on your account and cannot be undone; the app never
   redeems anything on its own. For Claude the app sends one
@@ -90,8 +117,8 @@ the switch that stops it.
   own preferences so the panel can show it at launch. Switch **Limit reset odds** off in
   Settings → General and this request never happens, and the kept answer is deleted.
 
-GitHub, Homebrew, Anthropic, OpenAI, Google (through agy), DeepSeek, Z.ai, Cursor and whenreset.app see requests sent to their
-services. Only the anonymous ping described below goes to the developer. There is no crash reporting
+GitHub, Homebrew, Anthropic, OpenAI, Google (through agy), xAI (through grok), OpenCode (opencode.ai), DeepSeek, Z.ai,
+Cursor and whenreset.app see requests sent to their services. Only the anonymous ping described below goes to the developer. There is no crash reporting
 or analytics kit in the binary. Token counts, costs and transcripts are never part of any request.
 
 ## The anonymous ping
@@ -190,6 +217,19 @@ Mac, and all of it is listed here rather than left to be discovered.
   `subscriptionType` and `rateLimitTier` (your plan), in `account.json`. The token itself is
   sent to `api.anthropic.com` and nowhere else, is never written to disk by this app, and never
   appears in a log. With the option off it is read only when you redeem a reset credit.
+- **The API key OpenCode stores**, only while **OpenCode Go limits** is on, when the check
+  described under Network runs. It is read from `auth.json` (the `opencode-go` entry) and from the `credential`
+  table of `opencode.db`, both in OpenCode's data folder (`~/.local/share/opencode`, or
+  `$XDG_DATA_HOME/opencode`). The database is opened read-only and waited on for at most a tenth
+  of a second, and a key recorded for a server other than opencode.ai's console is skipped.
+  Neither file is copied, no file is created, and `auth.json`, `opencode.db` and `opencode.db-wal`
+  are never written. One thing does change: while the database is in SQLite's WAL mode and its
+  `opencode.db-shm` file exists, a read-only reader still marks its read in that shared-memory
+  index, as every reader of such a database does, so the bytes of `opencode.db-shm` can change.
+  If a file that could hold the key exists but can't be read, and no key was found elsewhere, the
+  run sends nothing and records only that (`key_unreadable`). The key is held in memory for the request to `opencode.ai`:
+  this app never writes it to disk, never prints or logs it, and never passes it to another
+  process. Keys in environment variables are not read.
 - **Codex's own session files** (`~/.codex/sessions/**/rollout-*.jsonl`), as a fallback when
   **Codex limits** is on and the live request fails or returns no usable windows. The app reads
   the tails of at most twelve recent files and selects the newest measurement for each pool by
@@ -242,12 +282,14 @@ Everything of its own lives under `~/.claude/control-bar/`. The complete list:
   summaries from Codex's local index. The private `codex/history.json` snapshot stores IDs,
   titles, directories, branches, host and model service labels, update times, and profile path.
   Prompts, replies, and credentials are excluded from the snapshot.
-- **The limits:** `limits.json`, `codex/limits.json` for Codex's windows and
-  `antigravity/limits.json` for Antigravity's quotas (with each quota's name and id) — percentages,
-  window lengths, reset stamps, plan, source and measurement times. Beside them, `limits-status.json`,
-  `codex/limits-status.json` and `antigravity/limits-status.json` record how each provider's latest
-  poll ended, when, and a short reason. The Codex and Antigravity reasons are fixed categories. These status files never contain tokens
-  or raw responses; the panel reads them to explain why figures stopped updating.
+- **The limits:** `limits.json`, `codex/limits.json` for Codex's windows,
+  `antigravity/limits.json` for Antigravity's quotas (with each quota's name and id),
+  `grok/limits.json` for Grok's plan limit and its plan name, and `opencode/limits.json` for OpenCode Go's
+  three windows — percentages, window lengths, reset stamps, plan, source and measurement times. Beside
+  them, `limits-status.json`, `codex/limits-status.json`, `antigravity/limits-status.json`,
+  `grok/limits-status.json` and `opencode/limits-status.json` record how each provider's latest
+  poll ended, when, and a short reason. The Codex, Antigravity, Grok and OpenCode reasons are fixed categories. These status files never contain tokens
+  or raw responses; the panel and the Usage window read them to explain why figures stopped updating.
 - **Account details and reset credits:** `account.json` and `codex/account.json` — plan, account
   e-mail, extra limit rows, the monthly spend percentage and banked reset credits (for Claude
   including grant ids; for Codex also the time the e-mail was last asked for). When you redeem a
@@ -362,3 +404,8 @@ snapshot in memory. It does not read message bodies. Neither part contacts a ser
 
 **Antigravity limits** is off by default and does nothing until agy is installed; it runs
 `agy usage`, which does contact Google, as described under Network.
+
+**Grok limits** and **OpenCode Go limits** are on by default, and each does nothing until its
+program is on this Mac: grok in one of the three folders listed under Network, or OpenCode's
+`auth.json` or `opencode.db`. Grok's check starts grok, which asks xAI; OpenCode Go's sends the key
+OpenCode stored to opencode.ai. Both are described under Network.

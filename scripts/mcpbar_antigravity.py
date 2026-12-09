@@ -25,7 +25,7 @@ import time
 import unicodedata
 
 import mcpbar as core
-from mcpbar import HOME, SECURE_DIR, SECURE_FILE, finite, future_epoch, write_json
+from mcpbar import HOME, SECURE_DIR, SECURE_FILE, WEEK_MINUTES, finite, future_epoch, write_json
 
 AGY_CANDIDATES = (os.path.join(HOME, ".local", "bin", "agy"), "/opt/homebrew/bin/agy", "/usr/local/bin/agy")
 # Вместе с двумя паузами на остановку — сильно ниже BackendCommand.deadline (120 с). Иначе
@@ -68,6 +68,17 @@ ISO_DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?", re.ASCII)
 PLAIN_DURATION = re.compile(r"(\d+)\s*(m|mins?|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?)", re.ASCII)
 UNIT_MINUTES = {"m": 1, "h": 60, "d": 24 * 60, "w": 7 * 24 * 60}
 
+# Правила подписи перенесены из T3 Code (antigravityUsageLimits.ts, summaryWindows): он читает те
+# же корзины у того же сервиса Google и называет плитку семейством моделей и длиной окна, а не
+# именем корзины. Приставки id идут от длинной к короткой: `gemini-argon-…` — тоже `gemini-…`.
+# У Argon и Carbon слово семейства — запасное: первым идёт имя группы из ответа.
+FAMILY_PREFIXES = (("gemini-argon-", "Gemini Argon", True), ("gemini-carbon-", "Gemini Carbon", True),
+                   ("gemini-", "Gemini", False), ("3p-", "Claude & GPT (shared)", False))
+WINDOW_SUFFIXES = {300: " · 5-hour", WEEK_MINUTES: " · Weekly"}
+# Сколько секунд срок сброса может отличаться от «запрос + длина окна», чтобы считаться сроком
+# нетронутой квоты, — допуск T3 Code.
+UNTOUCHED_RESET_SLACK = 60
+
 
 def antigravity_root():
     return os.path.join(core.ROOT, "antigravity")
@@ -82,23 +93,23 @@ def find_agy():
     return shutil.which("agy") or ""
 
 
-def run_agy_usage(binary, timeout=None):
-    """Один запуск `agy usage --json` → (код выхода или None при таймауте, stdout, stderr).
+def run_cli(argv, timeout):
+    """Один запуск чужого CLI → (код выхода или None при таймауте, stdout, stderr). Общий для
+    `agy usage` и `grok usage` (mcpbar_grok.py): остановка группы и сбор вывода у них одни.
 
-    Вывод собирается во временные файлы, а не в пайпы: потомок agy, который унаследовал stdout и
+    Вывод собирается во временные файлы, а не в пайпы: потомок, который унаследовал stdout и
     живёт дольше родителя, держал бы чтение пайпа до своего конца. Файлы безымянные и исчезают
-    при закрытии — напечатанное agy нигде не остаётся.
+    при закрытии — напечатанное нигде не остаётся.
     """
-    timeout = AGY_TIMEOUT if timeout is None else timeout
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-        process = subprocess.Popen([binary, "--log-file", os.devnull, "usage", "--json"],
-                                   stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
                                    start_new_session=True)
         try:
             code = process.wait(timeout)
         except subprocess.TimeoutExpired:
             # Своя группа процессов (start_new_session) позволяет остановить и потомков. После
-            # обычного выхода группу не трогаем: у agy в ней может идти автообновление.
+            # обычного выхода группу не трогаем: у agy в ней может идти автообновление, у grok —
+            # его фоновая служба.
             for stop in (signal.SIGTERM, signal.SIGKILL):
                 try:
                     os.killpg(process.pid, stop)
@@ -112,9 +123,15 @@ def run_agy_usage(binary, timeout=None):
                     pass
             return None, b"", b""
         out.seek(0)
-        # Хвост, а не начало: причину agy печатает последней, после любых предупреждений.
+        # Хвост, а не начало: причину CLI печатает последней, после любых предупреждений.
         err.seek(max(0, os.fstat(err.fileno()).st_size - AGY_STDERR_LIMIT))
         return code, out.read(AGY_STDOUT_LIMIT + 1), err.read(AGY_STDERR_LIMIT)
+
+
+def run_agy_usage(binary, timeout=None):
+    """Один запуск `agy usage --json`. AGY_TIMEOUT читается при вызове: тесты его подменяют."""
+    return run_cli([binary, "--log-file", os.devnull, "usage", "--json"],
+                   AGY_TIMEOUT if timeout is None else timeout)
 
 
 def agy_json(stdout):
@@ -173,10 +190,14 @@ def window_minutes(value):
     """Длительность окна в минутах, только когда формат однозначен; иначе None.
 
     Формат поля `window` у agy не подтверждён. Неверная длительность дала бы неверный темп в
-    панели, а пропущенная — только отсутствие подписи, поэтому `weekly` и `90s` дают None.
+    панели, а пропущенная — только отсутствие подписи, поэтому `90s` и `Weekly` дают None.
+    `5h` и `weekly` — значения, которые сервис отдаёт T3 Code; остальные формы — на случай, если
+    agy печатает длительность по-своему.
     """
     if not isinstance(value, str):
         return None
+    if value == "weekly":
+        return WEEK_MINUTES
     go = GO_DURATION.fullmatch(value)
     iso = ISO_DURATION.fullmatch(value)
     plain = PLAIN_DURATION.fullmatch(value.lower())
@@ -206,8 +227,28 @@ def clean_name(value, fallback):
     return text[:NAME_LIMIT].rstrip()
 
 
+def family_title(bucket_id, group_name, minutes):
+    """Подпись плитки по правилу T3 Code — «Gemini · 5-hour», «Claude & GPT (shared) · Weekly» —
+    или None: семейство по приставке id не узнано либо окно не пятичасовое и не недельное."""
+    suffix = WINDOW_SUFFIXES.get(minutes)
+    if suffix is None or not isinstance(bucket_id, str):
+        return None
+    for prefix, family, group_first in FAMILY_PREFIXES:
+        if bucket_id.startswith(prefix):
+            # Режется семейство, а не подпись целиком: без хвоста две плитки одного семейства
+            # отличались бы только цифрой.
+            return ((group_first and group_name) or family)[:NAME_LIMIT - len(suffix)].rstrip() + suffix
+    return None
+
+
 def antigravity_limits_record(data, now):
-    """`command.data` → (запись limits.json или None, state, detail). Окна идут в порядке сервера."""
+    """`command.data` → (запись limits.json или None, state, detail). Окна идут в порядке сервера.
+
+    `now` — момент сразу после выхода agy. Он же служит «временем запроса» для срока нетронутой
+    квоты: когда внутри своего запуска agy спрашивает сервис, снаружи не видно, но ответ он
+    печатает последним, а до запроса может ждать вход в Google около 30 с — начало запуска
+    съело бы половину минутного допуска.
+    """
     invalid = (None, "failed", "invalid_reply")
     # Ключи `groups` и `buckets` agy пишет всегда (без omitempty), а в каждой корзине — ровно одну
     # из двух цифр. Их отсутствие — другая схема: «квот нет» здесь удалило бы прежние цифры.
@@ -249,6 +290,12 @@ def antigravity_limits_record(data, now):
             else:
                 slug = re.sub(r"[^a-z0-9]+", "-", f"{group_name} {name}".lower()).strip("-")
                 kind = slug[:KIND_LIMIT].rstrip("-") or "bucket"
+            minutes = window_minutes(bucket.get("window"))
+            # Вторая корзина того же семейства и окна остаётся под своим именем: оно говорит,
+            # чем она отличается, а «Gemini · 5-hour 2» — нет.
+            title = family_title(raw_id, group_name, minutes)
+            if title is not None and title not in names:
+                name = title
             # Swift держит плитку по kind, а заголовок плитки — её id: повтор любого из них
             # склеил бы две квоты в одну.
             base, number = kind, 2
@@ -264,9 +311,15 @@ def antigravity_limits_record(data, now):
             window = {"kind": kind, "name": name,
                       "used_percentage": max(0, min(100, int(math.floor((1 - fraction) * 100 + 0.5))))}
             resets = future_epoch(bucket.get("reset_time"), now)
-            if resets is not None:
+            # Правило T3 Code: у квоты, которую ещё не трогали, окно не начато, и срок приходит как
+            # «сейчас + длина окна». Он сдвигался бы с каждой проверкой, а панель вечно считала бы
+            # до него. Корзине с описанием T3 Code срок оставляет — так же и здесь. Пустая строка —
+            # тоже «описания нет»: сервис пустое поле не присылает, а agy на Go мог бы допечатать "".
+            untouched = (fraction >= 1 - 1e-6 and minutes is not None and resets is not None
+                         and not bucket.get("description")
+                         and abs(resets - now - minutes * 60) <= UNTOUCHED_RESET_SLACK)
+            if resets is not None and not untouched:
                 window["resets_at"] = resets
-            minutes = window_minutes(bucket.get("window"))
             if minutes is not None:
                 window["window_minutes"] = minutes
             windows.append(window)

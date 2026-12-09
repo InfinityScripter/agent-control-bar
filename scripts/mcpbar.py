@@ -19,6 +19,8 @@ MCP-картину ведёт этот скрипт (mcp.json), рисует в�
     claude-reset-credit <id>  потратить накопленный сброс лимитов Claude; исход — в reset-credit-result.json
     codex-limits     получить текущую квоту Codex и codex/account.json; rollout — запасной источник
     antigravity-limits  спросить квоту Antigravity у agy (agy usage --json) и переписать antigravity/limits.json
+    grok-limits      спросить лимит плана Grok у grok (grok usage --json) и переписать grok/limits.json
+    opencode-limits  спросить лимиты подписки OpenCode Go у opencode.ai и переписать opencode/limits.json
     codex-reset-credit        потратить накопленный сброс лимитов Codex; исход — в codex/reset-credit-result.json
     usage            пересчитать историю расхода (стоимость и токены) в usage/summary.json; --refresh — по кнопке
     codex-attention  снять живое ожидание разрешения Codex и переписать codex/attention.json
@@ -2545,6 +2547,16 @@ def main(argv):
         import mcpbar_antigravity
 
         return mcpbar_antigravity.command(rest)
+    elif command == "grok-limits":
+        # Импорт по требованию, как у antigravity-limits: запуск grok нужен одной команде.
+        import mcpbar_grok
+
+        return mcpbar_grok.command(rest)
+    elif command == "opencode-limits":
+        # Тоже по требованию: sqlite и сетевой код нужны только этой команде.
+        import mcpbar_opencode
+
+        return mcpbar_opencode.command(rest)
     elif command == "codex-attention":
         print(codex.fetch_codex_attention())
     elif command == "claude-history":

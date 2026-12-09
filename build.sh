@@ -82,8 +82,9 @@ cp identity.env hooks/cursor.py hooks/cursor-config.js hooks/antigravity.py hook
 # binary. The plugin's own (paths.json) is only the fallback for a bundle without it.
 mkdir -p "$STAGE_APP/Contents/Resources/scripts"
 # Its modules too: mcpbar.py imports mcpbar_codex from its own directory on every run, and
-# mcpbar_resets, mcpbar_usage and mcpbar_antigravity when their commands are asked for.
-cp scripts/mcpbar.py scripts/mcpbar_codex.py scripts/mcpbar_resets.py scripts/mcpbar_usage.py scripts/mcpbar_antigravity.py "$STAGE_APP/Contents/Resources/scripts/"
+# mcpbar_resets, mcpbar_usage, mcpbar_antigravity, mcpbar_grok and mcpbar_opencode when their
+# commands are asked for (mcpbar_grok imports its process runner from mcpbar_antigravity).
+cp scripts/mcpbar.py scripts/mcpbar_codex.py scripts/mcpbar_resets.py scripts/mcpbar_usage.py scripts/mcpbar_antigravity.py scripts/mcpbar_grok.py scripts/mcpbar_opencode.py "$STAGE_APP/Contents/Resources/scripts/"
 cp assets/AppIcon.icns "$STAGE_APP/Contents/Resources/AppIcon.icns"
 cp CHANGELOG.md "$STAGE_APP/Contents/Resources/CHANGELOG.md"  # the menu's "What's new" reads it
 cp assets/completion.mp3 "$STAGE_APP/Contents/Resources/completion.mp3"

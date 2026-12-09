@@ -63,10 +63,14 @@ final class UsageStore: ObservableObject {
 
     // MARK: what the tabs read
 
-    /// The providers on screen: the shown ones that pass the filter, Claude first.
+    /// The providers the current tab lists: the Limits tab has its own list (Grok, OpenCode Go and
+    /// the rest have limits but no token data), Cost and Tokens the agents with token data.
+    var tabProviders: [String] { snapshot.providers(on: tab) }
+
+    /// The providers on screen: the tab's ones that pass the filter, Claude first.
     var providers: [String] {
-        guard let only = effectiveFilter.provider else { return snapshot.providers }
-        return snapshot.providers.filter { $0 == only }
+        guard let only = effectiveFilter.provider else { return tabProviders }
+        return tabProviders.filter { $0 == only }
     }
 
     /// The Limits tab's sections: one per provider on screen.
@@ -87,21 +91,16 @@ final class UsageStore: ObservableObject {
     /// What to hand `UsageTotals(period:provider:)`: nil while every provider is on screen.
     var usageProvider: String? { providers.count == 1 ? providers[0] : nil }
 
-    /// The filter after the app's own setting: a remembered "Codex only" on a Mac that now shows
-    /// Claude alone would be an empty window, so there it reads as all.
-    var effectiveFilter: UsageProviderFilter {
-        guard let only = filter.provider, snapshot.providers.contains(only), snapshot.providers.count > 1
-        else { return .all }
-        return filter
-    }
+    /// The filter as it applies to this tab; see UsageProviderFilter.effective(among:).
+    var effectiveFilter: UsageProviderFilter { filter.effective(among: tabProviders) }
 
     /// The header's menu is only worth showing when there is something to choose between.
-    var canFilterProviders: Bool { snapshot.providers.count > 1 }
+    var canFilterProviders: Bool { tabProviders.count > 1 }
 
     /// The filter's label: "All providers", or the one provider's name.
     var filterTitle: String {
         if let only = effectiveFilter.provider { return Provider.named(only).title }
-        return snapshot.providers.count == 1 ? Provider.named(snapshot.providers[0]).title : "All providers"
+        return tabProviders.count == 1 ? Provider.named(tabProviders[0]).title : "All providers"
     }
 
     /// The Cost/Tokens figure of the current tab; `.cost` on Limits, where nothing reads it.

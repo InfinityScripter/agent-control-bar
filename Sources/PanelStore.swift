@@ -229,51 +229,12 @@ enum PanelLimitsLayout: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .rows:
-            return "Every provider at once, one row each. Everything is on screen; the strip"
-                + " grows by a row for each."
+            return "Every provider at once, a group of rows each. Everything is on screen; the"
+                + " strip grows by a group for each."
         case .switcher:
             return "One provider at a time, picked at the top of the strip. The figures get the"
                 + " full width; every other provider is one click away."
         }
-    }
-}
-
-/// One provider's windows, with the two things a header has to say about them: when the first of
-/// them resets, and how old the figures are.
-struct PanelLimitGroup: Equatable, Identifiable {
-    /// "claude", "codex" or "antigravity" — also what the switcher stores, so the pick survives a
-    /// provider having no figures for a while rather than jumping to another one for good.
-    let provider: String
-    let title: String
-    /// The SF Symbol beside the name. Providers are told apart by glyph everywhere in the panel.
-    let glyph: String
-    let limits: [PanelLimit]
-    /// "2h 10m" until the first of these windows resets; nil when none of them said.
-    let resets: String?
-    /// "just now", "4 min ago" — how old this provider's figures are.
-    let age: String
-    /// The subscription the windows belong to, when the writer knew it. Codex reports one.
-    let plan: String?
-    /// The window that runs out first: what the switcher's tab draws under the provider's name,
-    /// and the only figure a one-line summary of a provider can honestly carry. Chosen in
-    /// PanelData, where the reset times are still numbers — at equal fullness the window that
-    /// comes back sooner is the one that bites, and by here the resets are worded strings.
-    let worst: PanelLimit?
-    var source: String? = nil
-    /// "Early reset chance in 24h: 13% (whenreset.app)", while the odds are on and the site has a figure.
-    var earlyReset: String? = nil
-
-    var id: String { provider }
-
-    var tip: String {
-        let origin: String?
-        switch provider {
-        case Provider.codex.id:
-            origin = source == "app-server" ? "from Codex account limits" : "from a Codex session snapshot"
-        case Provider.antigravity.id: origin = "from agy usage"
-        default: origin = nil
-        }
-        return [title, plan, "measured " + age, origin, earlyReset].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -320,25 +281,18 @@ struct PanelSnapshot: Equatable {
     /// a machine with nothing running on it. Shown whether or not rows are there: a node that broke
     /// mid-session leaves the rows it already had, frozen, and they need the explanation too.
     var hooks: PanelHooks?
-    /// One entry per provider that has figures. A provider with none is absent rather than
-    /// drawn empty: an empty bar reads as "you have not used it", which is not what "no data"
-    /// means.
-    var limitGroups: [PanelLimitGroup] = []
-    /// The footer line while the strip has figures ("Limits · 4 min ago", "Claude 1d ago · Codex
-    /// just now"); why the strip is empty otherwise. One line, always present.
-    var limitsNote = ""
-    /// Why the last Claude poll brought no figures, when it did not: drawn over the strip, with the
-    /// old figures left in place under it. Nil while the poll succeeds, the API poll is off, or
-    /// the backend is too old to say.
-    var limitsNotice: PanelLimitsNotice?
-    var codexLimitsNotice: PanelLimitsNotice?
-    /// Why `agy usage` brought no figures. For a Mac outside Antigravity's regions this is there
-    /// for good, so it can be calm rather than a warning; see PanelLimitsNotice.calm.
-    var antigravityLimitsNotice: PanelLimitsNotice?
-    /// How the strip stacks the groups, and which one the switcher is showing — the remembered
-    /// pick already resolved against the groups there are, see LimitsBoard.showing.
+    /// The limits strip: one group of rows per provider that has figures, the calm one-line
+    /// states, the footer's age line, and why the strip is empty when it is. A provider with no
+    /// figures is absent rather than drawn empty: an empty bar reads as "you have not used it",
+    /// which is not what "no data" means. Laid out and measured in LimitsStrip.
+    var limits = LimitsStrip()
+    /// Why a provider's last check brought no figures, when that needs attention: drawn over the
+    /// strip, with the old figures left in place under it, in the strip's provider order. None
+    /// while the checks succeed or are off. A lasting state ("not available in your region") is
+    /// not a block but a row of the strip, see LimitCalmRow.
+    var limitsNotices: [PanelLimitsNotice] = []
+    /// The Settings choice; which group the switcher shows is the strip's own `shown`.
     var limitsLayout: PanelLimitsLayout = .rows
-    var limitsProvider = "claude"
     /// The reset-odds card under the strip; nil while its switch in Settings is off.
     var resetOdds: PanelResetOdds? = nil
     /// Which pet the session rows draw, or "" for none — one per agent. In the snapshot rather
@@ -438,12 +392,15 @@ struct PanelHooks: Equatable {
     let checking: Bool
 }
 
-struct PanelLimitsNotice: Equatable {
+/// The orange block over the strip. Only a state that needs action or reports a failure becomes
+/// one; a calm state is a row of the strip (LimitCalmRow).
+struct PanelLimitsNotice: Equatable, Identifiable {
+    let provider: String
     let title: String
     let hint: String
     let offerSignIn: Bool
-    /// Drawn as a grey line like the empty strip instead of the orange block; see LimitsNotice.calm.
-    var calm = false
+
+    var id: String { provider }
 }
 
 /// What the row cannot carry, shown when the row is expanded: the same blocks the hover card drew.
@@ -457,56 +414,6 @@ struct PanelSessionDetail: Equatable {
     var linesAdded: Int?
     var linesRemoved: Int?
     var cwd = ""
-}
-
-struct PanelLimit: Equatable, Identifiable {
-    let title: String
-    /// The short capsule after the name — only Fable has one, and only to say its window is weekly.
-    /// It doubles as "this is the model's window, not the account's", which is what earns it a
-    /// tint of its own; a separate flag saying the same thing was one bit stored twice.
-    let badge: String?
-    let used: Int
-    /// "1h 3m" until the window resets; nil when the writer did not know.
-    let resets: String?
-    /// What is left of the window, in percent: the figure the tile shows and the solid part of
-    /// its bar.
-    var remaining = 0
-    /// How much of the window's time is left, in percent, and how the spending stands against
-    /// it. Nil together, when the window has no clock: no reset time, or no known length.
-    var timeLeft: Int? = nil
-    var pace: LimitPace? = nil
-
-    var id: String { title }
-    /// How much is used, for the warning colours: "nearly out" is still 75% and 90% used.
-    var fraction: Double { Double(used) / 100 }
-    var leftFraction: Double { Double(remaining) / 100 }
-    /// Where the line on the bar goes: where the solid part would end under even spending.
-    var paceMark: Double? { timeLeft.map { Double($0) / 100 } }
-
-    /// The pace in words, for the tooltip, VoiceOver and the text dump.
-    var paceNote: String? {
-        guard let timeLeft, let pace else { return nil }
-        return "\(timeLeft)% of the window left: \(Self.paceWords(pace))"
-    }
-
-    /// The whole tooltip. Built here rather than in the view, where a chain of strings is what
-    /// the type checker gives up on.
-    var tip: String {
-        let lines: [String?] = [
-            "\(remaining)% left" + (paceNote.map { ", \($0)" } ?? ""),
-            paceNote == nil ? nil : "The line on the bar is where even spending would be.",
-            resets.map { "Resets in \($0)" },
-        ]
-        return lines.compactMap { $0 }.joined(separator: "\n")
-    }
-
-    private static func paceWords(_ pace: LimitPace) -> String {
-        switch pace {
-        case .ahead: return "spending faster than the window passes"
-        case .on:    return "on pace with the window"
-        case .under: return "headroom left for the rest of the window"
-        }
-    }
 }
 
 struct PanelMCP: Equatable {
@@ -599,7 +506,11 @@ extension PanelSnapshot {
         visibility = c.panelVisibility
         if !Provider.all.contains(where: { agents.inPanel($0.id) }) { visibility.mcp = false }
         width = c.boxWidth
-        contentCap = c.panelContentCap
+        // The strip first: the list's height cap is the screen less everything fixed, and the
+        // strip's height is counted from the groups and rows it is about to draw — from the same
+        // `now`, so the two cannot disagree about a window that rolls over between them.
+        limits = c.panelLimitsStrip(now: now)
+        contentCap = c.panelContentCap(strip: limits, now: now)
         sessions = c.panelSessions(now: now)
         hiddenModelServices = agents.hiddenServices
         accountUsage = c.panelAccountUsage
@@ -628,13 +539,8 @@ extension PanelSnapshot {
         codexHooksChecking = c.codexHooksChecking
         codexApproveFailed = c.codexApproveFailed
         hooks = c.panelHooks()
-        (limitGroups, limitsNote) = c.panelLimitGroups(now: now)
-        limitsNotice = c.panelLimitsNotice(now: now)
-        codexLimitsNotice = c.panelLimitsNotice(now: now, provider: "codex")
-        antigravityLimitsNotice = c.panelLimitsNotice(now: now, provider: Provider.antigravity.id)
+        limitsNotices = Provider.limitsOrder.compactMap { c.panelLimitsNotice(now: now, provider: $0.id) }
         limitsLayout = c.limitsLayout
-        limitsProvider = LimitsBoard.showing(c.limitsProvider, among: limitGroups.map(\.provider))
-            ?? c.limitsProvider
         resetOdds = c.panelResetOdds(now: now)
         petID = c.petID
         codexPetID = c.codexPetID

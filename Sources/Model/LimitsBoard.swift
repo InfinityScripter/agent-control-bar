@@ -9,16 +9,53 @@ struct LimitsBoard {
     /// 15 minutes: there is no honest two-character bar label for them and the icon would look
     /// live while it was not, so `gauge` never reads this.
     var antigravity: LimitsSet? = nil
+    /// Strip only, like Antigravity's: Cursor's pools come from its API key, measured once a minute
+    /// at most while the panel is open, and they are billing cycles with no two-character label.
+    /// `gauge` never reads this either.
+    var cursor: LimitsSet? = nil
+    /// Strip only, like Cursor's: a plan limit from `grok usage`, checked every 15 minutes.
+    var grok: LimitsSet? = nil
+    /// Strip only: OpenCode Go's session, weekly and monthly spend from opencode.ai.
+    var opencode: LimitsSet? = nil
 
-    /// Every provider with something to draw at `now`, Claude first and Antigravity last, with its
+    /// The sets in `Provider.limitsOrder`, the one order the strip, its wells and the Usage window
+    /// share.
+    private var ordered: [LimitsSet?] { [claude, codex, antigravity, cursor, grok, opencode] }
+
+    /// Every provider with something to draw at `now`, in `Provider.limitsOrder`, with its
     /// windows as drawn — a window whose reset has passed since it was measured reads as empty, see
     /// `LimitsSet.drawable(at:)`. Antigravity keeps only the windows its row has room for, picked
     /// from the drawn ones so a bucket that has just reset does not crowd out a full one.
     func shown(at now: Double) -> [(set: LimitsSet, windows: [NamedWindow])] {
-        [(claude, false), (codex, false), (antigravity, true)].compactMap { set, capped in
+        ordered.compactMap { set -> (set: LimitsSet, windows: [NamedWindow])? in
             guard let set else { return nil }
             let drawn = set.drawable(at: now)
-            let windows = capped ? AntigravityLimits.panelWindows(drawn) : drawn
+            let windows = set.provider == Provider.antigravity.id ? AntigravityLimits.panelWindows(drawn) : drawn
+            return windows.isEmpty ? nil : (set, windows)
+        }
+    }
+
+    /// The strip's rows, provider by provider in `shown`'s order. Claude's and Codex's windows come
+    /// as the account can use them (`usable`, so a session the spent week blocks reads empty, as
+    /// in the Usage window), followed by what their account.json adds, up to `LimitRows.cap`.
+    /// Antigravity keeps its fullest buckets; everyone else's windows are drawn as they are.
+    func rows(at now: Double, accounts: [String: UsageAccount]) -> [(set: LimitsSet, windows: [NamedWindow])] {
+        ordered.compactMap { set -> (set: LimitsSet, windows: [NamedWindow])? in
+            guard let set else { return nil }
+            let drawn = set.drawable(at: now)
+            let windows: [NamedWindow]
+            switch set.provider {
+            case Provider.claude.id, Provider.codex.id:
+                let account = accounts[set.provider]
+                let base = set.usable(drawn, account: account, now: now)
+                let extras = LimitRows.extras(account, provider: set.provider, baseKeys: Set(base.map(\.key)),
+                                              figuresTs: set.ts, now: now)
+                windows = LimitRows.capped(base: base, extras: extras)
+            case Provider.antigravity.id:
+                windows = AntigravityLimits.panelWindows(drawn)
+            default:
+                windows = drawn
+            }
             return windows.isEmpty ? nil : (set, windows)
         }
     }
@@ -42,8 +79,9 @@ struct LimitsBoard {
         let pair = Gauge(fiveHour: five?.window.fraction, sevenDay: seven?.window.fraction,
                          timeLeft: (Self.timeLeft(five, at: now), Self.timeLeft(seven, at: now)))
         if !pair.isEmpty { return pair }
-        // A window whose length Codex never reported has no honest two-character label, so it
-        // gets no bar rather than a guessed one.
+        // A window with no length in the file has no honest two-character label, so it gets no
+        // bar rather than a guessed one. Free and Go's month is not such a guess here: the writer
+        // (mcpbar_codex.py) fills it in by T3 Code's rule, so that window is drawn as a 30d bar.
         let live = codexBarWindows(at: now)
         guard let first = live.first else { return Gauge() }
         let second = live.count > 1 ? live.last : nil

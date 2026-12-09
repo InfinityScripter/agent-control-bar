@@ -2623,29 +2623,11 @@ check(LimitsNote.age(of: 5_000, now: 1_000) == "just now",
       "a stamp from the future (clock skew) reads as just now rather than a negative age")
 check(LimitsNote.age(of: 0, now: .nan) == "just now", "a NaN clock cannot trap the conversion")
 
-check(LimitsNote.footer([]) == "", "no provider, no footer")
-check(LimitsNote.footer([(title: "Claude", age: "4 min ago")]) == "Limits · 4 min ago",
-      "one provider keeps the line the panel always had")
-check(LimitsNote.footer([(title: "Codex", age: "just now")]) == "Limits · just now",
-      "and a lone Codex strip names no provider either: there is nothing to tell it from")
-check(LimitsNote.footer([(title: "Claude", age: "1d ago"), (title: "Codex", age: "just now")])
-        == "Claude 1d ago · Codex just now",
-      "two providers each carry their own age")
-check(LimitsNote.footer([(title: "A", age: "1h ago"), (title: "B", age: "2h ago"),
-                         (title: "C", age: "3h ago")]) == "A 1h ago · B 2h ago\nC 3h ago",
-      "a third one starts a second line, between entries rather than inside one")
-do {
-    // The footer's room: the panel's 300pt less its 9pt padding and the footer's own 3pt on each
-    // side, in the 10.5pt the note is drawn in. On one line three providers' widest ages measured
-    // about 318pt here and were cut to "…Antigravity 14 m…".
-    let font = NSFont.systemFont(ofSize: 10.5)
-    let ages = ["just now", "59 min ago", "23h ago", "28d ago"]
-    let widest = ages.flatMap { a in ages.map { b in
-        LimitsNote.footer([(title: "Claude", age: a), (title: "Codex", age: b), (title: "Antigravity", age: a)])
-    } }.flatMap { $0.components(separatedBy: "\n") }
-        .map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-    check(widest <= 276, "every line of a three-provider footer fits the panel: \(widest)pt")
-}
+// Only one group is ever drawn without a header — a lone Claude, or the provider behind the
+// switcher's tabs — and a header carries its own age, so the footer names no provider.
+check(LimitsNote.footer(age: "4 min ago") == "Limits · 4 min ago",
+      "the footer keeps the line the panel always had for one provider")
+check(LimitsNote.footer(age: "just now") == "Limits · just now", "and says just now as the age does")
 
 // MARK: LimitsSet — one shape for two providers, and one place that decides "this is stale"
 
@@ -4159,13 +4141,17 @@ do {
     let suite = "AgentDisplayTests-" + UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
+    // Grok and OpenCode Go default to absent, as most Macs have them; the checks that spell out a
+    // whole hidden set pass them as present so the set is the one the check is about.
     func display(_ prefs: SubscriptionSelection, codex: Bool = true, cursor: Bool = true,
-                 antigravity: Bool = false) -> AgentDisplay {
+                 antigravity: Bool = false, grok: Bool = false, opencode: Bool = false) -> AgentDisplay {
         prefs.display(available: { service in
             switch service {
             case .openai: return codex
             case .cursor: return cursor
             case .antigravity: return antigravity
+            case .grok: return grok
+            case .opencode: return opencode
             default: return true
             }
         }, iconOnly: MenuBarAppearance(defaults: defaults) == .iconOnly)
@@ -4210,7 +4196,7 @@ do {
     let pickedBoth = reopen()
     check(display(pickedBoth).barProviders == ["claude", "codex", "cursor"]
           && display(pickedBoth, codex: false, cursor: false).barProviders == ["claude", "codex"]
-          && display(pickedBoth, antigravity: true).hiddenServices == [.custom, .deepseek, .openrouter, .zai],
+          && display(pickedBoth, antigravity: true, grok: true, opencode: true).hiddenServices == [.custom, .deepseek, .openrouter, .zai],
           "a Both picked before Cursor existed shows Cursor once a Cursor source is on")
 
     forget()
@@ -4228,7 +4214,7 @@ do {
           && display(reopen(), codex: false).barProviders == ["codex", "cursor"],
           "old Codex-only pick hides Claude and shows Codex even when it is not installed")
     defaults.set("cursor", forKey: "agentDisplay")
-    check(display(reopen(), cursor: false, antigravity: true).hiddenServices
+    check(display(reopen(), cursor: false, antigravity: true, grok: true, opencode: true).hiddenServices
             == [.anthropic, .openai, .deepseek, .zai, .openrouter, .custom]
           && display(reopen(), cursor: false).barProviders == ["cursor"],
           "old Cursor-only mode keeps unrelated subscriptions and connected accounts hidden")
@@ -4236,7 +4222,7 @@ do {
     defaults.set("hidden", forKey: "agentDisplay")
     check(MenuBarAppearance(defaults: defaults) == .iconOnly
           && display(reopen(), codex: false, cursor: false).panelProviders == ["claude", "codex"]
-          && display(reopen(), antigravity: true).hiddenServices == [.zai],
+          && display(reopen(), antigravity: true, grok: true, opencode: true).hiddenServices == [.zai],
           "the former Hidden setting migrates to icon only and keeps the selected subscriptions")
     defaults.set(["openai"], forKey: "hiddenModelServices")
     defaults.set("codex", forKey: "agentDisplay")
@@ -4303,7 +4289,7 @@ do {
     defaults.set("claude", forKey: "agentDisplay")
     check(display(reopen(), codex: false, cursor: false).barProviders == ["claude"]
           && display(reopen()).barProviders == ["claude", "codex", "cursor"]
-          && display(reopen(), antigravity: true).hiddenServices == [.zai],
+          && display(reopen(), antigravity: true, grok: true, opencode: true).hiddenServices == [.zai],
           "a saved subscription list is respected and the agents it does not name follow detection")
 }
 
@@ -4964,6 +4950,8 @@ let backendGolden: [(BackendCommand, [String])] = [
     (.limits(provider: "claude"), ["limits"]),
     (.limits(provider: "codex"), ["codex-limits"]),
     (.limits(provider: "antigravity"), ["antigravity-limits"]),
+    (.limits(provider: "grok"), ["grok-limits"]),
+    (.limits(provider: "opencode"), ["opencode-limits"]),
     (.mcpRefresh(provider: "codex"), ["codex-mcp", "refresh"]),
     (.codexHooks, ["codex-hooks"]),
     (.codexHooksApprove, ["codex-hooks", "approve"]),
@@ -9076,8 +9064,15 @@ func usageChecks63() {
         saved.save(to: defaults)
         check(UsagePreferences(defaults: defaults) == saved, "preferences survive a save: \(filter.rawValue)")
     }
-    check(defaults.stringArray(forKey: UsagePreferences.hiddenKey) == ["claude"],
-          "the filter is stored as T3's list of hidden providers")
+    var codexOnly = UsagePreferences()
+    codexOnly.filter = .codex
+    codexOnly.save(to: defaults)
+    check(defaults.stringArray(forKey: UsagePreferences.hiddenKey) == ["claude", "antigravity", "cursor", "grok", "opencode"],
+          "the filter is stored as T3's list of hidden providers, out of the strip's order")
+    defaults.set(["codex"], forKey: UsagePreferences.hiddenKey)
+    check(UsagePreferences(defaults: defaults).filter == .claude, "a Claude-only pick saved by an older version stays Claude")
+    defaults.set(["claude"], forKey: UsagePreferences.hiddenKey)
+    check(UsagePreferences(defaults: defaults).filter == .codex, "and a Codex-only one stays Codex")
 
     defaults.set("charts", forKey: UsagePreferences.tabKey)
     check(UsagePreferences(defaults: defaults) == UsagePreferences(), "an unknown tab resets all three fields")
@@ -9085,7 +9080,7 @@ func usageChecks63() {
     defaults.set(14, forKey: UsagePreferences.daysKey)
     check(UsagePreferences(defaults: defaults) == UsagePreferences(), "a period the file has no key for resets all three")
     defaults.set(90, forKey: UsagePreferences.daysKey)
-    defaults.set(["cursor"], forKey: UsagePreferences.hiddenKey)
+    defaults.set(["gemini"], forKey: UsagePreferences.hiddenKey)
     check(UsagePreferences(defaults: defaults) == UsagePreferences(), "an unknown hidden provider resets all three")
     defaults.set(["claude", "codex"], forKey: UsagePreferences.hiddenKey)
     let none = UsagePreferences(defaults: defaults)
@@ -10117,58 +10112,65 @@ do {
           "Antigravity's windows are drawn as measured, even beside a spent one")
 
     // The words. Calm ones say something that will not change by the next check; the rest are
-    // the usual warning block.
-    let words: [(String, String, String, String, Bool)] = [
+    // the usual warning block. A calm one also has the short reason its one-line row in the strip
+    // carries (LimitCalmRow); a warning has none, because it stays a block over the figures.
+    let words: [(String, String, String, String, Bool, String?)] = [
         ("failed", "region_unavailable", "Antigravity is not available in your region",
-         "Limits will appear when Antigravity works for this account.", true),
+         "Limits will appear when Antigravity works for this account.", true, "Not available in your region"),
         ("failed", "ineligible", "This account can't use Antigravity",
-         "Limits will appear once Antigravity accepts this account.", true),
+         "Limits will appear once Antigravity accepts this account.", true, "Account not eligible"),
         ("failed", "not_signed_in", "Antigravity is not signed in",
-         "Run agy in Terminal to sign in. Limits return on the next check.", false),
+         "Run agy in Terminal to sign in. Limits return on the next check.", false, nil),
         ("failed", "no_license", "This account has no Antigravity license",
-         "Limits will appear once the account has access.", true),
+         "Limits will appear once the account has access.", true, "No license on this account"),
         ("failed", "unsupported_auth", "Antigravity limits need a Google sign-in",
-         "agy is using an API key, which has no account quota to show.", true),
+         "agy is using an API key, which has no account quota to show.", true, "Needs a Google sign-in"),
         ("failed", "no_quota", "Antigravity has no quota for this account",
-         "Limits will appear once Antigravity reports a quota.", true),
+         "Limits will appear once Antigravity reports a quota.", true, "No quota for this account"),
         ("failed", "backend_unavailable", "Antigravity's quota service is unavailable",
-         "Next check in 15 min.", false),
-        ("failed", "timeout", "Antigravity limits check timed out", "Next check in 15 min.", false),
+         "Next check in 15 min.", false, nil),
+        ("failed", "timeout", "Antigravity limits check timed out", "Next check in 15 min.", false, nil),
         ("failed", "invalid_reply", "Antigravity returned limits this app can't read",
-         "agy may have changed its output. Next check in 15 min.", false),
+         "agy may have changed its output. Next check in 15 min.", false, nil),
         ("failed", "not_installed", "The agy command was not found",
-         "Install the Antigravity CLI, or put agy in ~/.local/bin.", true),
+         "Install the Antigravity CLI, or put agy in ~/.local/bin.", true, "agy not found"),
         ("failed", "cli_error", "Antigravity limits check failed",
-         "agy usage ended with an error. Next check in 15 min.", false),
+         "agy usage ended with an error. Next check in 15 min.", false, nil),
         ("failed", "something_new", "Antigravity limits check failed",
-         "agy usage ended with an error. Next check in 15 min.", false),
-        ("empty", "no_windows", "Antigravity reported no limits", "Next check in 15 min.", true),
+         "agy usage ended with an error. Next check in 15 min.", false, nil),
+        ("empty", "no_windows", "Antigravity reported no limits", "Next check in 15 min.", true,
+         "No limits reported"),
         ("empty", "amount_only", "Antigravity reports quota as counts only",
-         "Only percentage limits can be drawn as bars.", true),
+         "Only percentage limits can be drawn as bars.", true, "Quota is counts only"),
     ]
-    for (state, detail, title, hint, calm) in words {
+    // The calm row's reason sits right of "Antigravity" in a 266pt row: 266 less the 14pt logo,
+    // its 6pt gap, the 11pt name (56.6pt here) and 8pt before the reason leaves 181pt at 10pt.
+    let reasonFont = NSFont.systemFont(ofSize: 10)
+    for (state, detail, title, hint, calm, reason) in words {
         let status = LimitsStatus(json: ["state": state, "ts": now, "detail": detail])
         let notice = LimitsStatus.antigravityNotice(status, enabled: true, figuresTs: nil, now: now)
-        check(notice == LimitsNotice(title: title, hint: hint, offerSignIn: false, calm: calm),
+        check(notice == LimitsNotice(title: title, hint: hint, offerSignIn: false, calm: calm, reason: reason),
               "\(state)/\(detail) reads \"\(title)\"\(calm ? ", calm" : ""): \(String(describing: notice))")
+        check(calm == (AntigravityLimits.calmReason(state: state, detail: detail) != nil),
+              "\(state)/\(detail) has a one-line reason exactly when it is calm")
+        let width = ((reason ?? "") as NSString).size(withAttributes: [.font: reasonFont]).width
+        check(width <= 181, "\(state)/\(detail)'s reason fits its calm row: \(width)pt")
     }
-    // The panel reserves the block's height before laying it out (panelStripExtra), so every block
-    // the words can make has to fit it, with the longest age the hint can start with. Measured in
-    // the fonts and widths PanelView draws them in: a calm block is 9 + an 11pt title + 3 + a 10pt
-    // hint + 9, 266pt wide, then 7 below; a warning is the orange title line (6 + 11pt + 6), 6,
-    // an 11pt hint 274pt wide, then 7 below.
+    // The panel reserves the orange block's height before laying it out (panelStripExtra), so every
+    // block the words can make has to fit it, with the longest age the hint can start with. Measured
+    // in the fonts and widths PanelView draws it in: the orange title line (6 + 11pt + 6), 6, an
+    // 11pt hint 274pt wide, then 7 below. A calm state is not a block but a 34pt row of the strip,
+    // reserved by LimitsStripLayout; its reason is measured against the row above.
     func textHeight(_ text: String, _ size: CGFloat, _ width: CGFloat) -> CGFloat {
         ceil((text as NSString).boundingRect(with: NSSize(width: width, height: 1000),
                                              options: [.usesLineFragmentOrigin, .usesFontLeading],
                                              attributes: [.font: NSFont.systemFont(ofSize: size)]).height)
     }
-    for (state, detail, _, _, _) in words {
+    for (state, detail, _, _, _, _) in words {
         let status = LimitsStatus(json: ["state": state, "ts": now, "detail": detail])
         guard let notice = LimitsStatus.antigravityNotice(status, enabled: true, figuresTs: now - 59 * 60,
-                                                          now: now) else { continue }
-        let height = notice.calm
-            ? 9 + textHeight(notice.title, 11, 266) + 3 + textHeight(notice.hint, 10, 266) + 9 + 7
-            : 6 + textHeight(notice.title, 11, 250) + 6 + 6 + textHeight(notice.hint, 11, 274) + 7
+                                                          now: now), !notice.calm else { continue }
+        let height = 6 + textHeight(notice.title, 11, 250) + 6 + 6 + textHeight(notice.hint, 11, 274) + 7
         check(height <= AntigravityLimits.noticeHeight,
               "\(state)/\(detail) fits the height the strip reserves for it: \(height)pt")
     }
@@ -10194,10 +10196,10 @@ do {
             == LimitsStatus.antigravityNotice(region, enabled: true, figuresTs: nil, now: now),
           "the panel's one notice entry point hands Antigravity to its own words")
 
-    var poll = AntigravityLimitsPoll()
+    var poll = SlowLimitsPoll()
     check(AntigravityLimits.pollInterval == 900 && AntigravityLimits.openDebounce == 300
-            && AntigravityLimits.panelTiles == 3,
-          "agy is asked every 15 minutes, on open at most every 5, for at most three tiles")
+            && AntigravityLimits.panelRows == 3,
+          "agy is asked every 15 minutes, on open at most every 5, for at most three rows")
     check(poll.begin(now: now) && poll.inFlight, "the first check starts")
     check(!poll.begin(now: now + 10) && !poll.begin(now: now + 10, force: true),
           "nothing starts beside a check on its way, forced or not")
@@ -10230,10 +10232,10 @@ do {
             && !AntigravityLimits.installed(home: "/h", exists: { _ in false }),
           "any one candidate makes agy installed; none makes it absent")
 
-    check(LimitsStatus.antigravityPollLine(ok, polledAge: "4 min ago") == "Last check: ok · 4 min ago"
-            && LimitsStatus.antigravityPollLine(region, polledAge: "4 min ago")
+    check(LimitsStatus.pollLine(ok, polledAge: "4 min ago", provider: "antigravity") == "Last check: ok · 4 min ago"
+            && LimitsStatus.pollLine(region, polledAge: "4 min ago", provider: "antigravity")
                 == "Last check 4 min ago: Antigravity is not available in your region"
-            && LimitsStatus.antigravityPollLine(nil, polledAge: "4 min ago") == "",
+            && LimitsStatus.pollLine(nil, polledAge: "4 min ago", provider: "antigravity") == "",
           "the Settings line names the last check's outcome and age")
 }
 
@@ -10264,6 +10266,1009 @@ if let data = FileManager.default.contents(atPath: antigravityStatusSeamPath),
         + "python suite first (/usr/bin/python3 -m unittest discover -s tests), it writes "
         + "build/seam/antigravity-limits-status.json")
 }
+
+// MARK: Grok and OpenCode Go — agents the app shows only limits for
+// Functions called on the next line, like every block since usageChecks01 (see the note there).
+func limitsOnlyChecks01() {
+    check(Provider.named("grok").title == "Grok" && Provider.named("opencode").title == "OpenCode Go"
+            && Provider.named("").id == "claude" && Provider.named("other").id == "claude",
+          "Grok and OpenCode Go have names of their own, and an unknown provider is still Claude's")
+    check(Provider.limitsOrder.map(\.id) == ["claude", "codex", "antigravity", "cursor", "grok", "opencode"]
+            && Provider.limitsOnly.map(\.id) == ["grok", "opencode"]
+            && Provider.sessionProviders.map(\.id) == ["claude", "codex", "cursor", "antigravity"],
+          "the strip's order is spelled out, and limits-only agents stay out of the session list")
+    check(Provider.stateFiles(home: "/h", list: { _ in ["x.json"] }).map(\.provider)
+            == ["claude", "codex", "cursor", "antigravity"],
+          "no session files are listed for Grok or OpenCode Go")
+    let limitsServices = Provider.limitsOrder.map { ModelService.native(for: $0.id) }
+    check(limitsServices == [.anthropic, .openai, .antigravity, .cursor, .grok, .opencode],
+          "every provider in the strip has a subscription switch of its own")
+    check(Provider.limitsOrder.filter(\.templateLogo).map(\.id) == ["claude", "grok", "opencode"],
+          "only the black-mask logos are drawn in the text colour")
+    check(ModelService.grok.title == "Grok" && ModelService.grok.selectionTitle == "Grok (xAI)"
+            && ModelService.opencode.title == "OpenCode Go" && ModelService.opencode.selectionTitle == "OpenCode Go",
+          "the Settings switches name Grok and OpenCode Go")
+    check(SubscriptionSelection.agents.isSuperset(of: [.grok, .opencode]), "Grok and OpenCode Go follow detection")
+    let everyAgent = AgentDisplay(hiddenServices: [])
+    check(everyAgent.panelProviders.isSuperset(of: ["grok", "opencode"])
+            && everyAgent.barProviders == ["claude", "codex", "cursor", "antigravity"]
+            && !everyAgent.inBar("grok") && everyAgent.inPanel("opencode")
+            && AgentDisplay(hiddenServices: [.anthropic, .openai, .cursor, .antigravity]).barProviders.isEmpty,
+          "limits-only agents are in the panel but never take a menu-bar slot, so the ring's icon-only reading holds")
+    let suite = "LimitsOnlyAgents-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var prefs = SubscriptionSelection(defaults: defaults)
+    let found = prefs.display(available: { $0 == .grok }, iconOnly: false)
+    check(found.inPanel("grok") && !found.inPanel("opencode"),
+          "a Grok found on this Mac is shown and an OpenCode Go not found is not")
+    prefs.set(.grok, visible: false, defaults: defaults)
+    check(!SubscriptionSelection(defaults: defaults).display(available: { _ in true }, iconOnly: false).inPanel("grok"),
+          "an explicit hide of Grok beats detection, across a restart")
+    let grokOnly = LimitsSet(grok: ["windows": [["kind": "monthly", "used_percentage": 5]]])
+    check(everyAgent.limits(claude: nil, codex: nil, grok: grokOnly, forBar: true).grok == nil
+            && everyAgent.limits(claude: nil, codex: nil, grok: grokOnly, forBar: false).grok != nil,
+          "Grok's figures reach the panel's board and never the menu bar's")
+}
+limitsOnlyChecks01()
+
+// The windows-file parser the three slow sources share (Sources/Model/LimitsFile.swift).
+func limitsOnlyChecks02() {
+    let grokParsed = LimitsSet(grok: ["ts": 1.0, "source": "grok-usage", "plan": "Team", "windows": [
+        ["kind": "monthly", "name": "Monthly", "used_percentage": 100, "resets_at": 2_000_000_000.0],
+    ]])
+    check(grokParsed?.provider == "grok" && grokParsed?.plan == "Team" && grokParsed?.source == "grok-usage"
+            && grokParsed?.windows.map(\.title) == ["Monthly"] && grokParsed?.windows.first?.minutes == nil,
+          "Grok's one window keeps its plan name and has no length to label a bar with")
+    let opencodeParsed = LimitsSet(opencode: ["ts": 1.0, "plan": "ignored", "windows": [
+        ["kind": "session", "name": "Session", "used_percentage": 12, "window_minutes": 300],
+        ["kind": "session", "name": "Again", "used_percentage": 99],
+        ["kind": "other", "name": "Session", "used_percentage": 99],
+        ["kind": "weekly", "name": "Weekly", "used_percentage": 40, "window_minutes": 1e300],
+        ["kind": "monthly", "name": "Monthly", "used_percentage": 72, "window_minutes": -5],
+        ["kind": "", "name": "Nameless", "used_percentage": 1],
+    ]])
+    check(opencodeParsed?.windows.map(\.title) == ["Session", "Weekly", "Monthly"]
+            && opencodeParsed?.windows.map(\.minutes) == [300, Int.max, nil] && opencodeParsed?.plan == nil,
+          "a repeated kind or title is dropped, a huge length clamps instead of trapping, a negative one is none")
+    check(LimitsSet(grok: ["windows": [] as [Any]]) == nil && LimitsSet(opencode: ["ts": 1.0]) == nil,
+          "a file with no readable window is no set at all")
+}
+limitsOnlyChecks02()
+
+// Every category the scripts write: mcpbar_grok.py's FAILED_DETAILS and EMPTY_DETAILS, then
+// mcpbar_opencode.py's. A new one there needs words here.
+func limitsOnlyChecks03() {
+    let now = 1_800_000_000.0
+    func status(_ state: String, _ detail: String, at ts: Double = now) -> LimitsStatus? {
+        LimitsStatus(json: ["state": state, "ts": ts, "detail": detail])
+    }
+    let grokFailed = ["not_signed_in", "unsupported", "service_unavailable", "timeout", "no_billing_data",
+                      "partial", "invalid_reply", "not_installed", "cli_error"]
+    let grokEmpty = ["managed_by_team", "api_key", "model_endpoint", "self_metered"]
+    let opencodeFailed = ["not_signed_in", "timeout", "network", "invalid_reply", "http_error", "key_unreadable"]
+    let opencodeEmpty = ["no_key", "no_subscription"]
+    let calmGrok: Set = ["not_installed", "unsupported"]
+    for (provider, failed, calm) in [("grok", grokFailed, calmGrok), ("opencode", opencodeFailed, Set<String>())] {
+        let table = LimitsStatus.wordTable(provider)!
+        for detail in failed + ["something_new"] {
+            let words = table.words("failed", detail)
+            check(words.calm == calm.contains(detail) && (table.reason("failed", detail) != nil) == words.calm,
+                  "\(provider) \(detail) is calm exactly when the next check cannot change it, with a reason then")
+            let notice = LimitsStatus.notice(status("failed", detail), oauthLimits: true, figuresTs: nil, now: now,
+                                             provider: provider)
+            check(notice?.title == words.title && notice?.offerSignIn == false,
+                  "\(provider) \(detail) reads its own words, never Claude's sign-in block")
+        }
+        check(Set(failed.map { table.words("failed", $0).title }).count == failed.count,
+              "every \(provider) failure has words of its own")
+        check(table.words("failed", "something_new").title == table.words("failed", "cli_error").title
+                && !table.words("failed", "something_new").calm,
+              "a \(provider) category this build does not know reads as a plain failure")
+    }
+    for (provider, empty) in [("grok", grokEmpty), ("opencode", opencodeEmpty)] {
+        let table = LimitsStatus.wordTable(provider)!
+        check(Set(empty.map { table.words("empty", $0).title }).count == empty.count,
+              "each \(provider) empty answer is named in Settings")
+        check(empty.allSatisfy { detail in
+                  LimitsStatus.hides(status("empty", detail), provider: provider)
+                      && LimitsStatus.notice(status("empty", detail), oauthLimits: true, figuresTs: nil, now: now,
+                                             provider: provider) == nil
+              },
+              "an empty \(provider) is hidden: no block and no calm row")
+        check(LimitsStatus.notice(status("failed", "timeout"), oauthLimits: false, figuresTs: nil, now: now,
+                                  provider: provider) == nil
+                && LimitsStatus.notice(status("ok", ""), oauthLimits: true, figuresTs: nil, now: now,
+                                       provider: provider) == nil
+                && LimitsStatus.notice(nil, oauthLimits: true, figuresTs: nil, now: now, provider: provider) == nil,
+              "switched off, a good \(provider) check and no status file have nothing to say")
+    }
+    check(!LimitsStatus.hides(status("empty", "no_windows"), provider: "antigravity")
+            && !LimitsStatus.hides(status("failed", "timeout"), provider: "grok"),
+          "only an empty Grok or OpenCode Go hides; Antigravity's empty keeps its calm row")
+    check(LimitsStatus.notice(status("failed", "network"), oauthLimits: true, figuresTs: now - 3 * 3600, now: now,
+                              provider: "opencode")?.hint
+            == "Showing figures from 3h ago. Check your connection. Next check in 15 min.",
+          "with figures on screen the OpenCode Go hint says how old they are first")
+    check(LimitsStatus.notice(status("failed", "not_installed"), oauthLimits: true, figuresTs: nil, now: now,
+                              provider: "grok")
+            == LimitsNotice(title: "The grok command was not found",
+                            hint: "Install Grok Build, or put grok in ~/.local/bin.", offerSignIn: false, calm: true,
+                            reason: "grok not found"),
+          "no grok is a calm row, not an orange block")
+
+    // The orange blocks fit the 66pt the panel reserves for each, with the longest age a hint can
+    // start with; the calm reasons fit their row beside the provider's name (see the Antigravity
+    // measurement above for the frames).
+    func textHeight(_ text: String, _ size: CGFloat, _ width: CGFloat) -> CGFloat {
+        ceil((text as NSString).boundingRect(with: NSSize(width: width, height: 1000),
+                                             options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                             attributes: [.font: NSFont.systemFont(ofSize: size)]).height)
+    }
+    for (provider, failed) in [("grok", grokFailed), ("opencode", opencodeFailed)] {
+        let nameWidth = (Provider.named(provider).title as NSString)
+            .size(withAttributes: [.font: NSFont.systemFont(ofSize: 11)]).width
+        for detail in failed + ["something_new"] {
+            guard let notice = LimitsStatus.notice(status("failed", detail), oauthLimits: true,
+                                                   figuresTs: now - 59 * 60, now: now, provider: provider)
+            else { continue }
+            if notice.calm {
+                let width = ((notice.reason ?? "") as NSString)
+                    .size(withAttributes: [.font: NSFont.systemFont(ofSize: 10)]).width
+                check(width <= 266 - 14 - 6 - nameWidth - 8, "\(provider) \(detail)'s reason fits its row: \(width)pt")
+                continue
+            }
+            let height = 6 + textHeight(notice.title, 11, 250) + 6 + 6 + textHeight(notice.hint, 11, 274) + 7
+            check(height <= AntigravityLimits.noticeHeight,
+                  "\(provider) \(detail) fits the height the panel reserves for it: \(height)pt")
+        }
+    }
+
+    // The timer's six-hour wait. Empty counts for these two, unlike Antigravity: an empty one is
+    // hidden, and asking 96 times a day would be for nothing on screen.
+    let missing = status("failed", "not_installed"), noPlan = status("empty", "api_key")
+    check(GrokLimits.scheduledWaits(after: missing, now: now + 900)
+            && GrokLimits.scheduledWaits(after: noPlan, now: now + 6 * 3600 - 1)
+            && !GrokLimits.scheduledWaits(after: noPlan, now: now + 6 * 3600)
+            && !GrokLimits.scheduledWaits(after: status("failed", "timeout"), now: now + 900)
+            && !GrokLimits.scheduledWaits(after: status("ok", ""), now: now + 900)
+            && !GrokLimits.scheduledWaits(after: nil, now: now + 900)
+            && !GrokLimits.scheduledWaits(after: missing, now: now - 60),
+          "the Grok timer waits six hours after no grok or no plan limit, and never for a passing failure")
+    check(OpenCodeLimits.scheduledWaits(after: status("empty", "no_key"), now: now + 900)
+            && OpenCodeLimits.scheduledWaits(after: status("empty", "no_subscription"), now: now + 900)
+            && !OpenCodeLimits.scheduledWaits(after: status("failed", "network"), now: now + 900)
+            && !OpenCodeLimits.scheduledWaits(after: status("failed", "key_unreadable"), now: now + 900)
+            && !OpenCodeLimits.scheduledWaits(after: status("empty", "no_key", at: now + 60), now: now),
+          "the OpenCode Go timer stops sending a key that found no plan, for six hours")
+
+    check(LimitsStatus.pollLine(status("ok", ""), polledAge: "4 min ago", provider: "grok")
+            == "Last check: ok · 4 min ago"
+            && LimitsStatus.pollLine(noPlan, polledAge: "4 min ago", provider: "grok")
+                == "Last check 4 min ago: Grok is using an API key"
+            && LimitsStatus.pollLine(status("empty", "no_key"), polledAge: "1 min ago", provider: "opencode")
+                == "Last check 1 min ago: No OpenCode Go key on this Mac"
+            && LimitsStatus.pollLine(nil, polledAge: "4 min ago", provider: "opencode") == ""
+            && LimitsStatus.pollLine(noPlan, polledAge: "4 min ago", provider: "claude") == "",
+          "the Settings line names why a hidden provider is missing")
+}
+limitsOnlyChecks03()
+
+func limitsOnlyChecks04() {
+    check(GrokLimits.binaryCandidates(home: "/h") == ["/h/.local/bin/grok", "/opt/homebrew/bin/grok", "/usr/local/bin/grok"]
+            && GrokLimits.installed(home: "/h", exists: { $0 == "/usr/local/bin/grok" })
+            && !GrokLimits.installed(home: "/h", exists: { _ in false }),
+          "grok is looked for where mcpbar_grok.py looks first, in its order")
+    check(OpenCodeLimits.dataDir(home: "/h", environment: [:]) == "/h/.local/share/opencode"
+            && OpenCodeLimits.dataDir(home: "/h", environment: ["XDG_DATA_HOME": "/x"]) == "/x/opencode"
+            && OpenCodeLimits.dataDir(home: "/h", environment: ["XDG_DATA_HOME": "rel/x"]) == "/h/.local/share/opencode"
+            && OpenCodeLimits.dataDir(home: "/h", environment: ["XDG_DATA_HOME": ""]) == "/h/.local/share/opencode",
+          "OpenCode's data folder follows XDG_DATA_HOME only when it is absolute, as the script does")
+    check(OpenCodeLimits.installed(dataDir: "/d", exists: { $0 == "/d/opencode.db" })
+            && OpenCodeLimits.installed(dataDir: "/d", exists: { $0 == "/d/auth.json" })
+            && !OpenCodeLimits.installed(dataDir: "/d", exists: { _ in false }),
+          "either of OpenCode's files makes it present; neither makes it absent")
+    check(BackendCommand.limits(provider: "grok").deadline >= 60 && BackendCommand.limits(provider: "opencode").deadline >= 60,
+          "the app outwaits grok's 20 s and OpenCode's three 10 s requests")
+}
+limitsOnlyChecks04()
+
+// The same seams as Antigravity's: files the real writers made from a fake grok and a fake server.
+func limitsOnlyChecks05() {
+    for (name, expect) in [
+        ("grok", { (set: LimitsSet?) in
+            set?.provider == "grok" && set?.plan == "Team"
+                && set?.windows.map(\.window) == [LimitWindow(used: 100, resets: 1_797_513_031)] }),
+        ("opencode", { (set: LimitsSet?) in
+            set?.provider == "opencode" && set?.windows.map(\.title) == ["Session", "Weekly", "Monthly"]
+                && set?.windows.map(\.window.used) == [12, 40, 72] && set?.windows.map(\.minutes) == [300, 10080, nil] }),
+    ] as [(String, (LimitsSet?) -> Bool)] {
+        let base = FileManager.default.currentDirectoryPath + "/build/seam/" + name
+        let read = { (path: String) -> [String: Any]? in
+            FileManager.default.contents(atPath: path)
+                .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+        }
+        guard let limits = read(base + "-limits.json"), let status = read(base + "-limits-status.json") else {
+            check(false, "\(name) seam fixtures missing under build/seam — run the python suite first "
+                + "(/usr/bin/python3 -m unittest discover -s tests), it writes them")
+            continue
+        }
+        let set = name == "grok" ? LimitsSet(grok: limits) : LimitsSet(opencode: limits)
+        check(expect(set), "the real \(name) writer's figures cross into Swift unchanged")
+        check(LimitsStatus(json: status)?.state == "ok"
+                && LimitsStatus.notice(LimitsStatus(json: status), oauthLimits: true, figuresTs: set?.ts,
+                                       now: LimitsStatus(json: status)?.ts ?? 0, provider: name) == nil,
+              "the real \(name) writer's good check has nothing to explain")
+    }
+}
+limitsOnlyChecks05()
+
+// MARK: The limits strip as rows (Sources/Model/LimitsStrip.swift)
+// The panel draws each provider as one well of rows, T3 Code's compact grid: a header, then one
+// row per window with its name and what is left, the bar, the pace arrow and the reset. What a
+// row says, which windows get one and how tall the strip is are decided in the model, so these
+// checks are where they are pinned; the views only lay them out. Each block is a function called
+// on the next line (see the note above usageChecks01), and the helpers are functions rather than
+// globals so nothing here is read before it is initialised.
+
+/// The checks' region: English words in a fixed zone, so "3:45 PM" does not depend on the Mac.
+func limitsRowsZone() -> TimeZone { TimeZone(identifier: "Europe/Berlin")! }
+
+/// 2026-12-`day` at `hour`:`minute` in that zone.
+func limitsRowsAt(_ day: Int, _ hour: Int, _ minute: Int) -> Double {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = limitsRowsZone()
+    return calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+        .timeIntervalSince1970
+}
+
+/// Modern ICU puts a narrow no-break space before AM/PM; the wording is ours, the spacing is not.
+func limitsRowsPlain(_ text: String) -> String {
+    text.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
+}
+
+/// A window named the way Codex's are, from its length.
+func limitsRowsWindow(_ key: String, _ used: Int, _ minutes: Int?, _ resets: Double?) -> NamedWindow {
+    NamedWindow(key: key, title: LimitsSet.title(minutes: minutes, kind: key), badge: nil, minutes: minutes,
+                window: LimitWindow(used: used, resets: resets))
+}
+
+func limitsRowsStrip(_ board: LimitsBoard, now: Double, switcher: Bool = false, pick: String = "claude",
+                     calm: [LimitCalmRow] = [], emptyNote: String = "",
+                     accounts: [String: UsageAccount] = [:], earlyReset: [String: String] = [:]) -> LimitsStrip {
+    LimitsStrip(LimitsStripInputs(now: now, board: board, accounts: accounts, switcher: switcher, pick: pick,
+                                  calm: calm, emptyNote: emptyNote, earlyReset: earlyReset,
+                                  locale: Locale(identifier: "en_US"), timeZone: limitsRowsZone()))
+}
+
+func limitsRowsChecks01() {
+    // Colour by what is LEFT, T3's thread-details thresholds: 20% amber, 10% red.
+    check(LimitLevel(remaining: 21) == nil, "21% left is not a warning yet")
+    check(LimitLevel(remaining: 20) == .warning && LimitLevel(remaining: 11) == .warning,
+          "20% left down to 11% is amber")
+    check(LimitLevel(remaining: 10) == .critical && LimitLevel(remaining: 0) == .critical,
+          "10% left and below is red")
+    // The menu bar's two colours, told apart by their green: amber has 0.60 of it, red 0.25.
+    func gauge(_ used: Double) -> LimitLevel? {
+        Gauge.level(used).map { $0.greenComponent > 0.5 ? LimitLevel.warning : .critical }
+    }
+    let disagree = (0...100).filter { gauge(Double($0) / 100) != LimitLevel(remaining: 100 - $0) }
+    check(disagree.isEmpty, "the menu bar colours a bar at exactly the figures the panel colours a row: \(disagree)")
+    check(Gauge.level(0.79) == nil && gauge(0.80) == .warning, "the menu bar turns amber at 80% used, not 75%")
+
+    check(LimitLevel.warning.fill == UsageInk(light: 0xfe9a00, dark: 0xfe9a00), "the amber fill is T3's --warning")
+    check(LimitLevel.critical.fill == UsageInk(light: 0xfb2c36, dark: 0xfb414a), "the red fill is T3's --error")
+    check(LimitLevel.warning.figure == UsageInk(light: 0xbb4d00, dark: 0xffb900),
+          "the amber figure is T3's --warning-foreground")
+    check(LimitLevel.critical.figure == UsageInk(light: 0xc10007, dark: 0xff6467),
+          "the red figure is T3's --error-foreground")
+    check(LimitLevel.warning.fill.light == LimitLevel.warning.fill.dark
+            && LimitLevel.warning.figure.light != LimitLevel.warning.figure.dark,
+          "amber fills alike in both appearances, while its figure gets a colour for each")
+}
+limitsRowsChecks01()
+
+func limitsRowsChecks02() {
+    let now = limitsRowsAt(9, 13, 40)
+    check(LimitRowText.reset(now + 7500, now: now) == "↻ 2h 5m", "a reset 2 h 5 min away reads ↻ 2h 5m")
+    check(LimitRowText.reset(now + 331_140, now: now) == "↻ 3d 19h", "a reset days away reads days and hours")
+    check(LimitRowText.reset(now + 7500, now: now) == UsageLimitText.resetsIn(now + 7500, now: now, style: .refill),
+          "the row's countdown is the Usage window's formatter, not a copy of it")
+    check(LimitRowText.reset(now + 59, now: now) == "↻ <1m", "the last minute reads ↻ <1m")
+    check(LimitRowText.reset(now + 60, now: now) == "↻ 1m", "a minute away is still a countdown")
+    check(LimitRowText.reset(nil, now: now) == "—" && LimitRowText.reset(now, now: now) == "—"
+            && LimitRowText.reset(now - 60, now: now) == "—",
+          "no reset time, or one already passed, reads as a dash")
+    let font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+    for text in ["↻ 23h 59m", "↻ 29d 23h", "↻ <1m"] {
+        let width = (text as NSString).size(withAttributes: [.font: font]).width
+        check(width <= LimitsStripLayout.resetColumn, "\(text) fits the row's reset column: \(width)pt")
+    }
+}
+limitsRowsChecks02()
+
+func limitsRowsChecks03() {
+    let us = Locale(identifier: "en_US"), zone = limitsRowsZone()
+    let now = limitsRowsAt(9, 13, 40), reset = limitsRowsAt(9, 15, 45)
+    func tip(_ remaining: Int, _ timeLeft: Int?, _ resetsAt: Double?, _ now: Double) -> String {
+        limitsRowsPlain(LimitRowText.tip(remaining: remaining, timeLeft: timeLeft, resetsAt: resetsAt, now: now,
+                                         locale: us, timeZone: zone))
+    }
+    check(tip(58, 42, reset, now) == "58% left · 42% of the window left\nThe line is where even spending would be."
+            + "\nResets 3:45 PM · in 2h 5m",
+          "a row's tooltip: what is left and where even spending would be, the line, then the reset")
+    check(tip(58, nil, reset, now) == "58% left\nResets 3:45 PM · in 2h 5m",
+          "without a clock the tooltip says nothing about a line")
+    check(tip(58, nil, limitsRowsAt(10, 9, 0), limitsRowsAt(9, 3, 0)) == "58% left\nResets tomorrow at 9:00 AM · in 1d 6h",
+          "a reset on the next day says tomorrow")
+    check(tip(100, nil, nil, now) == "100% left" && tip(100, nil, now - 1, now) == "100% left",
+          "no reset time, or a passed one, leaves one line")
+    check(tip(3, nil, now + 30, now) == "3% left\nResets 1:40 PM · in <1m",
+          "the last minute reads in <1m in the tooltip too")
+
+    // One row as the strip builds it: a 5-hour window, 42% used, resetting in 2 h 5 min.
+    let five = NamedWindow(key: "five_hour", title: "5 hours", badge: nil, minutes: 300,
+                           window: LimitWindow(used: 42, resets: reset))
+    let row = LimitRow(five, now: now, locale: us, timeZone: zone)
+    check(row.id == "five_hour" && row.name == "5 hours" && row.remaining == 58 && row.refills,
+          "a row is keyed by its window, named by it, and refills when it knows its reset")
+    check(row.timeLeft == 42 && row.pace == .under && row.paceMark == 0.42 && row.leftFraction == 0.58,
+          "the row's line is at the share of time left, and spending under it is under pace")
+    check(row.reset == "↻ 2h 5m" && limitsRowsPlain(row.tip) == tip(58, 42, reset, now),
+          "the row carries the countdown and the tooltip above")
+    check(row.paceTip == UsageLimitText.paceLabel("under"), "the arrow's tooltip is the Usage window's sentence")
+    check(row.spoken == "5 hours: 58% left, resets in 2h 5m, 42% of the window left, "
+            + "Under pace: headroom left for the rest of the window",
+          "VoiceOver hears the name, what is left, the reset, the line and the pace in the Usage window's words")
+    check([LimitPace.ahead, .on, .under].map(\.word) == ["ahead", "on", "under"]
+            && [LimitPace.ahead, .on, .under].allSatisfy { !UsageLimitText.paceLabel($0.word).isEmpty },
+          "every pace has the word UsageLimitText knows")
+
+    let clockless = LimitRow(NamedWindow(key: "primary", title: "Session", badge: nil, minutes: nil,
+                                         window: LimitWindow(used: 0, resets: nil)), now: now)
+    check(clockless.timeLeft == nil && clockless.pace == nil && clockless.paceTip == nil && !clockless.refills,
+          "a window without a clock has no line, no arrow and no hatch")
+    check(clockless.reset == "—" && clockless.tip == "100% left" && clockless.spoken == "Session: 100% left",
+          "and says only what is left")
+    check(LimitRow(limitsRowsWindow("seven_day", 85, 10080, now + 86_400), now: now).level == .warning
+            && LimitRow(limitsRowsWindow("seven_day", 90, 10080, now + 86_400), now: now).level == .critical
+            && row.level == nil,
+          "a row's level comes from what is left")
+}
+limitsRowsChecks03()
+
+func limitsRowsChecks04() {
+    let now = limitsRowsAt(9, 13, 40)
+    let fable = LimitRow(NamedWindow(key: "seven_day_fable", title: "Fable", badge: "7d", minutes: 10080,
+                                     window: LimitWindow(used: 30, resets: nil)), now: now)
+    check(fable.name == "Fable · 7d" && fable.id == "seven_day_fable",
+          "the badge joins the name on screen only; the id stays the window's key")
+    check(fable.spoken.hasPrefix("Fable, 7 day: 70% left"), "VoiceOver reads the badge as words: \(fable.spoken)")
+    check(LimitRowText.name(title: "Reserve", badge: "5h") == "Reserve · 5h"
+            && LimitRowText.name(title: "7 days", badge: nil) == "7 days",
+          "a name is the title, and the badge after a middle dot when there is one")
+    let reserve = ["primary", "secondary"].compactMap {
+        NamedWindow(codex: ["kind": $0, "pool": "reserve", "used_percentage": 10, "window_minutes": 300],
+                    legacyReserve: false)
+    }.map { LimitRow($0, now: now) }
+    check(reserve.map(\.name) == ["Reserve · 5h", "Reserve · 5h"] && Set(reserve.map(\.id)).count == 2,
+          "Codex's two reserve windows share a name and still have two ids")
+
+    let claude = UsageAccount(json: ["ts": now - 60, "spend": ["enabled": true, "usedPercent": 50.4]],
+                              provider: "claude")
+    let spend = LimitRows.extras(claude, provider: "claude", baseKeys: [], figuresTs: now - 60, now: now).map { LimitRow($0, now: now) }
+    check(spend.map(\.name) == ["Spend · mo"] && spend.first?.remaining == 50
+            && spend.first?.spoken == "Monthly spend: 50% left",
+          "the monthly spend is a row with a short name on screen and its full name for VoiceOver")
+    let codex = UsageAccount(json: ["ts": now - 60, "extraWindows": [
+        ["id": "individual", "kind": "monthly", "name": "Monthly credit limit", "usedPercent": 30,
+         "resetsAt": now + 7500]]], provider: "codex")
+    let credits = LimitRows.extras(codex, provider: "codex", baseKeys: [], figuresTs: now - 60, now: now).map { LimitRow($0, now: now) }
+    check(credits.map(\.name) == ["Credits · mo"] && credits.first?.id == "individual"
+            && credits.first?.reset == "↻ 2h 5m" && credits.first?.timeLeft == nil,
+          "Codex's monthly credit limit is a row with its reset and, without a length, no line")
+    check(credits.first?.spoken.hasPrefix("Monthly credit limit: 70% left") == true,
+          "and VoiceOver reads its full name")
+}
+limitsRowsChecks04()
+
+func limitsRowsChecks05() {
+    let now = limitsRowsAt(9, 13, 40)
+    let base = [limitsRowsWindow("five_hour", 10, 300, now + 3600), limitsRowsWindow("seven_day", 20, 10080, now + 86_400),
+                NamedWindow(key: "seven_day_fable", title: "Fable", badge: "7d", minutes: 10080,
+                            window: LimitWindow(used: 30, resets: now + 86_400))]
+    let three = LimitsSet(provider: "claude", windows: base, source: "oauth", ts: now - 60, plan: nil)
+    let two = LimitsSet(provider: "claude", windows: Array(base.prefix(2)), source: "oauth", ts: now - 60, plan: nil)
+    func extra(_ id: String, _ name: String, _ used: Double, resets: Double?) -> [String: Any] {
+        var o: [String: Any] = ["id": id, "kind": "weekly", "name": name, "usedPercent": used, "windowMinutes": 10080]
+        if let resets { o["resetsAt"] = resets }
+        return o
+    }
+    func account(_ extras: [[String: Any]], spend: [String: Any]? = nil, provider: String = "claude") -> UsageAccount {
+        var json: [String: Any] = ["ts": now - 60, "extraWindows": extras]
+        if let spend { json["spend"] = spend }
+        return UsageAccount(json: json, provider: provider)
+    }
+    func windows(_ set: LimitsSet, _ account: UsageAccount?) -> [NamedWindow] {
+        let board = LimitsBoard(claude: set.provider == "claude" ? set : nil, codex: set.provider == "codex" ? set : nil)
+        return board.rows(at: now, accounts: account.map { [set.provider: $0] } ?? [:]).first?.windows ?? []
+    }
+    let opus = extra("seven_day_opus", "Opus", 80, resets: now + 86_400)
+    let sonnet = extra("seven_day_sonnet", "Sonnet", 30, resets: now + 86_400)
+    let spend: [String: Any] = ["enabled": true, "usedPercent": 50]
+    check(windows(three, account([opus, sonnet], spend: spend)).map(\.key)
+            == ["five_hour", "seven_day", "seven_day_fable", "seven_day_opus"],
+          "Claude's own three come first, then the fullest of the model weeks and the spend")
+    check(windows(three, account([opus])).last?.title == "Opus" && windows(three, account([opus])).last?.badge == "7d",
+          "a model's week is named by the model, with its length as the badge")
+    check(windows(two, account([], spend: spend)).map(\.key) == ["five_hour", "seven_day", "monthly_spend"],
+          "an enabled spend with a figure is a row")
+    check(windows(two, account([], spend: ["enabled": false, "usedPercent": 50])).map(\.key) == ["five_hour", "seven_day"]
+            && windows(two, account([], spend: ["enabled": true])).map(\.key) == ["five_hour", "seven_day"],
+          "a spend that is off or has no figure is not")
+    let lookalike = windows(two, account([extra("seven_day", "Lookalike", 99, resets: now + 86_400)]))
+    check(lookalike.map(\.key) == ["five_hour", "seven_day"] && lookalike.last?.window.used == 20,
+          "an extra repeating a window the limits file has is dropped; the file's figure wins")
+    let passed = extra("seven_day_opus", "Opus", 80, resets: now - 1)
+    check(windows(three, account([passed, sonnet])).last?.key == "seven_day_sonnet",
+          "a model week whose reset has passed reads empty and gives its place to a fuller one")
+    check(windows(two, account([passed])).last.map { $0.key == "seven_day_opus" && $0.window.used == 0 } == true,
+          "and is drawn empty where there is room for it")
+    check(windows(three, nil).map(\.key) == ["five_hour", "seven_day", "seven_day_fable"],
+          "without account.json only the limits file's windows are rows")
+
+    let pair: [[String: Any]] = [
+        ["kind": "primary", "used_percentage": 10, "window_minutes": 300, "resets_at": now + 3600],
+        ["kind": "secondary", "used_percentage": 20, "window_minutes": 10080, "resets_at": now + 86_400]]
+    let reserve: [[String: Any]] = pair.map { $0.merging(["pool": "reserve"]) { $1 } }
+    let codex2 = LimitsSet(codex: ["windows": pair, "source": "app-server", "ts": now, "plan": "plus"])!
+    let codex4 = LimitsSet(codex: ["windows": pair + reserve, "source": "app-server", "ts": now, "plan": "plus"])!
+    let individual: [String: Any] = ["id": "individual", "kind": "monthly", "name": "Monthly credit limit",
+                                     "usedPercent": 30, "resetsAt": now + 20 * 86_400]
+    check(windows(codex2, account([individual], provider: "codex")).map(\.key) == ["primary", "secondary", "individual"],
+          "Codex's monthly credit limit follows its two windows")
+    check(windows(codex4, account([individual], provider: "codex")).map(\.key)
+            == ["primary", "secondary", "reserve:primary", "reserve:secondary"],
+          "with both pools on screen the four rows are Codex's own windows and the credit limit waits")
+}
+limitsRowsChecks05()
+
+func limitsRowsChecks06() {
+    let now = 1_796_810_400.0
+    let buckets = [10, 90, 50, 70, 30].map {
+        NamedWindow(key: "w\($0)", title: "w\($0)", badge: nil, minutes: nil,
+                    window: LimitWindow(used: $0, resets: now + 3600))
+    }
+    let antigravity = LimitsSet(provider: "antigravity", windows: buckets, source: "agy-usage", ts: now, plan: nil)
+    check(LimitsBoard(claude: nil, codex: nil, antigravity: antigravity).rows(at: now, accounts: [:])
+            .first?.windows.map(\.key) == ["w90", "w50", "w70"],
+          "Antigravity keeps its three fullest buckets as rows")
+    check(LimitsSet.fullest(buckets, keep: 3) == AntigravityLimits.panelWindows(buckets)
+            && LimitsSet.fullest(buckets, keep: 0).isEmpty && LimitsSet.fullest(buckets, keep: 9) == buckets,
+          "the fullest-first pick is one rule for Antigravity's buckets and the extra rows")
+
+    // Cursor's billing cycle, the fixture of the decoder's own checks: 30 days, 40% of it ahead.
+    let cycleJSON = #"{"billingCycleStart":"1797408000000","billingCycleEnd":1800000000000,"#
+        + #""planUsage":{"totalPercentUsed":32,"autoPercentUsed":16,"apiPercentUsed":53}}"#
+    let autoOnlyJSON = #"{"billingCycleEnd":1800000000000,"planUsage":{"totalPercentUsed":32,"autoPercentUsed":16}}"#
+    guard let cycle = try? ModelServiceUsage.decode(Data(cycleJSON.utf8), for: .cursor),
+          let autoOnly = try? ModelServiceUsage.decode(Data(autoOnlyJSON.utf8), for: .cursor) else {
+        check(false, "Cursor's fixtures decode")
+        return
+    }
+    let at = 1_798_963_200.0
+    check(cycle.metrics.map(\.id) == ["totalPercentUsed", "autoPercentUsed", "apiPercentUsed"],
+          "every Cursor figure keeps the field it came from as its id")
+    let both = LimitsSet(cursor: cycle, measuredAt: at - 60)
+    check(both?.provider == "cursor" && both?.ts == at - 60 && both?.windows.map(\.key) == ["autoPercentUsed", "apiPercentUsed"],
+          "with both pools reported, the combined Overall figure is not a third row")
+    check(both?.windows.first?.minutes == 43_200 && both?.windows.first?.title == "Cursor models",
+          "a pool's window is the billing cycle, named as the service names it")
+    check(LimitsSet(cursor: autoOnly, measuredAt: at)?.windows.map(\.key) == ["totalPercentUsed", "autoPercentUsed"],
+          "with one pool, Overall stays")
+    let rows = LimitsBoard(claude: nil, codex: nil, cursor: both).rows(at: at, accounts: [:])
+    check(rows.map(\.set.provider) == ["cursor"]
+            && rows.first?.windows.map { $0.timeLeftPercent(at: at) } == [40, 40],
+          "Cursor is a group of its own, its line at the share of the cycle still ahead")
+    let ended = LimitsBoard(claude: nil, codex: nil, cursor: both).rows(at: 1_800_000_001, accounts: [:])
+        .first?.windows.map { LimitRow($0, now: 1_800_000_001) }
+    check(ended?.map(\.remaining) == [100, 100] && ended?.map(\.reset) == ["—", "—"],
+          "a cycle that has ended reads empty, as every other window does")
+    check(LimitsSet(cursor: ModelServiceUsage(metrics: [.init(title: "Balance", value: "1 USD", resetAt: nil)]),
+                    measuredAt: at) == nil,
+          "figures without a percentage make no Cursor group")
+
+    let claude = LimitsSet(provider: "claude", windows: [limitsRowsWindow("five_hour", 40, 300, at + 3600)],
+                           source: "oauth", ts: at, plan: nil)
+    check(LimitsBoard(claude: claude, codex: nil, antigravity: nil, cursor: both).shown(at: at).map(\.set.provider)
+            == ["claude", "cursor"],
+          "Cursor comes last in the strip")
+    check(LimitsBoard(claude: nil, codex: nil, cursor: both).gauge(at: at).isEmpty,
+          "Cursor never draws bars on the menu bar icon")
+    check(AgentDisplay(hiddenServices: [.cursor]).limits(claude: nil, codex: nil, cursor: both, forBar: false).cursor == nil
+            && AgentDisplay(hiddenServices: []).limits(claude: nil, codex: nil, cursor: both, forBar: false).cursor != nil,
+          "a hidden Cursor takes its group out of the strip, a shown one keeps it")
+}
+limitsRowsChecks06()
+
+func limitsRowsChecks07() {
+    check(UsagePlan.claudeShort("max") == "Max" && UsagePlan.claudeShort("claude_max_20x_subscription") == "Ultra",
+          "Claude's plan in the header is the short word")
+    check(UsagePlan.claudeShort(nil) == nil && UsagePlan.claudeShort("  ") == nil, "no word, no plan")
+    check(UsagePlan.claudeLabel("max") == "Claude Max Subscription", "the Usage window keeps the full label")
+    check(UsagePlan.codexShort(limitsPlan: "promax", accountPlan: nil) == "Pro 500"
+            && UsagePlan.codexShort(limitsPlan: "plus", accountPlan: "promax") == "Plus"
+            && UsagePlan.codexShort(limitsPlan: "unknown", accountPlan: "promax") == "Pro 500",
+          "Codex's plan is its label without ChatGPT and Subscription, picked as the Usage window picks it")
+    check(UsagePlan.codexShort(limitsPlan: "plus_max", accountPlan: nil) == "plus_max",
+          "a Codex word the table does not know is shown as it came, as before")
+    check(UsagePlan.codexShort(limitsPlan: "unknown", accountPlan: nil) == nil
+            && UsagePlan.codexShort(limitsPlan: nil, accountPlan: nil) == nil,
+          "unknown says nothing about the plan, so the header says nothing either")
+    let max = UsageAccount(json: ["subscriptionType": "max"], provider: "claude")
+    check(UsagePlan.short(provider: "claude", limitsPlan: nil, account: max) == "Max"
+            && UsagePlan.short(provider: "codex", limitsPlan: "plus", account: nil) == "Plus"
+            && UsagePlan.short(provider: "antigravity", limitsPlan: nil, account: max) == nil,
+          "each provider's header plan comes from its own source")
+}
+limitsRowsChecks07()
+
+func limitsRowsChecks08() {
+    let now = limitsRowsAt(9, 13, 40)
+    let claude = LimitsSet(provider: "claude", windows: [limitsRowsWindow("five_hour", 42, 300, now + 7500),
+                                                        limitsRowsWindow("seven_day", 95, 10080, now + 86_400)],
+                           source: "oauth", ts: now - 240, plan: nil)
+    let codex = LimitsSet(provider: "codex", windows: [limitsRowsWindow("primary", 10, 300, now + 3600)],
+                          source: "app-server", ts: now - 60, plan: "plus")
+    let lone = limitsRowsStrip(LimitsBoard(claude: claude, codex: nil), now: now)
+    check(!lone.headers && lone.footerNote == "Limits · 4 min ago",
+          "a lone Claude has no header, and its age stays in the footer")
+    let loneCodex = limitsRowsStrip(LimitsBoard(claude: nil, codex: codex), now: now)
+    check(loneCodex.headers && loneCodex.footerNote == "", "a lone Codex is named, and dated in its header")
+    let board = LimitsBoard(claude: claude, codex: codex)
+    let rows = limitsRowsStrip(board, now: now, accounts: ["claude": UsageAccount(json: ["subscriptionType": "max"],
+                                                                                   provider: "claude")],
+                               earlyReset: ["claude": "Early reset chance in 24h: 13% (whenreset.app)"])
+    check(rows.headers && !rows.tabs && rows.footerNote == "" && rows.drawn.map(\.provider) == ["claude", "codex"],
+          "two providers in rows both have headers, and the footer drops the age")
+    check(rows.groups.map(\.plan) == ["Max", "Plus"] && rows.groups.map(\.age) == ["4 min ago", "1 min ago"],
+          "each header carries its plan and its own age")
+    check(rows.groups.first?.tip == "Claude · Max · measured 4 min ago · Early reset chance in 24h: 13% (whenreset.app)"
+            && rows.groups.last?.tip == "Codex · Plus · measured 1 min ago · from Codex account limits",
+          "a group's tooltip names the provider, plan, age, source and the reset odds")
+    check(rows.groups.first?.worst?.id == "seven_day"
+            && rows.groups.first?.spokenTab.hasSuffix(", lowest window 5% left") == true,
+          "a group's worst window is the fullest one, and its tab says so")
+
+    let tabs = limitsRowsStrip(board, now: now, switcher: true, pick: "codex")
+    check(tabs.tabs && !tabs.headers && tabs.drawn.map(\.provider) == ["codex"] && tabs.footerNote == "Limits · 1 min ago",
+          "behind the tabs the group has no header and the footer dates the provider shown")
+    let fallback = limitsRowsStrip(board, now: now, switcher: true, pick: "antigravity")
+    check(fallback.shown == "claude" && fallback.drawn.map(\.provider) == ["claude"],
+          "a remembered pick without figures falls back to the first provider")
+    let single = limitsRowsStrip(LimitsBoard(claude: claude, codex: nil), now: now, switcher: true, pick: "codex")
+    check(!single.tabs && !single.headers && single.footerNote == "Limits · 4 min ago",
+          "one provider looks the same in either layout")
+    let none = limitsRowsStrip(LimitsBoard(claude: nil, codex: nil), now: now, emptyNote: "No figures yet")
+    check(!none.headers && none.footerNote == "" && none.drawn.isEmpty && none.emptyNote == "No figures yet",
+          "with no figures there is the empty line and nothing to date")
+
+    let ag = LimitsSet(provider: "antigravity", windows: [limitsRowsWindow("pro", 20, nil, nil)],
+                       source: "agy-usage", ts: now, plan: nil)
+    let cursor = LimitsSet(provider: "cursor", windows: [limitsRowsWindow("autoPercentUsed", 20, nil, nil)],
+                           source: "cursor-api", ts: now, plan: nil)
+    check(limitsRowsStrip(LimitsBoard(claude: claude, codex: codex, antigravity: ag), now: now, switcher: true).tabNames
+            && !limitsRowsStrip(LimitsBoard(claude: claude, codex: codex, antigravity: ag, cursor: cursor), now: now,
+                                switcher: true).tabNames,
+          "three tabs have room for their names, four show logos only")
+}
+limitsRowsChecks08()
+
+func limitsRowsChecks09() {
+    check(LimitsStripLayout.groupHeight(rows: 3, header: true) == 96 && LimitsStripLayout.groupHeight(rows: 2, header: true) == 74
+            && LimitsStripLayout.groupHeight(rows: 1, header: true) == 52,
+          "a group with a header is 6 + 16 + 2 + 22 a row + 6")
+    check(LimitsStripLayout.groupHeight(rows: 3, header: false) == 78 && LimitsStripLayout.calmRowHeight == 34,
+          "without a header 6 + 22 a row + 6; a calm row 6 + 22 + 6")
+    check(LimitsStripLayout.height(groups: [], tabs: false, calm: 0, emptyNote: false) == 0
+            && LimitsStripLayout.height(groups: [], tabs: false, calm: 0, emptyNote: true) == 32,
+          "nothing to draw takes nothing; the empty line takes 32")
+
+    let now = limitsRowsAt(9, 13, 40)
+    let claude = LimitsSet(provider: "claude", windows: [
+        limitsRowsWindow("five_hour", 10, 300, now + 3600), limitsRowsWindow("seven_day", 20, 10080, now + 86_400),
+        NamedWindow(key: "seven_day_fable", title: "Fable", badge: "7d", minutes: 10080,
+                    window: LimitWindow(used: 30, resets: now + 86_400))], source: "oauth", ts: now, plan: nil)
+    let codex = LimitsSet(codex: ["windows": [
+        ["kind": "primary", "used_percentage": 10, "window_minutes": 300, "resets_at": now + 3600],
+        ["kind": "secondary", "used_percentage": 20, "window_minutes": 10080, "resets_at": now + 86_400]],
+        "source": "app-server", "ts": now])!
+    let antigravity = LimitsSet(provider: "antigravity", windows: [10, 90, 50, 70, 30].map {
+        NamedWindow(key: "w\($0)", title: "w\($0)", badge: nil, minutes: nil, window: LimitWindow(used: $0, resets: nil))
+    }, source: "agy-usage", ts: now, plan: nil)
+    let accounts = [
+        "claude": UsageAccount(json: ["ts": now, "extraWindows": [["id": "seven_day_opus", "kind": "weekly", "name": "Opus",
+                                                                   "usedPercent": 80, "windowMinutes": 10080]]],
+                               provider: "claude"),
+        "codex": UsageAccount(json: ["ts": now, "extraWindows": [["id": "individual", "kind": "monthly",
+                                                                  "name": "Monthly credit limit", "usedPercent": 30]]],
+                              provider: "codex")]
+    let calm = LimitsStatus.antigravityNotice(LimitsStatus(json: ["state": "failed", "ts": now, "detail": "region_unavailable"]),
+                                              enabled: true, figuresTs: nil, now: now)
+        .flatMap { LimitCalmRow($0, provider: "antigravity") }.map { [$0] } ?? []
+
+    check(limitsRowsStrip(LimitsBoard(claude: claude, codex: nil), now: now, accounts: accounts).height == 100,
+          "a lone Claude with four rows and no header is 100pt")
+    let all = LimitsBoard(claude: claude, codex: codex, antigravity: antigravity)
+    let rows = limitsRowsStrip(all, now: now, accounts: accounts)
+    check(rows.groups.map { $0.rows.count } == [4, 3, 3] && rows.height == 118 + 96 + 96 + 12,
+          "Claude 4, Codex 3 and Antigravity 3 in rows are three headed groups 6pt apart: \(rows.height)")
+    check(limitsRowsStrip(all, now: now, switcher: true, accounts: accounts).height == 36 + 6 + 100,
+          "behind the tabs only the shown group is reserved, without its header")
+    check(calm.count == 1 && limitsRowsStrip(all, now: now, calm: calm, accounts: accounts).height == 322 - 96 + 34,
+          "a calm row takes the place of Antigravity's group: 34pt where its three rows took 96")
+    check(limitsRowsStrip(LimitsBoard(claude: nil, codex: nil), now: now, calm: calm).height == 34,
+          "a calm row alone is 34pt, where its notice block reserved 66")
+    check(limitsRowsStrip(LimitsBoard(claude: nil, codex: nil), now: now, emptyNote: "No figures yet").height == 32
+            && limitsRowsStrip(LimitsBoard(claude: nil, codex: nil), now: now).height == 0,
+          "the empty line is 32pt, and no line takes nothing")
+}
+limitsRowsChecks09()
+
+func limitsRowsChecks10() {
+    let now = limitsRowsAt(9, 13, 40)
+    func notice(_ detail: String) -> LimitsNotice? {
+        LimitsStatus.antigravityNotice(LimitsStatus(json: ["state": "failed", "ts": now, "detail": detail]),
+                                       enabled: true, figuresTs: nil, now: now)
+    }
+    let region = notice("region_unavailable").flatMap { LimitCalmRow($0, provider: "antigravity") }
+    check(region?.title == "Antigravity" && region?.reason == "Not available in your region" && region?.id == "antigravity",
+          "a calm state is one row: the provider's name and a short reason")
+    check(region?.tip == "Antigravity is not available in your region\n"
+            + "Limits will appear when Antigravity works for this account.",
+          "its full title and hint move to the tooltip and VoiceOver")
+    check(notice("timeout").flatMap { LimitCalmRow($0, provider: "antigravity") } == nil,
+          "a failure that needs attention stays a block, not a calm row")
+}
+limitsRowsChecks10()
+
+func limitsRowsChecks11() {
+    check(LimitBarGeometry.tick(0.5, width: 11.9, solid: 5, scale: 2) == nil, "no tick on a bar under 12pt")
+    check(LimitBarGeometry.tick(nil, width: 76, solid: 30, scale: 2) == nil, "no clock, no tick")
+    check(LimitBarGeometry.tick(0.5, width: 76, solid: 38, scale: 2) == 38, "even pace halfway sits mid-bar")
+    var bad: [String] = []
+    for width: CGFloat in [12, 12.5, 47.3, 76, 100] {
+        for scale: CGFloat in [1, 2] {
+            for left in [0, 0.004, 0.01, 0.5, 1.0] {
+                let solid = Gauge.fillWidth(left, trackWidth: width, scale: scale)
+                for timeLeft in [0, 0.01, 0.42, 0.99, 1.0] {
+                    guard let at = LimitBarGeometry.tick(timeLeft, width: width, solid: solid, scale: scale) else {
+                        bad.append("no tick at \(width)pt")
+                        continue
+                    }
+                    let grid = (at * scale).rounded() == at * scale
+                    let clear = at >= LimitBarGeometry.slot && at <= width - LimitBarGeometry.slot
+                    let sliver = solid == 0 || at - LimitBarGeometry.slot >= min(solid, 1)
+                    if !(grid && clear && sliver) { bad.append("\(width)/\(scale)x/\(left)/\(timeLeft): \(at)") }
+                }
+            }
+        }
+    }
+    check(bad.isEmpty, "the tick lands on the pixel grid, 3pt clear of both ends, and never covers a small "
+        + "remainder whole: \(bad)")
+    check(abs(LimitBarGeometry.hatchStep - 5 * 2.0.squareRoot()) < 1e-9 && LimitBarGeometry.track == 8
+            && LimitBarGeometry.tickHeight == 12 && LimitBarGeometry.tickWidth == 2,
+          "the hatch is 5pt between lines as in the Usage window, the tick 2 by 12 over an 8pt track")
+}
+limitsRowsChecks11()
+
+func limitsRowsChecks12() {
+    let now = limitsRowsAt(9, 13, 40)
+    let claude = LimitsSet(provider: "claude", windows: [limitsRowsWindow("five_hour", 42, 300, now + 7500)],
+                           source: "oauth", ts: now - 240, plan: nil)
+    let codex = LimitsSet(codex: ["windows": [["kind": "primary", "used_percentage": 88, "window_minutes": 300,
+                                               "resets_at": now + 3600]],
+                                  "source": "app-server", "ts": now, "plan": "plus"])!
+    let calm = LimitsStatus.antigravityNotice(LimitsStatus(json: ["state": "failed", "ts": now, "detail": "region_unavailable"]),
+                                              enabled: true, figuresTs: nil, now: now)
+        .flatMap { LimitCalmRow($0, provider: "antigravity") }.map { [$0] } ?? []
+    let accounts = ["claude": UsageAccount(json: ["subscriptionType": "max"], provider: "claude")]
+    let board = LimitsBoard(claude: claude, codex: codex)
+    let rows = limitsRowsStrip(board, now: now, calm: calm, accounts: accounts)
+    let rowsDump = [
+        "Limits  [rows]  150pt",
+        "  Claude · Max · measured 4 min ago  [header]  52pt",
+        "    5 hours  58% left  ↻ 2h 5m  line at 42%  pace under",
+        "  Codex · Plus · measured just now · from Codex account limits  [header]  52pt",
+        "    5 hours  12% left  ↻ 1h 0m  line at 20%  pace ahead  [warning]",
+        "  Antigravity — Not available in your region  [calm]  34pt",
+    ]
+    check(rows.dump == rowsDump, "the text dump lists each group with its header and height, its rows, and the calm "
+        + "row:\n" + rows.dump.joined(separator: "\n"))
+    let tabs = limitsRowsStrip(board, now: now, switcher: true, pick: "codex", calm: calm, accounts: accounts)
+    let tabsDump = [
+        "Limits · just now  [switcher]  116pt",
+        "  [tabs] Claude · Codex  36pt",
+        "  Claude · Max · measured 4 min ago  [behind the switcher]",
+        "    5 hours  58% left  ↻ 2h 5m  line at 42%  pace under",
+        "  Codex · Plus · measured just now · from Codex account limits  34pt",
+        "    5 hours  12% left  ↻ 1h 0m  line at 20%  pace ahead  [warning]",
+        "  Antigravity — Not available in your region  [calm]  34pt",
+    ]
+    check(tabs.dump == tabsDump, "behind the tabs the dump marks the hidden group:\n" + tabs.dump.joined(separator: "\n"))
+    check(limitsRowsStrip(LimitsBoard(claude: nil, codex: nil), now: now, emptyNote: "No figures yet").dump
+            == ["Limits — No figures yet  32pt"],
+          "an empty strip dumps its line")
+}
+limitsRowsChecks12()
+
+func limitsRowsChecks13() {
+    // Every name the panel can give a row from a fixed list has to fit the first column beside
+    // "100%" with the word left dropped: the figure is never cut, the name is, and a cut fixed
+    // name is a layout bug rather than an unusual one. Model and bucket names come from the
+    // service and are allowed to be cut.
+    let now = limitsRowsAt(9, 13, 40)
+    // The model's own measure, the one that decides whether the tooltip names the row.
+    func fits(_ name: String) -> Bool { LimitRowText.fits(name, beside: 100) }
+    let window: [String: Any] = ["used_percentage": 0]
+    let claude = Limits(json: ["five_hour": window, "seven_day": window, "seven_day_fable": window])?.set.windows ?? []
+    let codex = [("primary", 300), ("secondary", 10080), ("primary", 43200), ("primary", 0), ("secondary", 0)].compactMap {
+        NamedWindow(codex: ["kind": $0.0, "used_percentage": 0, "window_minutes": $0.1], legacyReserve: false)
+    } + [300, 10080].compactMap {
+        NamedWindow(codex: ["kind": "primary", "pool": "reserve", "used_percentage": 0, "window_minutes": $0],
+                    legacyReserve: false)
+    }
+    let extras = LimitRows.extras(UsageAccount(json: ["spend": ["enabled": true, "usedPercent": 1]], provider: "claude"),
+                                  provider: "claude", baseKeys: [], figuresTs: 0, now: now)
+        + LimitRows.extras(UsageAccount(json: ["extraWindows": [["id": "individual", "kind": "monthly",
+                                                                 "name": "Monthly credit limit", "usedPercent": 1]]],
+                                        provider: "codex"), provider: "codex", baseKeys: [], figuresTs: 0, now: now)
+    let cursorJSON = #"{"billingCycleEnd":1800000000000,"planUsage":{"totalPercentUsed":1,"autoPercentUsed":1}}"#
+    let cursorAPI = #"{"billingCycleEnd":1800000000000,"planUsage":{"apiPercentUsed":1}}"#
+    let cursor = [cursorJSON, cursorAPI].compactMap { try? ModelServiceUsage.decode(Data($0.utf8), for: .cursor) }
+        .compactMap { LimitsSet(cursor: $0, measuredAt: now) }.flatMap(\.windows)
+    let names = (claude + codex + extras + cursor).map { LimitRow($0, now: now).name }
+    check(names.count == 3 + 7 + 2 + 3, "every fixed name is listed: \(names)")
+    check(names.filter { !fits($0) }.isEmpty, "every fixed row name fits beside 100%: "
+        + "\(names.filter { !fits($0) })")
+    check(!fits("Monthly spend") && !fits("Monthly credit limit"),
+          "the two full names that would be cut are why the panel shortens them")
+}
+limitsRowsChecks13()
+
+func limitsRowsChecks14() {
+    // The last column holds the pace arrow and the countdown together. The widest countdown a
+    // window can have is a day's last hours or a month's last days; with the arrow 2pt before it
+    // that has to fit, or ViewThatFits drops the arrow for a whole day of a 7-day window and
+    // flicks it on and off as a 5-hour window's minutes change width.
+    let resetFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+    let countdown = ["↻ 23h 59m", "↻ 15h 20m", "↻ 4h 59m", "↻ 29d 23h", "↻ 30d 23h"]
+        .map { ($0 as NSString).size(withAttributes: [.font: resetFont]).width }.max() ?? 0
+    let glyph = [LimitPace.ahead, .on, .under].map { pace -> CGFloat in
+        NSImage(systemSymbolName: pace.glyph, accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 9, weight: .semibold))?.size.width ?? .infinity
+    }.max() ?? .infinity
+    check(countdown + LimitsStripLayout.arrowGap + glyph <= LimitsStripLayout.resetColumn,
+          "the widest countdown fits beside the widest pace arrow: \(countdown) + \(LimitsStripLayout.arrowGap) + \(glyph)"
+            + " in \(LimitsStripLayout.resetColumn)pt")
+    // 266pt inside a well: the panel's 282 less 8 on each side.
+    let bar = 266 - LimitsStripLayout.nameColumn - 2 * LimitsStripLayout.columnGap - LimitsStripLayout.resetColumn
+    check(bar >= LimitsStripLayout.minBar, "the bar keeps at least \(LimitsStripLayout.minBar)pt: \(bar)")
+
+    // A name the row shortens or cuts is named in full in the tooltip; one shown whole is not.
+    let now = limitsRowsAt(9, 13, 40)
+    let account = UsageAccount(json: ["ts": now, "spend": ["enabled": true, "usedPercent": 50.5], "extraWindows": [
+        ["id": "seven_day_opus", "kind": "weekly", "name": "Opus", "usedPercent": 79.5, "windowMinutes": 10080,
+         "resetsAt": now + 86_400]]], provider: "claude")
+    let extras = LimitRows.extras(account, provider: "claude", baseKeys: [], figuresTs: now, now: now)
+        .map { LimitRow($0, now: now) }
+    let spend = extras.first { $0.id == "monthly_spend" }
+    check(spend?.name == "Spend · mo" && spend?.tip == "Monthly spend: 50% left",
+          "a shortened name is said in full in the tooltip: \(spend?.tip ?? "none")")
+    let credits = LimitRows.extras(UsageAccount(json: ["ts": now, "extraWindows": [
+        ["id": "individual", "kind": "monthly", "name": "Monthly credit limit", "usedPercent": 30]]], provider: "codex"),
+                                   provider: "codex", baseKeys: [], figuresTs: now, now: now).map { LimitRow($0, now: now) }
+    check(credits.first?.tip == "Monthly credit limit: 70% left", "so is Codex's credit limit: \(credits.first?.tip ?? "none")")
+    let long = LimitRow(NamedWindow(key: "gemini-pro", title: "Gemini 3.1 Pro (High Thinking)", badge: nil, minutes: nil,
+                                    window: LimitWindow(used: 40, resets: nil)), now: now)
+    check(!LimitRowText.fits(long.name, beside: long.remaining) && long.tip == "Gemini 3.1 Pro (High Thinking): 60% left",
+          "a service's name too long for the column is cut on screen and said in full in the tooltip")
+    let opus = extras.first { $0.id == "seven_day_opus" }
+    check(opus.map { LimitRowText.fits($0.name, beside: $0.remaining) && !$0.tip.contains("Opus") } == true,
+          "a name shown whole keeps the tooltip to the figures")
+
+    // A fraction on disk rounds the way the Usage window rounds it, or one window reads two ways.
+    let usage = UsageProviderLimits(provider: "claude", set: nil, account: account, now: now).rows
+    let pairs = ["monthly_spend", "seven_day_opus"].map { id in
+        (extras.first { $0.id == id }?.remaining, usage.first { $0.id == id }?.remainingPercent)
+    }
+    check(pairs.allSatisfy { $0.0 != nil && $0.0 == $0.1 } && spend?.remaining == 50 && opus?.remaining == 21,
+          "a half percent left rounds as in the Usage window: \(pairs)")
+    check(opus?.level == nil, "79.5% used is 21% left there too, so the row is not amber")
+
+    // account.json is written by the poll alone; limits.json by the statusLine too, and the group
+    // is dated by limits.json. Rows from a sidecar three polls behind would stand under that age.
+    let claude = LimitsSet(provider: "claude", windows: [limitsRowsWindow("five_hour", 10, 300, now + 3600)],
+                           source: "statusline", ts: now, plan: nil)
+    func claudeKeys(_ accountTs: Double) -> [String] {
+        let sidecar = UsageAccount(json: ["ts": accountTs, "spend": ["enabled": true, "usedPercent": 95]], provider: "claude")
+        return LimitsBoard(claude: claude, codex: nil).rows(at: now, accounts: ["claude": sidecar]).first?.windows.map(\.key) ?? []
+    }
+    check(claudeKeys(now - 600) == ["five_hour", "monthly_spend"], "a sidecar two polls behind still adds its rows")
+    check(claudeKeys(now - 1200) == ["five_hour"], "one twenty minutes behind the limits file adds none")
+    let codex = LimitsSet(codex: ["windows": [["kind": "primary", "used_percentage": 10, "window_minutes": 300,
+                                               "resets_at": now + 3600]], "source": "rollout", "ts": now])!
+    let codexAccount = UsageAccount(json: ["ts": now - 86_400, "extraWindows": [
+        ["id": "individual", "kind": "monthly", "name": "Monthly credit limit", "usedPercent": 95]]], provider: "codex")
+    check(LimitsBoard(claude: nil, codex: codex).rows(at: now, accounts: ["codex": codexAccount]).first?.windows
+            .map(\.key) == ["primary"],
+          "Codex's credit limit from a day-old sidecar is not drawn beside a fresh rollout reading")
+
+    // A lasting state stands in place of the provider's group, not under every group with the
+    // old figures still drawn above it.
+    let ag = LimitsSet(provider: "antigravity", windows: [limitsRowsWindow("pro", 20, nil, now - 3600)],
+                       source: "agy-usage", ts: now - 86_400, plan: nil)
+    let cursor = LimitsSet(provider: "cursor", windows: [NamedWindow(key: "autoPercentUsed", title: "Cursor models",
+                                                                     badge: nil, minutes: nil,
+                                                                     window: LimitWindow(used: 20, resets: nil))],
+                           source: "cursor-api", ts: now, plan: nil)
+    let calm = LimitsStatus.antigravityNotice(LimitsStatus(json: ["state": "failed", "ts": now, "detail": "no_license"]),
+                                              enabled: true, figuresTs: ag.ts, now: now)
+        .flatMap { LimitCalmRow($0, provider: "antigravity") }.map { [$0] } ?? []
+    let board = LimitsBoard(claude: claude, codex: nil, antigravity: ag, cursor: cursor)
+    let strip = limitsRowsStrip(board, now: now, calm: calm)
+    check(calm.count == 1 && strip.groups.map(\.provider) == ["claude", "cursor"],
+          "a calm Antigravity has no group of old figures beside its row")
+    check(strip.wells.map(\.id) == ["claude", "antigravity", "cursor"],
+          "and its row stands where its group would, before Cursor: \(strip.wells.map(\.id))")
+    check(strip.height == LimitsStripLayout.groupHeight(rows: 1, header: true) * 2 + 34 + 12,
+          "the strip reserves the calm row in place of the group: \(strip.height)")
+    check(strip.dump == [
+        "Limits  [rows]  150pt",
+        "  Claude · measured just now  [header]  52pt",
+        "    5 hours  90% left  ↻ 1h 0m  line at 20%  pace under",
+        "  Antigravity — No license on this account  [calm]  34pt",
+        "  Cursor · measured just now  [header]  52pt",
+        "    Cursor models  80% left  —",
+    ], "the dump lists them in that order:\n" + strip.dump.joined(separator: "\n"))
+    let tabs = limitsRowsStrip(board, now: now, switcher: true, pick: "cursor", calm: calm)
+    check(tabs.groups.map(\.provider) == ["claude", "cursor"] && tabs.wells.map(\.id) == ["cursor", "antigravity"],
+          "behind the tabs the calm row has no tab and stays under the group shown")
+}
+limitsRowsChecks14()
+
+// Grok and OpenCode Go join the strip last, in Provider.limitsOrder; six providers as rows can be
+// taller than a small screen leaves, and then the strip goes behind the switcher.
+func limitsRowsChecks15() {
+    let now = limitsRowsAt(9, 13, 0)
+    func set(_ provider: String, _ windows: [(String, String, Int)], plan: String? = nil) -> LimitsSet? {
+        var root: [String: Any] = ["ts": now, "source": "fixture", "windows": windows.map { kind, name, used in
+            ["kind": kind, "name": name, "used_percentage": used, "resets_at": now + 3600] as [String: Any]
+        }]
+        if let plan { root["plan"] = plan }
+        return LimitsSet(windowsFile: root, provider: provider, keepsPlan: plan != nil)
+    }
+    let board = LimitsBoard(claude: set("claude", [("five_hour", "5 hours", 10), ("seven_day", "7 days", 20)]),
+                            codex: set("codex", [("primary", "5 hours", 30)]),
+                            antigravity: set("antigravity", [("a", "Gemini Pro", 1), ("b", "Flash", 2)]),
+                            cursor: set("cursor", [("models", "Cursor models", 50)]),
+                            grok: set("grok", [("monthly", "Monthly", 60)], plan: "Team"),
+                            opencode: set("opencode", [("session", "Session", 12), ("weekly", "Weekly", 40),
+                                                       ("monthly", "Monthly", 72)]))
+    let strip = limitsRowsStrip(board, now: now)
+    check(strip.groups.map(\.provider) == ["claude", "codex", "antigravity", "cursor", "grok", "opencode"]
+            && strip.wells.map(\.id) == strip.groups.map(\.provider),
+          "six providers in the strip's order: \(strip.groups.map(\.provider))")
+    check(strip.groups.first { $0.provider == "grok" }?.rows.map(\.id) == ["monthly"]
+            && strip.groups.first { $0.provider == "grok" }?.plan == "Team"
+            && strip.groups.first { $0.provider == "opencode" }?.rows.map(\.id) == ["session", "weekly", "monthly"],
+          "Grok draws its plan's one row and OpenCode Go its three")
+    check(strip.groups.first { $0.provider == "grok" }?.tip.hasSuffix("from grok usage") == true
+            && strip.groups.first { $0.provider == "opencode" }?.tip.hasSuffix("from opencode.ai") == true,
+          "each new group's tooltip says where its figures come from")
+    check(!limitsRowsStrip(board, now: now, switcher: true).tabNames, "six tabs show logos only")
+    let rows = [2, 1, 2, 1, 1, 3].map { LimitsStripLayout.groupHeight(rows: $0, header: true) }
+    check(strip.height == rows.reduce(0, +) + 5 * LimitsStripLayout.groupGap && !strip.switcher,
+          "six groups as rows take every group and five gaps: \(strip.height)")
+
+    func fitted(_ maxHeight: CGFloat) -> LimitsStrip {
+        LimitsStrip(LimitsStripInputs(now: now, board: board, accounts: [:], switcher: false, pick: "grok", calm: [],
+                                      emptyNote: "", earlyReset: [:], maxHeight: maxHeight,
+                                      locale: Locale(identifier: "en_US"), timeZone: limitsRowsZone()))
+    }
+    let tight = fitted(strip.height - 1)
+    check(tight.switcher && tight.tabs && tight.drawn.map(\.provider) == ["grok"]
+            && tight.height == LimitsStripLayout.tabsHeight + LimitsStripLayout.groupGap
+                + LimitsStripLayout.groupHeight(rows: 1, header: false),
+          "rows taller than the room left go behind the switcher, on the provider last picked")
+    check(!fitted(strip.height).switcher, "rows that fit stay rows")
+    let lone = LimitsBoard(claude: nil, codex: nil, opencode: board.opencode)
+    check(!LimitsStrip(LimitsStripInputs(now: now, board: lone, accounts: [:], switcher: false, pick: "claude",
+                                         calm: [], emptyNote: "", earlyReset: [:], maxHeight: 10)).switcher,
+          "one provider has nothing to switch between, however little room there is")
+
+    let missing = LimitsStatus.notice(LimitsStatus(json: ["state": "failed", "ts": now, "detail": "not_installed"]),
+                                      oauthLimits: true, figuresTs: nil, now: now, provider: "grok")
+    let calm = missing.flatMap { LimitCalmRow($0, provider: "grok") }.map { [$0] } ?? []
+    let calmStrip = limitsRowsStrip(board, now: now, calm: calm)
+    check(calm.count == 1 && calmStrip.wells.map(\.id) == ["claude", "codex", "antigravity", "cursor", "grok", "opencode"]
+            && !calmStrip.groups.contains { $0.provider == "grok" },
+          "no grok is a calm row in Grok's place, without its old figures")
+}
+limitsRowsChecks15()
+
+// The Limits tab lists every provider the strip does; Cost and Tokens keep the agents whose token
+// data the app reads (UsageTotals.providerOrder).
+func usageChecksEveryProvider() {
+    let now = limitsRowsAt(9, 13, 0)
+    func status(_ state: String, _ detail: String) -> LimitsStatus? {
+        LimitsStatus(json: ["state": state, "ts": now, "detail": detail])
+    }
+    func set(_ provider: String, _ windows: [(String, String, Int)], plan: String? = nil) -> LimitsSet? {
+        var root: [String: Any] = ["ts": now, "windows": windows.map { kind, name, used in
+            ["kind": kind, "name": name, "used_percentage": used, "resets_at": now + 3600] as [String: Any]
+        }]
+        if let plan { root["plan"] = plan }
+        return LimitsSet(windowsFile: root, provider: provider, keepsPlan: plan != nil)
+    }
+    let limits: [String: UsageLimitsInput] = [
+        "antigravity": UsageLimitsInput(set: set("antigravity", [("zeta", "Gemini Pro", 30), ("alpha", "Flash", 10)]),
+                                        status: status("failed", "region_unavailable"), enabled: true),
+        "cursor": UsageLimitsInput(set: nil, status: nil, enabled: true),
+        "grok": UsageLimitsInput(set: set("grok", [("monthly", "Monthly", 60)], plan: "Team"), status: status("ok", ""),
+                                 enabled: true),
+        "opencode": UsageLimitsInput(set: set("opencode", [("session", "Session", 12), ("weekly", "Weekly", 40),
+                                                           ("monthly", "Monthly", 72)]),
+                                     status: status("ok", ""), enabled: true),
+    ]
+    let all = UsageSnapshot.limitProviders(inPanel: { _ in true }, limits: limits)
+    check(all == ["claude", "codex", "antigravity", "grok", "opencode"],
+          "the Limits tab lists providers in the strip's order, and Cursor without figures is left out: \(all)")
+    var quiet = limits
+    quiet["grok"] = UsageLimitsInput(set: nil, status: status("empty", "api_key"), enabled: true)
+    quiet["opencode"]?.enabled = false
+    quiet["antigravity"]?.enabled = false
+    check(UsageSnapshot.limitProviders(inPanel: { $0 != "codex" }, limits: quiet) == ["claude"],
+          "an empty Grok, a switched-off source and a provider the panel hides are not listed")
+
+    var inputs = UsageInputs(now: now, providers: ["claude", "codex"])
+    inputs.limitProviders = all
+    inputs.limits = limits
+    let snapshot = UsageSnapshot(inputs)
+    check(snapshot.providers == ["claude", "codex"] && snapshot.limitProviders == all
+            && snapshot.limits.map(\.provider) == all
+            && snapshot.providers(on: .cost) == ["claude", "codex"] && snapshot.providers(on: .limits) == all,
+          "Cost and Tokens keep Claude and Codex while Limits lists all five")
+    let state = { (id: String) in snapshot.limits.first { $0.provider == id } }
+    check(state("antigravity")?.notice == "Antigravity is not available in your region."
+            && state("antigravity")?.limits.rows.isEmpty == true && state("antigravity")?.set == nil,
+          "a calm Antigravity says why in the panel's words, in place of its old figures as in the panel")
+    var answered = inputs
+    answered.limits["antigravity"]?.status = status("ok", "")
+    check(UsageSnapshot(answered).limits.first { $0.provider == "antigravity" }?.limits.rows.map(\.id)
+            == ["zeta", "alpha"],
+          "Antigravity's buckets keep the server's order")
+    check(state("grok")?.limits.plan == "Team" && state("grok")?.limits.rows.map(\.label) == ["Monthly"]
+            && state("grok")?.limits.rows.first?.usedPercent == 60 && state("grok")?.notice == nil,
+          "Grok's card shows its plan and its one window")
+    check(state("opencode")?.limits.rows.map(\.label) == ["Session", "Weekly", "Monthly"]
+            && state("opencode")?.limits.rows.map(\.kind) == ["session", "weekly", "monthly"],
+          "OpenCode Go's three windows come in their order")
+    check(["antigravity", "grok", "opencode"].allSatisfy { state($0)?.limits.ticketCount == 0
+              && state($0)?.limits.resetChoices(now: now).isEmpty == true },
+          "the new providers have no reset credits to offer")
+    var failing = inputs
+    failing.limits["grok"]?.status = status("failed", "timeout")
+    check(UsageSnapshot(failing).limits.first { $0.provider == "grok" }?.notice == "Grok limits check timed out.",
+          "a failed Grok check reads its own words in the notices box")
+
+    check(UsageProviderFilter.grok.effective(among: ["claude", "codex"]) == .all
+            && UsageProviderFilter.grok.effective(among: ["claude", "grok"]) == .grok
+            && UsageProviderFilter.grok.effective(among: ["grok"]) == .all
+            && UsageProviderFilter.all.effective(among: all) == .all,
+          "a pick the tab does not list, or the tab's only provider, reads as all")
+}
+usageChecksEveryProvider()
 
 print(failures == 0 ? "\nall model checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)

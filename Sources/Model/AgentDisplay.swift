@@ -6,20 +6,28 @@ struct AgentDisplay: Equatable {
     var iconOnly = false
 
     var panelProviders: Set<String> {
-        Set(Provider.sessionProviders.filter { !hiddenServices.contains(.native(for: $0.id)) }.map(\.id))
+        Set((Provider.sessionProviders + Provider.limitsOnly)
+            .filter { !hiddenServices.contains(.native(for: $0.id)) }.map(\.id))
     }
 
-    var barProviders: Set<String> { iconOnly ? [] : panelProviders }
+    /// Only session agents have a menu-bar slot: a limits-only agent there would be an empty slot,
+    /// and would keep the working-count ring from reading "nothing shown" as icon only.
+    var barProviders: Set<String> {
+        iconOnly ? [] : panelProviders.intersection(Provider.sessionProviders.map(\.id))
+    }
 
-    func inBar(_ provider: String) -> Bool { !iconOnly && inPanel(provider) }
+    func inBar(_ provider: String) -> Bool { barProviders.contains(provider) }
     func inPanel(_ provider: String) -> Bool { panelProviders.contains(provider) }
 
-    func limits(claude: LimitsSet?, codex: LimitsSet?, antigravity: LimitsSet? = nil,
-                forBar: Bool) -> LimitsBoard {
+    func limits(claude: LimitsSet?, codex: LimitsSet?, antigravity: LimitsSet? = nil, cursor: LimitsSet? = nil,
+                grok: LimitsSet? = nil, opencode: LimitsSet? = nil, forBar: Bool) -> LimitsBoard {
         let shows = forBar ? barProviders : panelProviders
         return LimitsBoard(claude: shows.contains(Provider.claude.id) ? claude : nil,
                            codex: shows.contains(Provider.codex.id) ? codex : nil,
-                           antigravity: shows.contains(Provider.antigravity.id) ? antigravity : nil)
+                           antigravity: shows.contains(Provider.antigravity.id) ? antigravity : nil,
+                           cursor: shows.contains(Provider.cursor.id) ? cursor : nil,
+                           grok: shows.contains(Provider.grok.id) ? grok : nil,
+                           opencode: shows.contains(Provider.opencode.id) ? opencode : nil)
     }
 }
 
@@ -54,7 +62,8 @@ struct SubscriptionSelection {
     /// Agents that may be missing from this Mac and so follow detection. Claude is the app's own
     /// agent and never auto-hides; a provider added later joins without another migration.
     static var agents: Set<ModelService> {
-        Set(Provider.sessionProviders.filter { $0 != .claude }.map { ModelService.native(for: $0.id) })
+        Set((Provider.sessionProviders + Provider.limitsOnly).filter { $0 != .claude }
+            .map { ModelService.native(for: $0.id) })
     }
 
     init(defaults: UserDefaults) {
