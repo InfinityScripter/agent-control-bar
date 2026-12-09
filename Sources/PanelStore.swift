@@ -394,7 +394,7 @@ struct PanelSession: Equatable, Identifiable {
     /// only Codex's desktop app has such a link, and only for sessions it is the right place for.
     /// Nil means the ordinary rules apply — raise the terminal or the editor it runs in.
     let threadURL: URL?
-    let cursorResumeCommand: String?
+    let resumeCommand: String?
     let detail: PanelSessionDetail
     var modelService: ModelService? = nil
 

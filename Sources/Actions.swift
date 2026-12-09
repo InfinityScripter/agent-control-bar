@@ -163,8 +163,8 @@ extension StatusController {
     // panel draws only to be handed straight back.
     func openSession(_ key: String) {
         guard let s = sessions[key] else { return }
-        if s.isT3Cursor {
-            if let url = t3CursorSnapshot.links[key] { NSWorkspace.shared.open(url) }
+        if s.isT3Run {
+            if let url = t3Snapshot.links[key] { NSWorkspace.shared.open(url) }
             return
         }
         // T3 Code session: open ITS thread. The recorded bundle id names the app at best — and a

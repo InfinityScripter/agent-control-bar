@@ -328,3 +328,22 @@ its local session records.
 **Sessions in local T3 Code** reads local thread and run metadata from the running T3 server's
 SQLite database in read-only mode. The monitor holds its snapshot in memory. It does not read
 message bodies or send thread metadata to a server.
+
+### Optional local Antigravity sessions
+
+**Terminal sessions (agy)** is experimental and off by default. Turning it on adds one named hook,
+`agent-control-bar`, to `~/.gemini/config/hooks.json`; the other named hooks in that file are left
+as they are. The Antigravity CLI then passes each session start, model call and stop to a local
+Python script; no tool event is registered. It stores the conversation ID, the working directory
+and project name, the model name, the status and its timestamps, the `agy` process ID and terminal
+device, the terminal app's name and bundle ID, and the T3 Code thread ID when agy runs inside
+T3 Code, in `~/.claude/control-bar/antigravity/`. The prompt (`lastUserInput`), error text and the
+transcript path are discarded. The hook answers every event with an empty result, so it never
+approves a tool, injects text or keeps the agent running. `~/.gemini/config/hooks.json` is shared
+by Google's Antigravity products, so another Antigravity app that reads it reports its sessions the
+same way. Turning the switch off removes the app's entry and its local session records.
+
+**Sessions in local T3 Code** for Antigravity reads thread and run metadata of T3 Code's
+`antigravity` driver from the running T3 server's SQLite database (`statev2.sqlite` in
+`~/.t3/userdata` or `~/.t3/dev`, or under `$T3CODE_HOME`) in read-only mode. The monitor holds its
+snapshot in memory. It does not read message bodies. Neither part contacts a server.

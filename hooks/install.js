@@ -40,23 +40,58 @@ const pluginOwns = !!(owner && owner.channel === "plugin" && owner.pluginRoot &&
 // so they have to be on disk whoever won.
 const cursorDest = path.join(sbDir, "cursor.py");
 const cursorOnly = process.argv.includes("--cursor");
+const antigravityDest = path.join(sbDir, "antigravity.py");
+const antigravityOnly = process.argv.includes("--antigravity");
+// The app tells "not installed" (1, silent) from a broken config (1 with a reason) by the output,
+// and asks on every Settings open: a probe must not create or copy anything.
 if (process.argv.includes("--cursor-status")) {
   process.exit(require("./cursor-config").configureCursor(home, cursorDest, "status") ? 0 : 1);
 }
+if (process.argv.includes("--antigravity-status")) {
+  process.exit(require("./antigravity-config").configureAntigravity(home, antigravityDest, "status") ? 0 : 1);
+}
+// A switch refuses before anything is copied, so a refused one leaves no script behind. The reason
+// is shown in Settings as it is printed here.
+const refuse = (reason) => { console.error(reason); process.exit(1); };
+// Both switches register /usr/bin/python3. On a Mac without the Command Line Tools that is a shim
+// putting up the "install the developer tools?" dialog, which the agent would then run on every
+// event. `xcode-select -p` answers without that dialog (probeToolchain in main.swift does the same).
+const python3Present = () => {
+  try {
+    const developer = String(cp.execFileSync("/usr/bin/xcode-select", ["-p"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })).trim();
+    if (!developer) return false;
+    fs.accessSync(path.join(developer, "usr", "bin", "python3"), fs.constants.X_OK);
+    return true;
+  } catch { return false; }
+};
+if ((cursorOnly || antigravityOnly) && !python3Present()) {
+  refuse("Python 3 needs the Command Line Tools: run xcode-select --install");
+}
+// Creating ~/.gemini for a CLI that is not there would make it look installed to others.
+if (antigravityOnly && !fs.existsSync(path.join(home, ".gemini"))) refuse("Antigravity CLI not found (no ~/.gemini)");
 fs.mkdirSync(sbDir, { recursive: true, mode: 0o700 });
-const copies = cursorOnly ? [] : [["update.js", updateDest], ["lifecycle.js", lifecycleDest]];
-// Refresh an opted-in installation even when Cursor is closed. Without opt-in, leave it alone.
+const copies = cursorOnly || antigravityOnly ? [] : [["update.js", updateDest], ["lifecycle.js", lifecycleDest]];
+// Refresh an opted-in installation even when its agent is closed. Without opt-in, leave it alone.
+// Each hook reads its own identity copy: removing one agent must not unhook the other's wake-up.
+const identity = fs.existsSync(path.join(__dirname, "identity.env")) ? "identity.env" : "../identity.env";
 if (cursorOnly || fs.existsSync(cursorDest)) {
-  const identity = fs.existsSync(path.join(__dirname, "identity.env")) ? "identity.env" : "../identity.env";
   copies.push([identity, path.join(sbDir, "cursor-identity.env")], ["cursor.py", cursorDest]);
+}
+if (antigravityOnly || fs.existsSync(antigravityDest)) {
+  copies.push([identity, path.join(sbDir, "antigravity-identity.env")], ["antigravity.py", antigravityDest]);
 }
 for (const [src, dest] of copies) {
   const tmp = `${dest}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, fs.readFileSync(path.join(__dirname, src)), { mode: 0o600 });
   fs.renameSync(tmp, dest);
 }
+// Both switches stop here: falling through would install Claude Code's hooks into settings.json.
 if (cursorOnly) {
   process.exit(require("./cursor-config").configureCursor(home, cursorDest, "install") ? 0 : 1);
+}
+if (antigravityOnly) {
+  process.exit(require("./antigravity-config").configureAntigravity(home, antigravityDest, "install") ? 0 : 1);
 }
 
 const shellQuote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;

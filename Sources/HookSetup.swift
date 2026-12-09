@@ -125,31 +125,58 @@ extension StatusController {
         cursorHookError = nil
         settingsStore.refresh()
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            var installed: Bool?
-            var problem: String?
-            if let node = Self.hookNode().0,
-               let install = Bundle.main.path(forResource: "install", ofType: "js"),
-               let uninstall = Bundle.main.path(forResource: "uninstall", ofType: "js") {
-                if let enabled {
-                    let change = HookInstall.run(node, [enabled ? install : uninstall, "--cursor"], timeout: 20)
-                    if !change.succeeded { problem = "Couldn't update ~/.cursor/hooks.json. Check the file and try again." }
-                }
-                let check = HookInstall.run(node, [install, "--cursor-status"], timeout: 10)
-                switch check.end {
-                case .exited(0): installed = true
-                case .exited(1) where check.output.isEmpty: installed = false
-                default: problem = problem ?? "Couldn't read the Cursor hook configuration."
-                }
-            } else {
-                problem = "The bundled hook installer or Node.js could not be found."
-            }
-            DispatchQueue.main.async { [weak self, installed, problem] in
+            let (installed, problem) = Self.agentHooks("cursor", enabled: enabled,
+                                                       file: "~/.cursor/hooks.json", agent: "Cursor")
+            DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.cursorHooksEnabled = installed
                 self.cursorHookError = problem
                 self.cursorHooksBusy = false
                 self.settingsStore.refresh()
             }
+        }
+    }
+
+    /// The same for the agy hooks in ~/.gemini/config/hooks.json; nil checks when Settings opens.
+    func updateAntigravityHooks(enabled: Bool?) {
+        guard isInstalledCopy, !antigravityHooksBusy else { return }
+        // As with Cursor: only a click turning the hooks on undoes an old hide of Antigravity.
+        if enabled == true { subscriptionSelection.clearHide(.antigravity, defaults: .standard) }
+        antigravityHooksBusy = true
+        antigravityHookError = nil
+        settingsStore.refresh()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let (installed, problem) = Self.agentHooks("antigravity", enabled: enabled,
+                                                       file: "~/.gemini/config/hooks.json", agent: "Antigravity")
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.antigravityHooksEnabled = installed
+                self.antigravityHookError = problem
+                self.antigravityHooksBusy = false
+                self.settingsStore.refresh()
+            }
+        }
+    }
+
+    /// Off the main thread: install or remove one agent's hooks with `--<flag>`, then ask
+    /// `--<flag>-status` whether they are in place. The status contract is install.js's: 0 is
+    /// installed, 1 with no output is not, anything else is an answer this app cannot read.
+    private static func agentHooks(_ flag: String, enabled: Bool?, file: String,
+                                   agent: String) -> (installed: Bool?, problem: String?) {
+        guard let node = hookNode().0,
+              let install = Bundle.main.path(forResource: "install", ofType: "js"),
+              let uninstall = Bundle.main.path(forResource: "uninstall", ofType: "js")
+        else { return (nil, "The bundled hook installer or Node.js could not be found.") }
+        var problem: String?
+        if let enabled {
+            let change = HookInstall.run(node, [enabled ? install : uninstall, "--" + flag], timeout: 20)
+            if !change.succeeded { problem = HookInstall.switchProblem(change, file: file) }
+        }
+        let check = HookInstall.run(node, [install, "--\(flag)-status"], timeout: 10)
+        switch check.end {
+        case .exited(0): return (true, problem)
+        case .exited(1) where check.output.isEmpty: return (false, problem)
+        default: return (nil, problem ?? "Couldn't read the \(agent) hook configuration.")
         }
     }
 

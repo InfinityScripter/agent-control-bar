@@ -27,12 +27,18 @@ final class StatusController: NSObject, NSWindowDelegate {
     var cursorHooksEnabled: Bool?
     var cursorHooksBusy = false
     var cursorHookError: String?
-    var t3CursorSnapshot = T3CursorSnapshot()
-    var t3CursorSessions: [String: Session] { t3CursorSnapshot.sessions }
-    var t3CursorNativeIDs: [String: String] { t3CursorSnapshot.nativeIDs }
-    var t3CursorPollID: UUID?
-    var nextT3CursorPoll: Double = 0
+    /// Nil until Settings has asked the installer, like Cursor's.
+    var antigravityHooksEnabled: Bool?
+    var antigravityHooksBusy = false
+    var antigravityHookError: String?
+    /// One snapshot for every agent T3 Code runs that this app shows; see T3RunSnapshot.
+    var t3Snapshot = T3RunSnapshot()
+    var t3Sessions: [String: Session] { t3Snapshot.sessions }
+    var t3NativeIDs: [String: String] { t3Snapshot.nativeIDs }
+    var t3PollID: UUID?
+    var nextT3Poll: Double = 0
     var t3CursorEnabled = UserDefaults.standard.bool(forKey: "t3CursorEnabled")
+    var t3AntigravityEnabled = UserDefaults.standard.bool(forKey: "t3AntigravityEnabled")
     /// How many of this app's hooks Codex lists at all, from the same file. Nil when the file was
     /// written before the count was recorded — see CodexHookTrust.
     var codexHooksListed: Int?
@@ -283,6 +289,9 @@ final class StatusController: NSObject, NSWindowDelegate {
         case .cursor:
             return cursorHooksEnabled == true || t3CursorEnabled || serviceUsage[.cursor].status.hasKey
                 || sessions.values.contains { $0.provider == Provider.cursor.id }
+        case .antigravity:
+            return antigravityHooksEnabled == true || t3AntigravityEnabled
+                || sessions.values.contains { $0.provider == Provider.antigravity.id }
         // Only agents reach here. A new one without its own case stays hidden until it gets one,
         // rather than showing up for everybody.
         default: return false

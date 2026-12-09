@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { sandbox, barDir, run, readJSON } = require("./hook-harness");
+const { sandbox, barDir, run, readJSON, withPython } = require("./hook-harness");
 const hooks = path.resolve(__dirname, "../hooks");
 
 test("Cursor opt-in preserves other hooks and only removes its exact commands", t => {
@@ -12,7 +12,7 @@ test("Cursor opt-in preserves other hooks and only removes its exact commands", 
   fs.mkdirSync(path.dirname(config));
   const original = { version: 1, hooks: { stop: [{ command: "someone-elses-hook" }] }, custom: true };
   fs.writeFileSync(config, JSON.stringify(original));
-  const invoke = (file, argv) => run(path.join(hooks, file), home, { argv });
+  const invoke = (file, argv) => run(path.join(hooks, file), home, { argv, env: withPython(home) });
   assert.equal(invoke("install.js", ["--cursor"]).status, 0);
   const registered = readJSON(config);
   assert.equal(invoke("install.js", ["--cursor-status"]).status, 0);

@@ -49,7 +49,7 @@ extension StatusController {
             // Codex session can be read is the right one is a rule about the session, and rules
             // about sessions are what the model checks cover.
             threadURL: SessionFormat.codexThreadURL(s),
-            cursorResumeCommand: SessionFormat.cursorResumeCommand(s),
+            resumeCommand: SessionFormat.resumeCommand(s),
             detail: PanelSessionDetail(
                 model: s.model, dirty: s.dirty, tokens: s.tokens, window: s.window,
                 cost: s.cost, duration: s.duration,

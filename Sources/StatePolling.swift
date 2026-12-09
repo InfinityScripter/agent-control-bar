@@ -109,7 +109,7 @@ extension StatusController {
         // debounced by IdleQuit.delay anyway, so checking at this rate only bought the app a
         // steady CPU cost for an answer that cannot change meaningfully between looks.
         let now = Date().timeIntervalSince1970
-        pollT3Cursor(now: now)
+        pollT3(now: now)
         reloadSessions()
         if now - lastLifecycleCheck >= 2 {
             lastLifecycleCheck = now
@@ -165,7 +165,7 @@ extension StatusController {
         board.reload(files, read: { path in
             fm.contents(atPath: path).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         }, branch: freshBranch)
-        board.reloadExternal(t3CursorSessions, nativeIDs: t3CursorNativeIDs)
+        board.reloadExternal(t3Sessions, nativeIDs: t3NativeIDs)
     }
 
     // The branch for a cwd a hook event just touched; see GitBranches.fresh.

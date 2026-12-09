@@ -196,7 +196,9 @@ struct PanelSessionRow: View {
     @ObservedObject var store: PanelStore
 
     @Environment(\.colorScheme) private var scheme
-    private var isCursor: Bool { session.provider == Provider.cursor.id }
+    /// Cursor and Antigravity have no limits and no pet, so their rows name the agent instead.
+    private var sessionOnly: Bool { !Provider.all.contains { $0.id == session.provider } }
+    private var agentTitle: String { Provider.named(session.provider).title }
 
     private var open: Bool { store.expanded.contains(session.id) }
 
@@ -294,8 +296,8 @@ struct PanelSessionRow: View {
                     .foregroundStyle(.secondary)
                     .fixedSize()
             }
-            if isCursor {
-                Text(session.tag.isEmpty ? "Cursor" : "Cursor · " + session.tag)
+            if sessionOnly {
+                Text(session.tag.isEmpty ? agentTitle : agentTitle + " · " + session.tag)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.primary.opacity(0.78))
                     .fixedSize()
@@ -319,7 +321,7 @@ struct PanelSessionRow: View {
             HStack(spacing: 0) {
                 if !session.branch.isEmpty {
                     Text(session.branch).truncationMode(.middle)
-                    if isCursor { Spacer(minLength: 6) }
+                    if sessionOnly { Spacer(minLength: 6) }
                     else { Text(" · ").layoutPriority(1) }
                 }
                 Text(session.progressText).monospacedDigit().layoutPriority(1)
@@ -335,23 +337,23 @@ struct PanelSessionRow: View {
 
     private var detailActions: some View {
         VStack(alignment: .leading, spacing: 5) {
-            if let command = session.cursorResumeCommand {
+            if let command = session.resumeCommand {
                 Button { store.copyToPasteboard(command) } label: {
                     Label("Copy resume command", systemImage: "doc.on.doc")
                         .foregroundStyle(.primary)
                 }
                 .buttonStyle(PanelButtonStyle())
-                .help("Copy the terminal command to resume this Cursor chat in its project")
+                .help("Copy the terminal command to resume this \(agentTitle) chat in its project")
             }
             Button { store.dismissSession(session) } label: {
                 Text("Remove from list")
-                    .foregroundStyle(isCursor ? Color.primary.opacity(0.78) : .secondary)
+                    .foregroundStyle(sessionOnly ? Color.primary.opacity(0.78) : .secondary)
             }
             .buttonStyle(PanelButtonStyle())
             .accessibilityLabel("Remove \(session.name) from list")
             Text("Hides this status until new activity. The chat and process stay open.")
                 .font(.system(size: 10))
-                .foregroundStyle(isCursor ? Color.primary.opacity(0.78) : .secondary)
+                .foregroundStyle(sessionOnly ? Color.primary.opacity(0.78) : .secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -360,7 +362,7 @@ struct PanelSessionRow: View {
     }
 
     private var rowAccessibilityLabel: String {
-        (isCursor ? "Cursor " + session.tag + ", " : "") + "\(session.name), \(session.subtitle)"
+        (sessionOnly ? agentTitle + " " + session.tag + ", " : "") + "\(session.name), \(session.subtitle)"
             + (session.pct.map { ", context \($0)%" } ?? "")
     }
 
@@ -373,7 +375,7 @@ struct PanelSessionRow: View {
     /// them is padded, or a third kind would add a third branch out here as well as in here.
     @ViewBuilder
     private var marker: some View {
-        if isCursor {
+        if sessionOnly {
             Group {
                 switch session.activityGroup {
                 case .working:

@@ -102,7 +102,7 @@ extension StatusController {
     }
 
     // The listing reloadSessions() just made, not a second contentsOfDirectory for the same answer.
-    func sessionCount() -> Int { board.fileCount + t3CursorSessions.count }
+    func sessionCount() -> Int { board.fileCount + t3Sessions.count }
 
     /// Is an agent itself running, whatever it has or has not written to disk?
     ///
@@ -112,7 +112,9 @@ extension StatusController {
     /// hooks the user has not trusted yet writes nothing at all, and quitting the app out from
     /// under it is exactly the "only works with the desktop app" bug this probe was added for.
     /// `codex` is the process name whichever way it was installed — the npm wrapper execs the
-    /// native binary rather than staying in the picture as `node`.
+    /// native binary rather than staying in the picture as `node`. Antigravity's `agy` is not
+    /// here: without its hook it has nothing to show, its hook wakes the app on every session
+    /// start and turn, and its T3 source keeps the app up on its own (`t3Drivers`).
     func agentRunning() -> Bool {
         let now = Date().timeIntervalSince1970
         if now - claudeProbedAt < 10 { return claudeWasRunning }
@@ -136,7 +138,8 @@ extension StatusController {
         let monitorsAccount = ServiceUsageBoard.services.contains {
             !hiddenModelServices.contains($0) && serviceUsage[$0].status.hasKey
         }
-        guard idleQuit.step(now: Date(), inUse: inUse, needed: sessionCount() > 0 || desktopRunning || monitorsAccount || t3CursorEnabled)
+        guard idleQuit.step(now: Date(), inUse: inUse,
+                            needed: sessionCount() > 0 || desktopRunning || monitorsAccount || !t3Drivers.isEmpty)
                 == .confirm else { return }
         // The process table gets the last word. A session whose hooks never fired — no node
         // on the PATH, hooks switched off, settings sources that skip the user's file —

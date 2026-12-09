@@ -56,7 +56,8 @@ exports.configureCursor = (home, script, action) => {
     return true;
   } catch (error) {
     // Invalid JSON may contain user-owned commands or credentials. Do not log its parser excerpt.
-    console.error("Could not read or update Cursor hooks at", file, error.code || "invalid or changed configuration");
+    // Settings shows what follows "<file>: " (HookInstall.switchProblem).
+    console.error(`Could not read or update Cursor hooks at ${file}: ${error.code || "invalid or changed configuration"}`);
     return false;
   }
 };
