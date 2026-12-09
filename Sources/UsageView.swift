@@ -160,13 +160,13 @@ struct UsageHeader: View {
         .fixedSize()
     }
 
-    /// T3's provider menu keeps a set of hidden providers behind check marks; with two providers
-    /// that is three states, shown here as the three things one can ask for.
+    /// T3's provider menu keeps a set of hidden providers behind check marks; here it is the
+    /// things one can ask for: all, or one of the providers this tab lists.
     private var providerMenu: some View {
         Menu {
             Toggle("All providers", isOn: choice(.all))
             Divider()
-            ForEach(store.snapshot.providers, id: \.self) { provider in
+            ForEach(store.tabProviders, id: \.self) { provider in
                 if let filter = UsageProviderFilter(rawValue: provider) {
                     Toggle(Provider.named(provider).title, isOn: choice(filter))
                 }

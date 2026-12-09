@@ -36,15 +36,23 @@ enum UsageTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// Whose figures the window shows. T3 keeps a set of hidden providers; with two providers that
-/// set has three useful states, and these are they.
+/// Whose figures the window shows: every provider, or one. T3 keeps a set of hidden providers;
+/// the useful states of that set are these. The raw value is the provider's id.
 enum UsageProviderFilter: String, CaseIterable, Identifiable {
-    case all, claude, codex
+    case all, claude, codex, antigravity, cursor, grok, opencode
 
     var id: String { rawValue }
 
     /// The one provider this choice keeps, or nil for all of them.
     var provider: String? { self == .all ? nil : rawValue }
+
+    /// The choice as it applies to a tab listing `shown`: a remembered "Grok only" on Cost, which
+    /// has no Grok, or on a Mac that now shows one provider, would be an empty window, so there it
+    /// reads as all.
+    func effective(among shown: [String]) -> UsageProviderFilter {
+        guard let only = provider, shown.contains(only), shown.count > 1 else { return .all }
+        return self
+    }
 }
 
 /// One of the four periods of the summary file, with T3's label and shortcut.
@@ -77,23 +85,30 @@ struct UsagePreferences: Equatable {
 
     /// T3 validates the saved object as a whole: one field that is not a known value and the
     /// defaults apply to all three. Nothing saved yet is the defaults too.
+    ///
+    /// The hidden list names every provider but the one picked, out of `Provider.limitsOrder`. A
+    /// list saved before the Limits tab knew more than Claude and Codex names one of those two, and
+    /// still means the other: it is read against that pair when the long list leaves several.
     init(defaults: UserDefaults) {
         guard let tab = defaults.string(forKey: Self.tabKey).flatMap(UsageTab.init(rawValue:)),
               let days = defaults.object(forKey: Self.daysKey) as? Int, UsageSummary.periodDays.contains(days)
         else { return }
         let hidden = defaults.stringArray(forKey: Self.hiddenKey) ?? []
-        guard hidden.allSatisfy({ UsageTotals.providerOrder.contains($0) }) else { return }
+        let order = Provider.limitsOrder.map(\.id)
+        guard hidden.allSatisfy({ order.contains($0) }) else { return }
         self.tab = tab
         self.days = days
-        // Hiding both is T3's "No providers", a state with nothing to look at; it reads as all.
-        let visible = UsageTotals.providerOrder.filter { !hidden.contains($0) }
+        // Hiding all is T3's "No providers", a state with nothing to look at; it reads as all.
+        var visible = order.filter { !hidden.contains($0) }
+        let pair = UsageTotals.providerOrder
+        if visible.count != 1, hidden.allSatisfy(pair.contains) { visible = pair.filter { !hidden.contains($0) } }
         self.filter = visible.count == 1 ? UsageProviderFilter(rawValue: visible[0]) ?? .all : .all
     }
 
     func save(to defaults: UserDefaults) {
         defaults.set(tab.rawValue, forKey: Self.tabKey)
         defaults.set(days, forKey: Self.daysKey)
-        defaults.set(UsageTotals.providerOrder.filter { filter.provider != nil && $0 != filter.provider },
+        defaults.set(Provider.limitsOrder.map(\.id).filter { filter.provider != nil && $0 != filter.provider },
                      forKey: Self.hiddenKey)
     }
 }
@@ -219,9 +234,11 @@ struct UsageSnapshot: Equatable {
     /// refreshes, as in T3: it moves on opening, a tab switch, a finished refresh and — while
     /// the window is visible — when the wall-clock minute changes. Never read the clock in a view.
     var now: Double = 0
-    /// The providers the app shows at all (Settings → agents), Claude first.
+    /// The providers Cost and Tokens list (Settings → agents), Claude first.
     var providers: [String] = []
-    /// One entry per shown provider, in the same order.
+    /// The providers the Limits tab lists, in `Provider.limitsOrder`.
+    var limitProviders: [String] = []
+    /// One entry per Limits tab provider, in the same order.
     var limits: [UsageProviderState] = []
     /// A limits poll is on its way, whoever asked for it: the refresh button, the window's
     /// opening or the five-minute timer. The cards are not dimmed meanwhile, as in T3.
@@ -357,7 +374,7 @@ struct UsageFiles {
 struct UsageLimitsInput {
     var set: LimitsSet?
     var status: LimitsStatus?
-    /// The provider's limits poll is switched on.
+    /// The provider's limits poll is switched on (for Cursor: its API key is saved).
     var enabled = true
 }
 
@@ -365,8 +382,12 @@ struct UsageLimitsInput {
 struct UsageInputs {
     /// The frozen moment the picture is for.
     var now: Double
-    /// The providers the app shows, Claude first.
+    /// The providers Cost and Tokens list: the agents with local token data the app shows, Claude
+    /// first.
     var providers: [String]
+    /// The providers the Limits tab lists (`UsageSnapshot.limitProviders(inPanel:limits:)`); nil
+    /// for the same list as `providers`.
+    var limitProviders: [String]? = nil
     var limits: [String: UsageLimitsInput] = [:]
     var files = UsageFiles()
     var usageRunning = false
@@ -389,7 +410,8 @@ extension UsageSnapshot {
     init(_ inputs: UsageInputs) {
         now = inputs.now
         providers = inputs.providers
-        limits = inputs.providers.map { UsageProviderState(provider: $0, inputs: inputs) }
+        limitProviders = inputs.limitProviders ?? inputs.providers
+        limits = limitProviders.map { UsageProviderState(provider: $0, inputs: inputs) }
         limitsRefreshing = inputs.limitsRefreshing
         summary = inputs.files.summary
         if let scan = inputs.files.scan { self.scan = scan }
@@ -403,6 +425,26 @@ extension UsageSnapshot {
         prices = inputs.files.prices
         hour12 = inputs.hour12
     }
+}
+
+extension UsageSnapshot {
+    /// The Limits tab's providers, in the strip's order. Claude and Codex whenever the panel shows
+    /// them, as before: their section explains a missing poll itself. Any other provider only while
+    /// its source is on and it has figures or a status to explain — an Antigravity whose switch is
+    /// off has nothing to say here, and an empty Grok or OpenCode Go is hidden as in the panel.
+    static func limitProviders(inPanel: (String) -> Bool, limits: [String: UsageLimitsInput]) -> [String] {
+        Provider.limitsOrder.map(\.id).filter { id in
+            guard inPanel(id) else { return false }
+            if Provider.all.contains(where: { $0.id == id }) { return true }
+            guard let input = limits[id], input.enabled, !LimitsStatus.hides(input.status, provider: id)
+            else { return false }
+            return input.set != nil || input.status != nil
+        }
+    }
+
+    /// The providers a tab lists: the Limits tab its own, Cost and Tokens the agents whose token
+    /// data the app reads.
+    func providers(on tab: UsageTab) -> [String] { tab == .limits ? limitProviders : providers }
 }
 
 extension UsageProviderState {
@@ -485,11 +527,16 @@ extension UsageProviderState {
     /// `hasRows` is whether the provider has any window to draw at all: an account that answered
     /// without ordinary windows but with a sidecar row (an Enterprise credit limit) has reported
     /// its limits, and "No limits reported." beside that row would contradict it.
+    ///
+    /// A provider with a word table (Antigravity, Grok, OpenCode Go) gets the panel's own title,
+    /// calm or not: every one of them names the provider or its command, and "Could not read
+    /// limits." would call a region refusal a failure.
     static func notice(provider: String, input: UsageLimitsInput, hasRows: Bool, now: Double) -> String? {
         guard let status = input.status,
-              LimitsStatus.notice(status, oauthLimits: input.enabled, figuresTs: input.set?.ts, now: now,
-                                  provider: provider) != nil
+              let notice = LimitsStatus.notice(status, oauthLimits: input.enabled, figuresTs: input.set?.ts,
+                                               now: now, provider: provider)
         else { return nil }
+        if LimitsStatus.wordTable(provider) != nil { return notice.title + "." }
         let message: String
         switch status.state {
         case "no-login": message = "Claude Code is not authenticated. Run `claude auth login` and try again."

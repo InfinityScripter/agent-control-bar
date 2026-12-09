@@ -373,9 +373,21 @@ extension UsageProviderLimits {
         self.title = Provider.named(provider).title
         self.email = account?.email
         self.credits = account?.resetCredits
-        self.plan = provider == "codex"
-            ? UsagePlan.codexLabel(limitsPlan: set?.plan, accountPlan: account?.planType)
-            : UsagePlan.claudeLabel(account?.subscriptionType)
+        switch provider {
+        case Provider.codex.id: plan = UsagePlan.codexLabel(limitsPlan: set?.plan, accountPlan: account?.planType)
+        case Provider.claude.id: plan = UsagePlan.claudeLabel(account?.subscriptionType)
+        default: plan = set?.plan
+        }
+        // Everyone else's windows are drawn as their writers named and ordered them, as in the
+        // panel: no sidecar rows, no blocking rule (it knows Claude's and Codex's windows only),
+        // and no re-sorting, which would shuffle Antigravity's buckets by their ids.
+        guard provider == Provider.claude.id || provider == Provider.codex.id else {
+            rows = (set?.drawable(at: now) ?? []).map { window in
+                let facts = UsageWindowFacts(named: window, recordTs: set?.ts ?? 0)
+                return UsageLimitRow((facts, facts.used), now: now)
+            }
+            return
+        }
 
         var windows = (set?.drawable(at: now) ?? []).compactMap {
             UsageWindowFacts($0, provider: provider, plan: set?.plan ?? account?.planType, recordTs: set?.ts ?? 0)
@@ -437,6 +449,15 @@ extension UsageWindowFacts {
         } else {
             self.init(claude: window, recordTs: recordTs)
         }
+    }
+
+    /// A window of a provider whose writer names its rows: Antigravity's buckets, Cursor's pools,
+    /// Grok's plan, OpenCode Go's session, week and month. Its title is the label.
+    init(named window: NamedWindow, recordTs: Double) {
+        let kind = ["session", "weekly", "monthly"].contains(window.key) ? window.key : "other"
+        self.init(id: window.key, kind: kind, label: window.title, used: usageClampPercent(Double(window.window.used)),
+                  resetsAt: window.window.resets, minutes: window.minutes, ts: window.ts ?? recordTs, reserve: false,
+                  paceUsed: Double(window.window.used))
     }
 
     /// Claude's rows come from a fixed list. limits.json also carries per-model and codename

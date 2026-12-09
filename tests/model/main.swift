@@ -9064,8 +9064,15 @@ func usageChecks63() {
         saved.save(to: defaults)
         check(UsagePreferences(defaults: defaults) == saved, "preferences survive a save: \(filter.rawValue)")
     }
-    check(defaults.stringArray(forKey: UsagePreferences.hiddenKey) == ["claude"],
-          "the filter is stored as T3's list of hidden providers")
+    var codexOnly = UsagePreferences()
+    codexOnly.filter = .codex
+    codexOnly.save(to: defaults)
+    check(defaults.stringArray(forKey: UsagePreferences.hiddenKey) == ["claude", "antigravity", "cursor", "grok", "opencode"],
+          "the filter is stored as T3's list of hidden providers, out of the strip's order")
+    defaults.set(["codex"], forKey: UsagePreferences.hiddenKey)
+    check(UsagePreferences(defaults: defaults).filter == .claude, "a Claude-only pick saved by an older version stays Claude")
+    defaults.set(["claude"], forKey: UsagePreferences.hiddenKey)
+    check(UsagePreferences(defaults: defaults).filter == .codex, "and a Codex-only one stays Codex")
 
     defaults.set("charts", forKey: UsagePreferences.tabKey)
     check(UsagePreferences(defaults: defaults) == UsagePreferences(), "an unknown tab resets all three fields")
@@ -9073,7 +9080,7 @@ func usageChecks63() {
     defaults.set(14, forKey: UsagePreferences.daysKey)
     check(UsagePreferences(defaults: defaults) == UsagePreferences(), "a period the file has no key for resets all three")
     defaults.set(90, forKey: UsagePreferences.daysKey)
-    defaults.set(["cursor"], forKey: UsagePreferences.hiddenKey)
+    defaults.set(["gemini"], forKey: UsagePreferences.hiddenKey)
     check(UsagePreferences(defaults: defaults) == UsagePreferences(), "an unknown hidden provider resets all three")
     defaults.set(["claude", "codex"], forKey: UsagePreferences.hiddenKey)
     let none = UsagePreferences(defaults: defaults)
@@ -11189,6 +11196,74 @@ func limitsRowsChecks15() {
           "no grok is a calm row in Grok's place, without its old figures")
 }
 limitsRowsChecks15()
+
+// The Limits tab lists every provider the strip does; Cost and Tokens keep the agents whose token
+// data the app reads (UsageTotals.providerOrder).
+func usageChecksEveryProvider() {
+    let now = limitsRowsAt(9, 13, 0)
+    func status(_ state: String, _ detail: String) -> LimitsStatus? {
+        LimitsStatus(json: ["state": state, "ts": now, "detail": detail])
+    }
+    func set(_ provider: String, _ windows: [(String, String, Int)], plan: String? = nil) -> LimitsSet? {
+        var root: [String: Any] = ["ts": now, "windows": windows.map { kind, name, used in
+            ["kind": kind, "name": name, "used_percentage": used, "resets_at": now + 3600] as [String: Any]
+        }]
+        if let plan { root["plan"] = plan }
+        return LimitsSet(windowsFile: root, provider: provider, keepsPlan: plan != nil)
+    }
+    let limits: [String: UsageLimitsInput] = [
+        "antigravity": UsageLimitsInput(set: set("antigravity", [("zeta", "Gemini Pro", 30), ("alpha", "Flash", 10)]),
+                                        status: status("failed", "region_unavailable"), enabled: true),
+        "cursor": UsageLimitsInput(set: nil, status: nil, enabled: true),
+        "grok": UsageLimitsInput(set: set("grok", [("monthly", "Monthly", 60)], plan: "Team"), status: status("ok", ""),
+                                 enabled: true),
+        "opencode": UsageLimitsInput(set: set("opencode", [("session", "Session", 12), ("weekly", "Weekly", 40),
+                                                           ("monthly", "Monthly", 72)]),
+                                     status: status("ok", ""), enabled: true),
+    ]
+    let all = UsageSnapshot.limitProviders(inPanel: { _ in true }, limits: limits)
+    check(all == ["claude", "codex", "antigravity", "grok", "opencode"],
+          "the Limits tab lists providers in the strip's order, and Cursor without figures is left out: \(all)")
+    var quiet = limits
+    quiet["grok"] = UsageLimitsInput(set: nil, status: status("empty", "api_key"), enabled: true)
+    quiet["opencode"]?.enabled = false
+    quiet["antigravity"]?.enabled = false
+    check(UsageSnapshot.limitProviders(inPanel: { $0 != "codex" }, limits: quiet) == ["claude"],
+          "an empty Grok, a switched-off source and a provider the panel hides are not listed")
+
+    var inputs = UsageInputs(now: now, providers: ["claude", "codex"])
+    inputs.limitProviders = all
+    inputs.limits = limits
+    let snapshot = UsageSnapshot(inputs)
+    check(snapshot.providers == ["claude", "codex"] && snapshot.limitProviders == all
+            && snapshot.limits.map(\.provider) == all
+            && snapshot.providers(on: .cost) == ["claude", "codex"] && snapshot.providers(on: .limits) == all,
+          "Cost and Tokens keep Claude and Codex while Limits lists all five")
+    let state = { (id: String) in snapshot.limits.first { $0.provider == id } }
+    check(state("antigravity")?.notice == "Antigravity is not available in your region."
+            && state("antigravity")?.limits.rows.map(\.id) == ["zeta", "alpha"],
+          "a calm Antigravity says why in the panel's words, and its buckets keep the server's order")
+    check(state("grok")?.limits.plan == "Team" && state("grok")?.limits.rows.map(\.label) == ["Monthly"]
+            && state("grok")?.limits.rows.first?.usedPercent == 60 && state("grok")?.notice == nil,
+          "Grok's card shows its plan and its one window")
+    check(state("opencode")?.limits.rows.map(\.label) == ["Session", "Weekly", "Monthly"]
+            && state("opencode")?.limits.rows.map(\.kind) == ["session", "weekly", "monthly"],
+          "OpenCode Go's three windows come in their order")
+    check(["antigravity", "grok", "opencode"].allSatisfy { state($0)?.limits.ticketCount == 0
+              && state($0)?.limits.resetChoices(now: now).isEmpty == true },
+          "the new providers have no reset credits to offer")
+    var failing = inputs
+    failing.limits["grok"]?.status = status("failed", "timeout")
+    check(UsageSnapshot(failing).limits.first { $0.provider == "grok" }?.notice == "Grok limits check timed out.",
+          "a failed Grok check reads its own words in the notices box")
+
+    check(UsageProviderFilter.grok.effective(among: ["claude", "codex"]) == .all
+            && UsageProviderFilter.grok.effective(among: ["claude", "grok"]) == .grok
+            && UsageProviderFilter.grok.effective(among: ["grok"]) == .all
+            && UsageProviderFilter.all.effective(among: all) == .all,
+          "a pick the tab does not list, or the tab's only provider, reads as all")
+}
+usageChecksEveryProvider()
 
 print(failures == 0 ? "\nall model checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)
