@@ -98,6 +98,8 @@
 
 Лимиты Antigravity приходят из `agy usage`: команда запускается раз в 15 минут с собственной авторизацией agy, а цифры видны только в панели. По умолчанию выключено: включите **Antigravity limits** в **Settings › General › Antigravity**.
 
+Лимиты Grok пока не показываются. Встроенный скрипт уже умеет читать лимит плана Grok Build из `grok usage --json` с собственной авторизацией Grok (`mcpbar.py grok-limits`), но приложение его не запускает.
+
 В **Settings › Appearance › Limits strip** можно расположить лимиты Claude и Codex друг под другом или переключаться между ними. Карточка **Reset odds** показывает оценку вероятности сброса от whenreset.app. Чтобы убрать карточку и остановить запросы, выключите **Limit reset odds** в General.
 
 В **Connected accounts** также доступны [баланс DeepSeek](https://api-docs.deepseek.com/api/get-user-balance/) и [квоты тарифа Z.ai](https://docs.z.ai/devpack/extension/usage-query-plugin). Выключите сервис в **Subscriptions and services**, чтобы скрыть его и приостановить проверки аккаунта. Кнопка **Remove key** отключает аккаунт.

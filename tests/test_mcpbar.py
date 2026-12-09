@@ -3905,9 +3905,9 @@ class Bundle(unittest.TestCase):
 
 
 class LazyCommands(unittest.TestCase):
-    """Слова `usage`, `claude-reset-credit`, `codex-reset-credit` и `antigravity-limits` живут в
-    своих модулях и грузятся только своей командой: код выхода модуля — единственное, что видит
-    приложение."""
+    """Слова `usage`, `claude-reset-credit`, `codex-reset-credit`, `antigravity-limits` и
+    `grok-limits` живут в своих модулях и грузятся только своей командой: код выхода модуля —
+    единственное, что видит приложение."""
 
     def test_usage_hands_its_arguments_to_its_module_and_returns_its_code(self):
         calls = []
@@ -3932,6 +3932,14 @@ class LazyCommands(unittest.TestCase):
             self.assertEqual(mcpbar.main(["antigravity-limits"]), 7)
         self.assertEqual(calls, [[]])
 
+    def test_grok_limits_reaches_its_module(self):
+        calls = []
+        stub = mock.Mock(command=lambda argv: calls.append(argv) or 7)
+        with mock.patch.dict(sys.modules, {"mcpbar_grok": stub}):
+            self.assertEqual(mcpbar.main(["grok-limits"]), 7)
+        self.assertEqual(calls, [[]])
+
     def test_new_words_are_listed_in_the_usage_text(self):
-        for word in ("usage", "claude-reset-credit", "codex-reset-credit", "antigravity-limits"):
+        for word in ("usage", "claude-reset-credit", "codex-reset-credit", "antigravity-limits",
+                     "grok-limits"):
             self.assertRegex(mcpbar.__doc__, r"(?m)^    %s\b" % word)

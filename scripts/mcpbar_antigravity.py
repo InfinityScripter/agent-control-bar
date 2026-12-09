@@ -93,23 +93,23 @@ def find_agy():
     return shutil.which("agy") or ""
 
 
-def run_agy_usage(binary, timeout=None):
-    """Один запуск `agy usage --json` → (код выхода или None при таймауте, stdout, stderr).
+def run_cli(argv, timeout):
+    """Один запуск чужого CLI → (код выхода или None при таймауте, stdout, stderr). Общий для
+    `agy usage` и `grok usage` (mcpbar_grok.py): остановка группы и сбор вывода у них одни.
 
-    Вывод собирается во временные файлы, а не в пайпы: потомок agy, который унаследовал stdout и
+    Вывод собирается во временные файлы, а не в пайпы: потомок, который унаследовал stdout и
     живёт дольше родителя, держал бы чтение пайпа до своего конца. Файлы безымянные и исчезают
-    при закрытии — напечатанное agy нигде не остаётся.
+    при закрытии — напечатанное нигде не остаётся.
     """
-    timeout = AGY_TIMEOUT if timeout is None else timeout
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
-        process = subprocess.Popen([binary, "--log-file", os.devnull, "usage", "--json"],
-                                   stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
                                    start_new_session=True)
         try:
             code = process.wait(timeout)
         except subprocess.TimeoutExpired:
             # Своя группа процессов (start_new_session) позволяет остановить и потомков. После
-            # обычного выхода группу не трогаем: у agy в ней может идти автообновление.
+            # обычного выхода группу не трогаем: у agy в ней может идти автообновление, у grok —
+            # его фоновая служба.
             for stop in (signal.SIGTERM, signal.SIGKILL):
                 try:
                     os.killpg(process.pid, stop)
@@ -123,9 +123,15 @@ def run_agy_usage(binary, timeout=None):
                     pass
             return None, b"", b""
         out.seek(0)
-        # Хвост, а не начало: причину agy печатает последней, после любых предупреждений.
+        # Хвост, а не начало: причину CLI печатает последней, после любых предупреждений.
         err.seek(max(0, os.fstat(err.fileno()).st_size - AGY_STDERR_LIMIT))
         return code, out.read(AGY_STDOUT_LIMIT + 1), err.read(AGY_STDERR_LIMIT)
+
+
+def run_agy_usage(binary, timeout=None):
+    """Один запуск `agy usage --json`. AGY_TIMEOUT читается при вызове: тесты его подменяют."""
+    return run_cli([binary, "--log-file", os.devnull, "usage", "--json"],
+                   AGY_TIMEOUT if timeout is None else timeout)
 
 
 def agy_json(stdout):

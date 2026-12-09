@@ -40,6 +40,15 @@ the switch that stops it.
   agy prints is saved, and a quota name containing `@` is replaced, so an account e-mail never
   reaches disk. Switch **Antigravity limits** off in Settings → General → Antigravity and the
   app never starts agy for this.
+- **Grok's plan limit — the app does not ask for it yet.** The bundled script has a command,
+  `mcpbar.py grok-limits`, that runs `grok usage --json` (xAI's Grok Build CLI), but nothing in
+  the app starts it in this version; it runs only if you run it yourself. When it runs, Grok's
+  own background service makes the request to xAI under its own sign-in. The script does not read
+  `~/.grok/auth.json` or any other Grok credential and contacts no host itself. From the answer
+  it keeps the plan name, the limit's period, its percentage and its reset time in
+  `grok/limits.json`, and how the run ended, as a fixed category, in `grok/limits-status.json`.
+  Nothing else grok prints is saved, and a plan name containing `@` is left out, so an account
+  e-mail never reaches disk.
 - **Redeeming a banked reset credit — only when you press Use / Use reset in the Usage window
   and confirm.** It spends one credit on your account and cannot be undone; the app never
   redeems anything on its own. For Claude the app sends one
@@ -248,6 +257,8 @@ Everything of its own lives under `~/.claude/control-bar/`. The complete list:
   `codex/limits-status.json` and `antigravity/limits-status.json` record how each provider's latest
   poll ended, when, and a short reason. The Codex and Antigravity reasons are fixed categories. These status files never contain tokens
   or raw responses; the panel reads them to explain why figures stopped updating.
+  `grok/limits.json` and `grok/limits-status.json` hold the same for Grok's plan limit, but exist
+  only if you ran `mcpbar.py grok-limits` yourself: the app does not create or read them yet.
 - **Account details and reset credits:** `account.json` and `codex/account.json` — plan, account
   e-mail, extra limit rows, the monthly spend percentage and banked reset credits (for Claude
   including grant ids; for Codex also the time the e-mail was last asked for). When you redeem a
