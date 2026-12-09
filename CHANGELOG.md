@@ -9,6 +9,13 @@ from, and are kept so the history reads continuously.
 
 ## [Unreleased]
 
+### Changed
+- Antigravity's limit tiles are named by model family and window, such as **Gemini · 5-hour** or **Claude & GPT (shared) · Weekly**, following the rules T3 Code uses for the same quotas. A quota whose family the app does not recognize keeps the name Antigravity reports. A `weekly` quota now has a known length, so its pace can be drawn.
+
+### Fixed
+- An Antigravity quota you have not used yet no longer shows a reset time that moves forward with every check.
+- On Codex's Free and Go plans, the first limit is read as a 30-day window when Codex does not report its length, so the panel labels it **30 days** and draws its pace instead of calling it **Session**.
+
 ## [0.32.0] - 2026-12-09
 
 ### Added

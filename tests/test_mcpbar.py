@@ -2398,6 +2398,53 @@ class CodexLimits(unittest.TestCase):
                                   for w in record["windows"]], expected)
                 self.assertTrue(all(w["resets_at"] >= 1_800_000_000 for w in record["windows"]))
 
+    def test_free_and_go_primary_without_a_length_is_a_month(self):
+        """T3 Code (codexUsageLimits.ts): у Free и Go первое окно — месяц, и Codex может не
+        назвать его длину. Без неё панель подписала бы месячный лимит как «Session» без темпа."""
+        def lengths(record):
+            return [(w["pool"], w["kind"], w.get("window_minutes")) for w in record["windows"]]
+
+        for plan, expected in (("free", 43200), ("go", 43200), ("plus", None), ("Free", None), (None, None)):
+            with self.subTest(plan=plan):
+                api = {"limitId": "codex", "primary": {"usedPercent": 24, "resetsAt": 1_800_000_000},
+                       "secondary": {"usedPercent": 5}}
+                rollout = {"primary": {"used_percent": 24}, "secondary": {"used_percent": 5}}
+                if plan:
+                    api["planType"], rollout["plan_type"] = plan, plan
+                want = [("codex", "primary", expected), ("codex", "secondary", None)]
+                for reply in ({"rateLimitsByLimitId": {"codex": api}}, {"rateLimits": api}):
+                    self.assertEqual(lengths(mcpbar_codex.codex_limits_record(
+                        reply, now=1_789_000_000, source="app-server")), want)
+                self.assertEqual(lengths(mcpbar_codex.codex_limits_record(rollout, ts=1_789_000_000)), want)
+        # Длина, которую Codex назвал сам, остаётся его длиной.
+        self.assertEqual(lengths(mcpbar_codex.codex_limits_record({"rateLimits": {
+            "planType": "free", "primary": {"usedPercent": 24, "windowDurationMins": 10080}}},
+            now=1_789_000_000, source="app-server")), [("codex", "primary", 10080)])
+        # Резервный пул — не первое окно тарифа: его длину никто не называл, и месяц ему не приписан.
+        self.assertEqual(lengths(mcpbar_codex.codex_limits_record(
+            {"primary": {"used_percent": 96}, "plan_type": "free"}, ts=1_789_000_000, model="gpt-reserve")),
+            [("reserve", "primary", None)])
+        self.assertEqual(lengths(mcpbar_codex.codex_limits_record({"rateLimitsByLimitId": {
+            "codex": {"planType": "go", "primary": {"usedPercent": 1}},
+            "base_model_inference": {"limitName": "gpt-reserve", "planType": "go",
+                                     "primary": {"usedPercent": 8}}}},
+            now=1_789_000_000, source="app-server")),
+            [("codex", "primary", 43200), ("reserve", "primary", None)])
+
+    def test_free_plan_month_reaches_the_file_on_both_paths(self):
+        self.rollout("rollout-free.jsonl", [self.token_count({"used_percent": 40}, plan="free")])
+        mcpbar_codex.fetch_codex_limits()
+        written = mcpbar.read_json(mcpbar_codex.CODEX_LIMITS)
+        self.assertEqual((written["source"], written["plan"]), ("rollout", "free"))
+        self.assertEqual([(w["used_percentage"], w["window_minutes"]) for w in written["windows"]], [(40, 43200)])
+        self.rpc_mock.return_value = ({"rateLimitsByLimitId": {"codex": {
+            "limitId": "codex", "planType": "go", "primary": {"usedPercent": 7}, "secondary": None}}}, None)
+        with mock.patch.object(mcpbar_codex.time, "time", return_value=1_792_575_900):
+            mcpbar_codex.fetch_codex_limits()
+        written = mcpbar.read_json(mcpbar_codex.CODEX_LIMITS)
+        self.assertEqual((written["source"], written["plan"]), ("app-server", "go"))
+        self.assertEqual([(w["used_percentage"], w["window_minutes"]) for w in written["windows"]], [(7, 43200)])
+
     def test_failed_api_keeps_newer_authoritative_cache_and_safe_status(self):
         self.rollout("rollout-older.jsonl", [self.token_count({"used_percent": 96})])
         mcpbar_codex.secure_codex_root()

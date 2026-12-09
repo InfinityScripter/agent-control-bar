@@ -127,7 +127,8 @@ class FetchAntigravityLimits(AntigravityCase):
             self.assertEqual(json.load(fh), ["--log-file", "/dev/null", "usage", "--json"])
         with open(self.limits) as fh:
             self.assertEqual(json.load(fh), {"ts": NOW, "source": "agy-usage", "windows": [
-                {"kind": "gemini-pro", "name": "Gemini Pro", "used_percentage": 20,
+                # Корзина семейства Gemini с пятичасовым окном называется по правилу T3 Code.
+                {"kind": "gemini-pro", "name": "Gemini · 5-hour", "used_percentage": 20,
                  "resets_at": FIVE_HOURS_LATER, "window_minutes": 300},
                 {"kind": "flash", "name": "Flash", "used_percentage": 50,
                  "resets_at": WEEK_LATER, "window_minutes": 10080},
@@ -444,13 +445,92 @@ class AntigravityRecord(unittest.TestCase):
     def test_window_strings_become_minutes_only_when_certain(self):
         for value, expected in (("5h0m0s", 300), ("168h0m0s", 10080), ("PT5H", 300), ("P7D", 10080),
                                 ("5h", 300), ("7d", 10080), ("5 hours", 300), ("90m", 90),
-                                ("2 weeks", 20160), ("PT90M", 90),
-                                ("weekly", None), ("90s", None), ("1m30s", None), ("0h0m0s", None),
+                                ("2 weeks", 20160), ("PT90M", 90), ("weekly", 10080),
+                                ("Weekly", None), ("90s", None), ("1m30s", None), ("0h0m0s", None),
                                 ("P", None), ("", None), (None, None), (300, None)):
             with self.subTest(value=value):
                 self.assertEqual(mcpbar_antigravity.window_minutes(value), expected)
         # Неоднозначное окно не попадает в файл вовсе, а не попадает туда нулём.
-        self.assertNotIn("window_minutes", self.windows([bucket("Pro", 0.5, window="weekly")])[0])
+        self.assertNotIn("window_minutes", self.windows([bucket("Pro", 0.5, window="90s")])[0])
+
+    def test_known_families_name_their_five_hour_and_weekly_tiles(self):
+        # Форма корзин — та, что T3 Code читает у того же сервиса Google: id с приставкой
+        # семейства, окно «5h» или «weekly».
+        windows = self.windows(None, groups=[
+            {"name": "Gemini models", "buckets": [
+                bucket("Requests", 0.8, id="gemini-pro-5h", window="5h"),
+                bucket("Requests", 0.5, id="gemini-pro-weekly", window="weekly"),
+                bucket("Daily cap", 0.5, id="gemini-pro-daily", window="24h"),
+            ]},
+            {"name": "Argon tier", "buckets": [bucket("A", 0.5, id="gemini-argon-5h", window="5h0m0s")]},
+            # Имя группы с e-mail не попадает в подпись: вместо него слово семейства.
+            {"name": "someone@example.com", "buckets": [
+                bucket("C", 0.5, id="gemini-carbon-weekly", window="168h0m0s")]},
+            {"name": "Third party", "buckets": [bucket("X", 0.5, id="3p-weekly", window="weekly")]},
+            {"name": "Mystery", "buckets": [bucket("Mystery Pro", 0.5, id="other-5h", window="5h")]},
+            {"name": "G" * 60, "buckets": [bucket("L", 0.5, id="gemini-argon-weekly", window="weekly")]},
+        ])
+        self.assertEqual([(w["kind"], w["name"], w.get("window_minutes")) for w in windows], [
+            ("gemini-pro-5h", "Gemini · 5-hour", 300),
+            ("gemini-pro-weekly", "Gemini · Weekly", 10080),
+            # Окно другой длины: семейство известно, но подписи «5-hour»/«Weekly» ему не подходят.
+            ("gemini-pro-daily", "Daily cap", 1440),
+            ("gemini-argon-5h", "Argon tier · 5-hour", 300),
+            ("gemini-carbon-weekly", "Gemini Carbon · Weekly", 10080),
+            ("3p-weekly", "Claude & GPT (shared) · Weekly", 10080),
+            # Незнакомая приставка: имя корзины остаётся каким было.
+            ("other-5h", "Mystery Pro", 300),
+            ("gemini-argon-weekly", "G" * 31 + " · Weekly", 10080),
+        ])
+        for window in windows:
+            self.assertLessEqual(len(window["name"]), mcpbar_antigravity.NAME_LIMIT)
+
+    def test_a_second_bucket_of_one_family_and_window_keeps_its_own_name(self):
+        windows = self.windows([
+            bucket("Pro", 0.5, id="gemini-pro-5h", window="5h"),
+            bucket("Flash", 0.5, id="gemini-flash-5h", window="5h"),
+            bucket("Gemini · 5-hour", 0.5, id="gemini-lite-5h", window="5h"),
+        ])
+        self.assertEqual([w["name"] for w in windows],
+                         ["Gemini · 5-hour", "Flash", "Gemini · Gemini · 5-hour"])
+
+    def test_untouched_quota_has_no_reset(self):
+        five_hours, week = 300 * 60, 10080 * 60
+
+        def stamp(epoch):
+            return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
+
+        table = [
+            # (подпись, остаток, окно, срок сброса, остаётся ли он в файле)
+            ("untouched 5h", 1, "5h", NOW + five_hours, False),
+            ("untouched weekly", 1, "weekly", NOW + week, False),
+            ("untouched, float32 noise", 1.0000001, "5h", NOW + five_hours, False),
+            ("untouched, a minute late", 1, "5h", NOW + five_hours + 60, False),
+            ("untouched, a minute early", 1, "5h", NOW + five_hours - 60, False),
+            ("full, but the reset is a real one", 1, "5h", NOW + five_hours - 61, True),
+            ("full, reset later than a fresh window", 1, "5h", NOW + five_hours + 61, True),
+            ("touched", 0.9, "5h", NOW + five_hours, True),
+            ("almost full", 0.999, "5h", NOW + five_hours, True),
+            ("no window length", 1, None, NOW + five_hours, True),
+            ("unreadable window length", 1, "90s", NOW + five_hours, True),
+        ]
+        for label, fraction, window, reset, kept in table:
+            with self.subTest(label):
+                fields = {"reset_time": stamp(reset)}
+                if window is not None:
+                    fields["window"] = window
+                found = self.windows([bucket("Pro", fraction, **fields)])[0]
+                self.assertEqual(found.get("resets_at"), reset if kept else None)
+                self.assertEqual("resets_at" in found, kept)
+        # T3 Code оставляет срок корзине с описанием: описание значит, что сервер сказал о ней
+        # что-то своё, и срок может быть настоящим.
+        described = self.windows([bucket("Pro", 1, window="5h", reset_time=stamp(NOW + five_hours),
+                                         description="Resets every 5 hours")])[0]
+        self.assertEqual(described["resets_at"], NOW + five_hours)
+        # Пустое описание — то же, что его нет: сервис пустое поле не присылает вовсе.
+        blank = self.windows([bucket("Pro", 1, window="5h", reset_time=stamp(NOW + five_hours),
+                                     description="")])[0]
+        self.assertNotIn("resets_at", blank)
 
     def test_reset_time_needs_a_zone_and_the_future(self):
         windows = self.windows([

@@ -315,6 +315,10 @@ def codex_pool(model):
 # просто начали бы меняться местами от опроса к опросу.
 CODEX_WINDOW_KINDS = ("primary", "secondary")
 CODEX_WINDOW_ORDER = {kind: at for at, kind in enumerate(CODEX_WINDOW_KINDS)}
+# Правило T3 Code (codexUsageLimits.ts): у этих тарифов первое окно — месяц, а его длину Codex
+# может не назвать. Без неё панель подписала бы месячный лимит как «Session» и не нарисовала темп.
+CODEX_MONTHLY_PLANS = ("free", "go")
+CODEX_MONTH_MINUTES = 30 * 24 * 60
 
 
 def codex_limits_record(snapshot, ts=None, now=None, model=None, source="rollout"):
@@ -355,15 +359,20 @@ def codex_limits_record(snapshot, ts=None, now=None, model=None, source="rollout
                 snapshots.append(("reserve", limit))
     windows, plan = [], None
     for pool, limit in snapshots:
+        value = limit.get("planType" if source == "app-server" else "plan_type")
+        own_plan = value.strip() if isinstance(value, str) else ""
         for kind in CODEX_WINDOW_KINDS:
             window = codex_window(limit.get(kind), kind, base=stamp)
             if window:
                 window["pool"] = pool
                 window["ts"] = stamp
+                # Только обычный пул: резервное окно — не первое окно тарифа.
+                if (kind == "primary" and pool == "codex" and "window_minutes" not in window
+                        and own_plan in CODEX_MONTHLY_PLANS):
+                    window["window_minutes"] = CODEX_MONTH_MINUTES
                 windows.append(window)
-        value = limit.get("planType" if source == "app-server" else "plan_type")
-        if plan is None and isinstance(value, str) and value.strip():
-            plan = value.strip()
+        if plan is None and own_plan:
+            plan = own_plan
     if not windows:
         return None
     record = {"ts": stamp, "source": source, "windows": windows}
