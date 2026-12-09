@@ -26,6 +26,13 @@ private struct ProviderHeaderMark: View {
                 .scaledToFit()
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
+        } else {
+            // A provider without a logo of its own (Antigravity) still needs a mark beside its
+            // name: the strip tells providers apart by it. Its glyph is the one its session rows use.
+            Image(systemName: Provider.named(provider).glyph)
+                .font(.system(size: size * 0.8, weight: .medium))
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
         }
     }
 }
@@ -135,16 +142,12 @@ struct PanelView: View {
         // reading, and the block is what says how far from the truth they have drifted.
         if let notice = store.snapshot.limitsNotice { limitsNoticeBlock(notice) }
         if let notice = store.snapshot.codexLimitsNotice { limitsNoticeBlock(notice) }
+        if let notice = store.snapshot.antigravityLimitsNotice { limitsNoticeBlock(notice) }
         let groups = store.snapshot.limitGroups
         if groups.isEmpty && !store.snapshot.limitsNote.isEmpty {
-            Text(store.snapshot.limitsNote)
+            well(Text(store.snapshot.limitsNote)
                 .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 9)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(PanelTheme.wellFill(scheme)))
+                .foregroundStyle(.secondary))
         } else if groups.count == 1, let only = groups.first {
             // One provider needs no switcher and no second name to be told apart from — with one
             // exception. A Claude-only strip is what most installs have always seen and keeps its
@@ -166,7 +169,38 @@ struct PanelView: View {
         }
     }
 
+    @ViewBuilder
     private func limitsNoticeBlock(_ notice: PanelLimitsNotice) -> some View {
+        if notice.calm {
+            // A lasting state, not a failure: drawn like the empty strip, because an orange
+            // warning that never goes away teaches the reader to ignore the real ones.
+            well(VStack(alignment: .leading, spacing: 3) {
+                Text(notice.title)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Text(notice.hint)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            })
+            .padding(.bottom, 7)
+        } else {
+            warningNoticeBlock(notice)
+        }
+    }
+
+    /// The grey well of the empty strip, shared with the calm notice so the two stay one kind of
+    /// line. AntigravityLimits.noticeHeight is measured against these paddings.
+    private func well(_ content: some View) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(PanelTheme.wellFill(scheme)))
+    }
+
+    private func warningNoticeBlock(_ notice: PanelLimitsNotice) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             PanelNotice(glyph: "exclamationmark.triangle", text: notice.title)
             Text(notice.hint)
@@ -329,12 +363,13 @@ struct PanelView: View {
     private var footer: some View {
         // Two providers' ages ("Claude 1d ago · Codex just now") are wider than the room the
         // buttons leave in 300pt and would be cut to "Claude 1d ago · Co…", so that line gets a row
-        // of its own. One provider keeps its short line beside the buttons.
+        // of its own. One provider keeps its short line beside the buttons. A third provider's age
+        // goes on a second line (LimitsNote.footer), which panelStripExtra reserves.
         let stacked = store.snapshot.visibility.limits && store.snapshot.limitGroups.count > 1
         let note = Text(!store.snapshot.visibility.limits || store.snapshot.limitGroups.isEmpty ? "" : store.snapshot.limitsNote)
             .font(.system(size: 10.5))
             .foregroundStyle(.tertiary)
-            .lineLimit(1)
+            .lineLimit(2)
         VStack(alignment: .leading, spacing: 5) {
             if stacked { note }
             HStack(spacing: 8) {

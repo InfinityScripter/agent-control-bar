@@ -38,6 +38,7 @@ final class SettingsStore: ObservableObject {
         let newerVersion: String?
         let updateOffer: UpdateOffer
         let limitsPollStatus: String
+        let antigravityPollStatus: String
         let serviceAccounts: [ServiceUsageBoard.Account]
         let hiddenServices: Set<ModelService>
         let notificationsDenied: Bool
@@ -54,6 +55,7 @@ final class SettingsStore: ObservableObject {
                         updateChecking: updateChecking, updateCheckedAt: updateCheckedAt,
                         updateProblem: updateProblem, newerVersion: newerVersion,
                         updateOffer: updateOffer, limitsPollStatus: limitsPollStatus,
+                        antigravityPollStatus: antigravityPollStatus,
                         serviceAccounts: ServiceUsageBoard.services.map { serviceAccount($0) },
                         hiddenServices: controller?.hiddenModelServices ?? [], notificationsDenied: notificationsDenied)
         guard next != live else { return }
@@ -108,6 +110,23 @@ final class SettingsStore: ObservableObject {
     }
     var codexLimits: Binding<Bool> {
         bind({ $0.codexLimits }, { $0.applyCodexLimits($1) }, or: true)
+    }
+    var antigravityLimits: Binding<Bool> {
+        bind({ $0.antigravityLimits }, { controller, on in
+            // Turning an Antigravity source on is a newer decision than an old hide of it — and
+            // first, so the check the switch starts sees Antigravity shown.
+            if on { controller.subscriptionSelection.clearHide(.antigravity, defaults: .standard) }
+            controller.applyAntigravityLimits(on)
+        }, or: true)
+    }
+    /// How the last `agy usage` check ended, under its switch: "Last check: ok · 4 min ago" or
+    /// "Last check 4 min ago: <why>". Empty until the script has written a status.
+    var antigravityPollStatus: String {
+        guard let controller else { return "" }
+        return LimitsStatus.antigravityPollLine(
+            controller.antigravityLimitsStatus,
+            polledAge: StatusController.age(of: controller.antigravityLimitsStatus?.ts ?? 0,
+                                            now: Date().timeIntervalSince1970))
     }
     var resetOdds: Binding<Bool> {
         bind({ $0.resetOddsOn }, { $0.applyResetOdds($1) }, or: true)
@@ -353,6 +372,17 @@ extension StatusController {
         if on { pollCodexLimits(now: Date().timeIntervalSince1970) }
         loadCodexLimits()
         renderMenuBar(now: Date().timeIntervalSince1970)
+        refreshCounts()
+    }
+
+    /// Off drops the figures and stops starting agy. On asks at once (`force`): the answer is what
+    /// the click was for, and the panel's five-minute pause is about opens, not about this.
+    func applyAntigravityLimits(_ on: Bool) {
+        antigravityLimits = on
+        UserDefaults.standard.set(on, forKey: "antigravityLimits")
+        antigravityLimitsMTime = nil
+        if on { pollAntigravityLimits(now: Date().timeIntervalSince1970, force: true) }
+        loadAntigravityLimits()
         refreshCounts()
     }
 

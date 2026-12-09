@@ -42,8 +42,8 @@ extension StatusController {
         }
     }
 
-    /// Both Codex files are read on the same stat-per-tick gate as the Claude one above; the gate
-    /// and what its three answers mean are in Sources/Model/StateFileGate.swift.
+    /// The Codex and Antigravity files are read on the same stat-per-tick gate as the Claude one
+    /// above; the gate and what its three answers mean are in Sources/Model/StateFileGate.swift.
     func codexStateFile(at name: String, gate: inout Date?) -> StateFileLook {
         StateFileLook.at((root as NSString).appendingPathComponent(name), gate: &gate)
     }
@@ -69,6 +69,31 @@ extension StatusController {
         case .missing: codexLimitsStatus = nil
         case .unchanged: break
         case .changed(let object): codexLimitsStatus = LimitsStatus(json: object)
+        }
+    }
+
+    /// antigravity/limits.json, on the same gate. Off drops the figures, as for Codex: the file
+    /// outlives the switch. So does a missing agy: nothing will ask again, and the last figures
+    /// would stay on screen as if current. The gate is cleared so the file is read again once agy
+    /// is back, which no switch announces.
+    func loadAntigravityLimits() {
+        guard antigravityLimits, antigravityInstalled else {
+            antigravityWindows = nil
+            antigravityLimitsMTime = nil
+            return
+        }
+        switch codexStateFile(at: "antigravity/limits.json", gate: &antigravityLimitsMTime) {
+        case .missing: antigravityWindows = nil
+        case .unchanged: break
+        case .changed(let object): antigravityWindows = LimitsSet(antigravity: object)
+        }
+    }
+
+    func loadAntigravityLimitsStatus() {
+        switch codexStateFile(at: "antigravity/limits-status.json", gate: &antigravityLimitsStatusMTime) {
+        case .missing: antigravityLimitsStatus = nil
+        case .unchanged: break
+        case .changed(let object): antigravityLimitsStatus = LimitsStatus(json: object)
         }
     }
 
@@ -129,6 +154,8 @@ extension StatusController {
         pollLimitsIfRolledOver(now: now)
         loadCodexLimits()
         loadCodexLimitsStatus()
+        loadAntigravityLimits()
+        loadAntigravityLimitsStatus()
         // The panel's rows need the plan the account sidecars carry (Codex Free and Go name a
         // slot without a length by it), also before the Usage window has ever opened.
         usage.files.reloadAccounts(root: root)
@@ -145,9 +172,10 @@ extension StatusController {
         refreshCounts()
     }
 
-    /// The panel's limits: both agents' figures minus whichever the agent setting leaves out.
+    /// The panel's limits: every agent's figures minus whichever the agent setting leaves out.
     var limitsBoard: LimitsBoard {
-        agentDisplay.limits(claude: limits?.set, codex: codexWindows, forBar: false)
+        agentDisplay.limits(claude: limits?.set, codex: codexWindows, antigravity: antigravityWindows,
+                            forBar: false)
     }
 
     // Refresh `sessions` from the state directories; SessionBoard re-parses only the files whose

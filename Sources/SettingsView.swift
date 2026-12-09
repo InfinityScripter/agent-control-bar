@@ -309,6 +309,12 @@ private struct GeneralSettings: View {
                 Text("Move the app to Applications to enable Antigravity terminal hooks.")
             }
             if let error = store.antigravityHookError { Text(error).font(.footnote) }
+            Toggle("Antigravity limits", isOn: store.antigravityLimits)
+            if !store.antigravityPollStatus.isEmpty {
+                Text(store.antigravityPollStatus)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         } header: {
             Text("Antigravity")
         } footer: {
@@ -320,7 +326,11 @@ private struct GeneralSettings: View {
         + "status, read-only. Terminal sessions add hooks to ~/.gemini/config/hooks.json under the "
         + "key agent-control-bar; agy sessions already running appear after agy restarts. Terminal "
         + "sessions are experimental and not yet tested with a live agy run. Other Antigravity apps "
-        + "that read the same file report their sessions here too."
+        + "that read the same file report their sessions here too.\n\n"
+        + "Runs agy usage every 15 minutes, and when the panel opens if the last check is over 5 "
+        + "minutes old, using agy's own sign-in. Each check starts agy, which may report its own "
+        + "usage to Google. Only quota names, percentages and reset times are kept; nothing else agy "
+        + "prints is saved."
 
     private func serviceAccountRow(_ service: ModelService) -> some View {
         let account = store.serviceAccount(service)

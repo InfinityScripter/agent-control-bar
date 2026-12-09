@@ -68,9 +68,10 @@ struct MenuBarAgent {
                 // A selected service can run inside another agent, such as Z.ai in Claude Code.
                 guard display.inBar(provider.id) || !own.isEmpty else { return nil }
             } else {
-                // An agent outside Provider.all has no limit bars and no pet, so it has nothing to
-                // draw at rest and a resting slot would be a bare glyph that reads as a stray
-                // pointer. It appears only while it needs the icon.
+                // An agent outside Provider.all has no limit bars in the menu bar (Antigravity's
+                // figures live in the panel only) and no pet, so it has nothing to draw at rest and
+                // a resting slot would be a bare glyph that reads as a stray pointer. It appears
+                // only while it needs the icon.
                 guard own.contains(where: { isActiveState($0.eff) }) else { return nil }
             }
             let lead = board.lead(for: [provider.id], hiding: display.hiddenServices)

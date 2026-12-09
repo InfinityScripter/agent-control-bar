@@ -182,12 +182,12 @@ enum LimitPace {
     case under
 }
 
-/// One provider's limits, whatever shape its plan gives them. Both files the app reads
-/// (`limits.json`, `codex/limits.json`) land here, so the panel, the strip and the icon have one
-/// type to draw and one place where "this window is stale" is decided.
+/// One provider's limits, whatever shape its plan gives them. Every limits file the app reads
+/// (`limits.json`, `codex/limits.json`, `antigravity/limits.json`) lands here, so the panel, the
+/// strip and the icon have one type to draw and one place where "this window is stale" is decided.
 struct LimitsSet: Equatable {
-    /// "claude" or "codex" — a string rather than an enum for the same reason every other status
-    /// in this app is one: the value comes out of a JSON file that a script writes.
+    /// "claude", "codex" or "antigravity" — a string rather than an enum for the same reason every
+    /// other status in this app is one: the value comes out of a JSON file that a script writes.
     let provider: String
     let windows: [NamedWindow]
     let source: String

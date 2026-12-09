@@ -213,7 +213,7 @@ final class PanelStore: ObservableObject {
 /// at once wants both rows on screen, someone who mostly uses one wants the figures big and the
 /// other provider one click away. With a single provider the two look identical — there is
 /// nothing to stack and nothing to switch between — so the setting only starts to mean anything
-/// once Codex has figures of its own.
+/// once a second provider has figures of its own.
 enum PanelLimitsLayout: String, CaseIterable, Identifiable {
     case rows, switcher
 
@@ -221,7 +221,7 @@ enum PanelLimitsLayout: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .rows:     return "Two rows"
+        case .rows:     return "Rows"
         case .switcher: return "Switcher"
         }
     }
@@ -229,11 +229,11 @@ enum PanelLimitsLayout: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .rows:
-            return "Both providers at once, one row each. Everything is on screen; the strip is"
-                + " twice as tall."
+            return "Every provider at once, one row each. Everything is on screen; the strip"
+                + " grows by a row for each."
         case .switcher:
             return "One provider at a time, picked at the top of the strip. The figures get the"
-                + " full width; the other provider is one click away."
+                + " full width; every other provider is one click away."
         }
     }
 }
@@ -241,8 +241,8 @@ enum PanelLimitsLayout: String, CaseIterable, Identifiable {
 /// One provider's windows, with the two things a header has to say about them: when the first of
 /// them resets, and how old the figures are.
 struct PanelLimitGroup: Equatable, Identifiable {
-    /// "claude" or "codex" — also what the switcher stores, so the pick survives a provider
-    /// having no figures for a while rather than jumping to the other one for good.
+    /// "claude", "codex" or "antigravity" — also what the switcher stores, so the pick survives a
+    /// provider having no figures for a while rather than jumping to another one for good.
     let provider: String
     let title: String
     /// The SF Symbol beside the name. Providers are told apart by glyph everywhere in the panel.
@@ -266,8 +266,13 @@ struct PanelLimitGroup: Equatable, Identifiable {
     var id: String { provider }
 
     var tip: String {
-        let origin = provider == Provider.codex.id
-            ? (source == "app-server" ? "from Codex account limits" : "from a Codex session snapshot") : nil
+        let origin: String?
+        switch provider {
+        case Provider.codex.id:
+            origin = source == "app-server" ? "from Codex account limits" : "from a Codex session snapshot"
+        case Provider.antigravity.id: origin = "from agy usage"
+        default: origin = nil
+        }
         return [title, plan, "measured " + age, origin, earlyReset].compactMap { $0 }.joined(separator: " · ")
     }
 }
@@ -327,6 +332,9 @@ struct PanelSnapshot: Equatable {
     /// the backend is too old to say.
     var limitsNotice: PanelLimitsNotice?
     var codexLimitsNotice: PanelLimitsNotice?
+    /// Why `agy usage` brought no figures. For a Mac outside Antigravity's regions this is there
+    /// for good, so it can be calm rather than a warning; see PanelLimitsNotice.calm.
+    var antigravityLimitsNotice: PanelLimitsNotice?
     /// How the strip stacks the groups, and which one the switcher is showing — the remembered
     /// pick already resolved against the groups there are, see LimitsBoard.showing.
     var limitsLayout: PanelLimitsLayout = .rows
@@ -434,6 +442,8 @@ struct PanelLimitsNotice: Equatable {
     let title: String
     let hint: String
     let offerSignIn: Bool
+    /// Drawn as a grey line like the empty strip instead of the orange block; see LimitsNotice.calm.
+    var calm = false
 }
 
 /// What the row cannot carry, shown when the row is expanded: the same blocks the hover card drew.
@@ -621,6 +631,7 @@ extension PanelSnapshot {
         (limitGroups, limitsNote) = c.panelLimitGroups(now: now)
         limitsNotice = c.panelLimitsNotice(now: now)
         codexLimitsNotice = c.panelLimitsNotice(now: now, provider: "codex")
+        antigravityLimitsNotice = c.panelLimitsNotice(now: now, provider: Provider.antigravity.id)
         limitsLayout = c.limitsLayout
         limitsProvider = LimitsBoard.showing(c.limitsProvider, among: limitGroups.map(\.provider))
             ?? c.limitsProvider

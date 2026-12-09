@@ -64,6 +64,8 @@ extension StatusController {
         // five-minute timer alone let the panel open on figures up to ten minutes old. pollLimits
         // keeps a burst of opens down to one request.
         pollLimits()
+        // Its own five-minute pause rather than the minute: every check starts agy whole.
+        pollAntigravityLimits(now: Date().timeIntervalSince1970)
         checkForUpdate()          // refreshes the update cache for next open (gated to once a day)
         fetchResetOddsIfDue()
         // The verdict from launch is not good enough for the one person looking at an empty tab,
@@ -246,15 +248,17 @@ extension StatusController {
         if snapshot.visibility.limits {
             // The note already starts with "Limits" when one provider has figures ("Limits · 3 min
             // ago"); prefixing it again printed "Limits — Limits · …".
-            let note = snapshot.limitsNote
+            // One line here: three providers' ages break into two in the panel's footer.
+            let note = snapshot.limitsNote.replacingOccurrences(of: "\n", with: " · ")
             let header = note.hasPrefix("Limits") ? note : (note.isEmpty ? "Limits" : "Limits — " + note)
             lines.append(header
                 + (snapshot.limitGroups.count > 1 ? "  [\(snapshot.limitsLayout.rawValue)]" : ""))
             // The status blocks the strip draws above itself: the dump is where a failed poll has
             // to be checked from, and it used to drop them.
-            for notice in [snapshot.limitsNotice, snapshot.codexLimitsNotice].compactMap({ $0 }) {
+            for notice in [snapshot.limitsNotice, snapshot.codexLimitsNotice, snapshot.antigravityLimitsNotice]
+                .compactMap({ $0 }) {
                 lines.append("  [notice] \(notice.title) — \(notice.hint)"
-                    + (notice.offerSignIn ? "  [sign in]" : ""))
+                    + (notice.offerSignIn ? "  [sign in]" : "") + (notice.calm ? "  [calm]" : ""))
             }
             let showing = snapshot.limitsProvider
             for group in snapshot.limitGroups {
