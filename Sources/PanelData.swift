@@ -114,7 +114,15 @@ extension StatusController {
         return LimitsStrip(LimitsStripInputs(now: now, board: limitsBoard, accounts: usage.files.accounts,
                                              switcher: limitsLayout == .switcher, pick: limitsProvider,
                                              calm: panelCalmRows(now: now), emptyNote: panelLimitsEmptyNote(now: now),
-                                             earlyReset: earlyReset))
+                                             earlyReset: earlyReset, maxHeight: panelStripRoom(now: now)))
+    }
+
+    /// The most the strip may take before it goes behind the switcher: the screen less the
+    /// panel's chrome, the list's minimum and everything else above the list.
+    private func panelStripRoom(now: Double) -> CGFloat {
+        let screen = statusItem.button?.window?.screen ?? NSScreen.main
+        return (screen?.visibleFrame.height ?? 600) - Self.panelChromeHeight - PanelTheme.minContentHeight
+            - panelStripExtra(strip: LimitsStrip(), now: now)
     }
 
     /// Why the strip has no figures; drawn only while no provider has any.
@@ -132,6 +140,15 @@ extension StatusController {
                 if limitsNotice(now: now, provider: Provider.antigravity.id) != nil { return "" }
                 return AntigravityLimits.emptyStripText(enabled: antigravityLimits, installed: antigravityInstalled)
             }
+            // The same for the limits-only agents, which are in the panel only with their switch
+            // on and their app found. An empty one says nothing: it is hidden, not missing data.
+            for provider in Provider.limitsOnly.map(\.id) where agentDisplay.inPanel(provider) {
+                if limitsNotice(now: now, provider: provider) != nil
+                    || LimitsStatus.hides(slowLimits[provider]?.status, provider: provider) { return "" }
+                return provider == Provider.grok.id
+                    ? GrokLimits.emptyStripText(enabled: grokLimits, installed: grokInstalled)
+                    : OpenCodeLimits.emptyStripText(enabled: opencodeLimits, installed: opencodeInstalled)
+            }
             return panelAccountUsage.isEmpty ? "No visible account limits" : ""
         }
         return LimitsStatus.emptyStripText(limitsStatus, oauthLimits: oauthLimits)
@@ -142,14 +159,15 @@ extension StatusController {
     /// a block that never goes away teaches the reader to ignore the real ones.
     func panelLimitsNotice(now: Double, provider: String = "claude") -> PanelLimitsNotice? {
         guard let notice = limitsNotice(now: now, provider: provider), !notice.calm else { return nil }
-        return PanelLimitsNotice(title: notice.title, hint: notice.hint, offerSignIn: notice.offerSignIn)
+        return PanelLimitsNotice(provider: provider, title: notice.title, hint: notice.hint,
+                                 offerSignIn: notice.offerSignIn)
     }
 
     /// The lasting states, each one quiet row in the strip ("Antigravity · Not available in your
     /// region") in place of the provider's group, even when old figures are on disk: see
     /// LimitsStrip.init.
     func panelCalmRows(now: Double) -> [LimitCalmRow] {
-        [Provider.claude, .codex, .antigravity].compactMap { agent in
+        Provider.limitsOrder.compactMap { agent in
             limitsNotice(now: now, provider: agent.id).flatMap { LimitCalmRow($0, provider: agent.id) }
         }
     }
@@ -167,6 +185,14 @@ extension StatusController {
             return LimitsStatus.notice(antigravityLimitsStatus,
                                        oauthLimits: antigravityLimits && antigravityInstalled,
                                        figuresTs: antigravityWindows?.ts, now: now, provider: provider)
+        case Provider.grok.id, Provider.opencode.id:
+            let state = slowLimits[provider]
+            return LimitsStatus.notice(state?.status, oauthLimits: slowLimitsOn(provider),
+                                       figuresTs: state?.windows?.ts, now: now, provider: provider)
+        case Provider.cursor.id:
+            // Cursor's figures come with the service usage, whose block under the strip explains a
+            // failure; there is no limits status to read.
+            return nil
         default:
             return LimitsStatus.notice(limitsStatus, oauthLimits: oauthLimits,
                                        figuresTs: limits?.ts, now: now, provider: provider)
@@ -216,9 +242,9 @@ extension StatusController {
     /// The strip counts itself from its groups and rows (LimitsStrip.height), so a fourth row or a
     /// third provider is reserved the moment it appears.
     ///
-    /// Antigravity's orange block is counted too, unlike Claude's and Codex's: theirs come and go
-    /// with a failed poll, while agy can fail the same way for hours. Its calm states are rows of
-    /// the strip and already in its height.
+    /// The orange blocks of Antigravity, Grok and OpenCode Go are counted too, unlike Claude's and
+    /// Codex's: theirs come and go with a failed poll, while these can fail the same way for hours.
+    /// Their calm states are rows of the strip and already in its height.
     func panelStripExtra(strip: LimitsStrip, now: Double) -> CGFloat {
         // The reset-odds card sits above the scrolling half too, one line folded and a block per
         // provider unfolded.
@@ -229,9 +255,9 @@ extension StatusController {
             if case .ready(let data, _) = status { return height + 29 + CGFloat(data.metrics.count * 18) }
             return height + 54
         }
-        let notice = panelLimitsNotice(now: now, provider: Provider.antigravity.id) != nil
-            ? AntigravityLimits.noticeHeight : 0
-        return odds + blocks + strip.height + notice
+        let notices = [Provider.antigravity, .grok, .opencode]
+            .filter { panelLimitsNotice(now: now, provider: $0.id) != nil }
+        return odds + blocks + strip.height + CGFloat(notices.count) * AntigravityLimits.noticeHeight
     }
 
     /// The banner, the tabs and the footer, plus the gap under the menu bar. Deliberately generous:

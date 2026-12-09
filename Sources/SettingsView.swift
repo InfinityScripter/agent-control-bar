@@ -260,6 +260,8 @@ private struct GeneralSettings: View {
             }
             cursorSection
             antigravitySection
+            grokSection
+            opencodeSection
             if store.analyticsConfigured {
                 Section {
                     Toggle("Anonymous usage ping", isOn: store.analytics)
@@ -331,6 +333,49 @@ private struct GeneralSettings: View {
         + "minutes old, using agy's own sign-in. Each check starts agy, which may report its own "
         + "usage to Google. Only quota names, percentages and reset times are kept; nothing else agy "
         + "prints is saved."
+
+    private var grokSection: some View {
+        Section {
+            Toggle("Grok limits", isOn: store.grokLimits)
+            pollLine(store.grokInstalled ? store.pollStatus(Provider.grok.id) : Self.grokMissing)
+        } header: {
+            Text("Grok")
+        } footer: {
+            Text(Self.grokFooter)
+        }
+    }
+
+    private var opencodeSection: some View {
+        Section {
+            Toggle("OpenCode Go limits", isOn: store.opencodeLimits)
+            pollLine(store.opencodeInstalled ? store.pollStatus(Provider.opencode.id) : Self.opencodeMissing)
+        } header: {
+            Text("OpenCode Go")
+        } footer: {
+            Text(Self.opencodeFooter)
+        }
+    }
+
+    @ViewBuilder
+    private func pollLine(_ text: String) -> some View {
+        if !text.isEmpty {
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private static let grokMissing: String = "grok was not found in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin."
+    private static let opencodeMissing: String = "No OpenCode data on this Mac."
+    private static let grokFooter: String = "Runs grok usage every 15 minutes, and when the panel opens if "
+        + "the last check is over 5 minutes old. grok answers with its own sign-in, through its own "
+        + "service; this app sends nothing to xAI. Only the plan name, the percentage and the reset "
+        + "time are kept."
+    private static let opencodeFooter: String = "Asks opencode.ai for OpenCode Go's limits every 15 "
+        + "minutes, and when the panel opens if the last check is over 5 minutes old. Each check "
+        + "sends the key OpenCode stored on this Mac to opencode.ai, the service it belongs to; the "
+        + "key is read, never saved or changed. Only percentages and reset times are kept. Turn "
+        + "this off to send nothing."
 
     private func serviceAccountRow(_ service: ModelService) -> some View {
         let account = store.serviceAccount(service)

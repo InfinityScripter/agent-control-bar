@@ -135,9 +135,9 @@ extension StatusController {
     /// agy whole and agy reports its own usage to Google, so a Mac that shows nothing of
     /// Antigravity starts nothing.
     ///
-    /// Not part of pollLimits(): the Usage window calls that on open and on its tab, and
-    /// Antigravity is not in the Usage window — every visit there would have started agy for
-    /// nothing. The timer is pushed back so an opening panel's check is not followed by the timer's.
+    /// Not part of pollLimits(): the Usage window calls that on open and on its tab, and every
+    /// visit there would have started agy. Only its refresh button asks, with the switch on. The
+    /// timer is pushed back so an opening panel's check is not followed by the timer's.
     /// `force` is the Settings switch being turned on; see SlowLimitsPoll.begin. `scheduled`
     /// is the timer and the app's launch, which leave a settled refusal alone for hours; see
     /// AntigravityLimits.scheduledWaits.
@@ -150,8 +150,41 @@ extension StatusController {
             self?.antigravityLimitsPoll.finish()
             self?.loadAntigravityLimits()
             self?.loadAntigravityLimitsStatus()
+            self?.usageLimitsLanded()
             self?.refreshCounts()
         }
+    }
+
+    /// Grok's and OpenCode Go's checks, by Antigravity's rule: only with the switch on, the app
+    /// found and the provider shown; the panel's opening at most every five minutes; the timer
+    /// skipping one for six hours after a settled refusal or an empty answer. Not part of
+    /// pollLimits() either: grok starts whole, and OpenCode's sends a stored key over the network.
+    func pollSlowLimits(_ provider: String, now: Double, force: Bool = false, scheduled: Bool = false) {
+        guard slowLimitsOn(provider), agentDisplay.inPanel(provider),
+              !(scheduled && slowLimitsWaits(provider, now: now)),
+              slowLimits[provider, default: SlowLimitsState()].poll.begin(now: now, force: force) else { return }
+        slowLimits[provider]?.timer?.fireDate = Date(timeIntervalSince1970: now + AntigravityLimits.pollInterval)
+        runQuietCommand(.limits(provider: provider)) { [weak self] _ in
+            self?.slowLimits[provider]?.poll.finish()
+            self?.loadSlowLimits(provider)
+            self?.usageLimitsLanded()
+            self?.refreshCounts()
+        }
+    }
+
+    /// The switch is on and the app is on this Mac: whether there is anything to ask or to show.
+    func slowLimitsOn(_ provider: String) -> Bool {
+        switch provider {
+        case Provider.grok.id: return grokLimits && grokInstalled
+        case Provider.opencode.id: return opencodeLimits && opencodeInstalled
+        default: return false
+        }
+    }
+
+    private func slowLimitsWaits(_ provider: String, now: Double) -> Bool {
+        let status = slowLimits[provider]?.status
+        return provider == Provider.grok.id ? GrokLimits.scheduledWaits(after: status, now: now)
+            : OpenCodeLimits.scheduledWaits(after: status, now: now)
     }
 
     /// Ask again the moment a window rolls over, rather than waiting out the five-minute timer.

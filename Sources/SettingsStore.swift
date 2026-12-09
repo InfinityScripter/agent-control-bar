@@ -39,6 +39,8 @@ final class SettingsStore: ObservableObject {
         let updateOffer: UpdateOffer
         let limitsPollStatus: String
         let antigravityPollStatus: String
+        let slowPollStatus: [String]
+        let slowInstalled: [Bool]
         let serviceAccounts: [ServiceUsageBoard.Account]
         let hiddenServices: Set<ModelService>
         let notificationsDenied: Bool
@@ -56,6 +58,8 @@ final class SettingsStore: ObservableObject {
                         updateProblem: updateProblem, newerVersion: newerVersion,
                         updateOffer: updateOffer, limitsPollStatus: limitsPollStatus,
                         antigravityPollStatus: antigravityPollStatus,
+                        slowPollStatus: Provider.limitsOnly.map { pollStatus($0.id) },
+                        slowInstalled: [grokInstalled, opencodeInstalled],
                         serviceAccounts: ServiceUsageBoard.services.map { serviceAccount($0) },
                         hiddenServices: controller?.hiddenModelServices ?? [], notificationsDenied: notificationsDenied)
         guard next != live else { return }
@@ -118,6 +122,28 @@ final class SettingsStore: ObservableObject {
             if on { controller.subscriptionSelection.clearHide(.antigravity, defaults: .standard) }
             controller.applyAntigravityLimits(on)
         }, or: true)
+    }
+    var grokLimits: Binding<Bool> {
+        bind({ $0.grokLimits }, { controller, on in
+            if on { controller.subscriptionSelection.clearHide(.grok, defaults: .standard) }
+            controller.applySlowLimits(Provider.grok.id, on)
+        }, or: true)
+    }
+    var opencodeLimits: Binding<Bool> {
+        bind({ $0.opencodeLimits }, { controller, on in
+            if on { controller.subscriptionSelection.clearHide(.opencode, defaults: .standard) }
+            controller.applySlowLimits(Provider.opencode.id, on)
+        }, or: true)
+    }
+    var grokInstalled: Bool { controller?.grokInstalled ?? false }
+    var opencodeInstalled: Bool { controller?.opencodeInstalled ?? false }
+    /// How a limits-only agent's last check ended, under its switch, by LimitsStatus.pollLine.
+    func pollStatus(_ provider: String) -> String {
+        guard let controller else { return "" }
+        let status = controller.slowLimits[provider]?.status
+        return LimitsStatus.pollLine(status, polledAge: StatusController.age(of: status?.ts ?? 0,
+                                                                            now: Date().timeIntervalSince1970),
+                                     provider: provider)
     }
     /// How the last `agy usage` check ended, under its switch: "Last check: ok · 4 min ago" or
     /// "Last check 4 min ago: <why>". Empty until the script has written a status.
@@ -384,6 +410,21 @@ extension StatusController {
         antigravityLimitsMTime = nil
         if on { pollAntigravityLimits(now: Date().timeIntervalSince1970, force: true) }
         loadAntigravityLimits()
+        refreshCounts()
+    }
+
+    /// Grok's and OpenCode Go's switches, by Antigravity's rule: off drops the figures and stops
+    /// the checks, on asks at once.
+    func applySlowLimits(_ provider: String, _ on: Bool) {
+        switch provider {
+        case Provider.grok.id: grokLimits = on
+        case Provider.opencode.id: opencodeLimits = on
+        default: return
+        }
+        UserDefaults.standard.set(on, forKey: provider + "Limits")
+        slowLimits[provider]?.windowsMTime = nil
+        if on { pollSlowLimits(provider, now: Date().timeIntervalSince1970, force: true) }
+        loadSlowLimits(provider)
         refreshCounts()
     }
 

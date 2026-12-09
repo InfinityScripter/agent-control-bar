@@ -41,7 +41,7 @@ struct UsageLimitsTab: View {
         store.limits.filter { !$0.limits.rows.isEmpty || $0.notice == nil || $0.resetStatus != nil }
     }
 
-    private static let noProviders: String = "No agent is shown. Turn Claude or Codex on in"
+    private static let noProviders: String = "No agent with limits is shown. Turn one on in"
         + " Settings to see its limits."
 }
 
@@ -174,21 +174,18 @@ private struct UsageLimitsQuietLine: View {
     }
 }
 
-/// The provider's logo in T3's 20pt box: the same two images the panel's strip is headed with.
+/// The provider's logo in T3's 20pt box: the same images the panel's strip is headed with.
 private struct UsageProviderLogo: View {
     let provider: String
 
-    private static let claude = Data(base64Encoded: claudeLogoPNG).flatMap(NSImage.init(data:))
-    private static let codex = Data(base64Encoded: codexLogoPNG).flatMap(NSImage.init(data:))
-
     var body: some View {
         Group {
-            if provider == Provider.codex.id, let image = Self.codex {
-                Image(nsImage: image).renderingMode(.original).resizable().scaledToFit()
-            } else if provider == Provider.claude.id, let image = Self.claude {
+            if let image = ProviderLogo.image(provider), Provider.named(provider).templateLogo {
                 // A black silhouette: drawn in the text colour, as T3 draws its provider glyphs.
                 Image(nsImage: image).renderingMode(.template).resizable().scaledToFit()
                     .foregroundStyle(UsageTheme.foreground.opacity(0.8))
+            } else if let image = ProviderLogo.image(provider) {
+                Image(nsImage: image).renderingMode(.original).resizable().scaledToFit()
             } else {
                 UsageProviderMark(provider: provider, size: 16)
             }

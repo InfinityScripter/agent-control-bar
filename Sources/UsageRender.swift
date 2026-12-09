@@ -8,7 +8,9 @@ import SwiftUI
 //   CONTROL_BAR_RENDER_NOW=<epoch seconds>        the picture's frozen "now" (default: the clock)
 //   CONTROL_BAR_RENDER_PERIOD=1|7|30|90           default 30
 //   CONTROL_BAR_RENDER_SIZE=<W>x<H>               default 980x720
-//   CONTROL_BAR_RENDER_PROVIDERS=claude,codex     which agents the app shows (default both)
+//   CONTROL_BAR_RENDER_PROVIDERS=claude,codex     which agents the app shows (default both); also
+//                                                 antigravity, cursor, grok, opencode — their
+//                                                 limits come from the fixture's limits files
 //   CONTROL_BAR_RENDER_SCROLL=<points>            scroll the Limits page this far before its
 //                                                 popover is opened (popover-window image only)
 //
@@ -41,8 +43,10 @@ enum UsageRender {
         let days = environment["CONTROL_BAR_RENDER_PERIOD"].flatMap(Int.init)
             .flatMap { UsageSummary.periodDays.contains($0) ? $0 : nil } ?? 30
         let size = environment["CONTROL_BAR_RENDER_SIZE"].flatMap(Self.size) ?? UsageWindowLook.size
+        // The list names any provider in Provider.limitsOrder; Cost and Tokens keep the ones of
+        // them with token data (Provider.all).
         let shown = environment["CONTROL_BAR_RENDER_PROVIDERS"].map { list in
-            Provider.all.map(\.id).filter { list.split(separator: ",").map(String.init).contains($0) }
+            Provider.limitsOrder.map(\.id).filter { list.split(separator: ",").map(String.init).contains($0) }
         } ?? Provider.all.map(\.id)
         let scroll = environment["CONTROL_BAR_RENDER_SCROLL"].flatMap(Double.init).map { CGFloat(max(0, $0)) } ?? 0
 
@@ -138,7 +142,9 @@ enum UsageRender {
     // MARK: the picture
 
     /// The fixture directory read the way the app reads the real one. The limits files go through
-    /// the same parsers the panel's loaders use; the rest through UsageFiles itself.
+    /// the same parsers the panel's loaders use; the rest through UsageFiles itself. A provider
+    /// other than Claude and Codex is drawn on the Limits tab when it is in `providers` and its
+    /// fixture has figures or a status, as UsageSnapshot.limitProviders decides in the app.
     static func snapshot(fixtures: String, now: Double, providers: [String]) -> UsageSnapshot {
         let object = { (name: String) -> [String: Any]? in
             FileManager.default.contents(atPath: (fixtures as NSString).appendingPathComponent(name))
@@ -146,13 +152,22 @@ enum UsageRender {
         }
         var files = UsageFiles()
         files.reload(root: fixtures)
-        var inputs = UsageInputs(now: now, providers: providers)
+        let status = { (provider: String) in object(provider + "/limits-status.json").flatMap(LimitsStatus.init(json:)) }
+        var inputs = UsageInputs(now: now, providers: providers.filter { id in Provider.all.contains { $0.id == id } })
         inputs.limits = [
             Provider.claude.id: UsageLimitsInput(set: object("limits.json").flatMap(Limits.init(json:))?.set,
                                                  status: object("limits-status.json").flatMap(LimitsStatus.init(json:))),
             Provider.codex.id: UsageLimitsInput(set: object("codex/limits.json").flatMap(LimitsSet.init(codex:)),
-                                                status: object("codex/limits-status.json").flatMap(LimitsStatus.init(json:))),
+                                                status: status("codex")),
+            Provider.antigravity.id: UsageLimitsInput(set: object("antigravity/limits.json")
+                                                          .flatMap(LimitsSet.init(antigravity:)),
+                                                      status: status("antigravity")),
+            Provider.grok.id: UsageLimitsInput(set: object("grok/limits.json").flatMap(LimitsSet.init(grok:)),
+                                               status: status("grok")),
+            Provider.opencode.id: UsageLimitsInput(set: object("opencode/limits.json").flatMap(LimitsSet.init(opencode:)),
+                                                   status: status("opencode")),
         ]
+        inputs.limitProviders = UsageSnapshot.limitProviders(inPanel: providers.contains, limits: inputs.limits)
         inputs.files = files
         // The picture of a window opened ten minutes before "now": a reset that ended since then
         // is announced under its bars, an older one is history.

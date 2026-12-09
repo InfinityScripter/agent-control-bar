@@ -5,30 +5,18 @@ private struct ProviderHeaderMark: View {
     let provider: String
     let size: CGFloat
 
-    private static let claudeImage = Data(base64Encoded: claudeLogoPNG).flatMap(NSImage.init(data:))
-    private static let codexImage = Data(base64Encoded: codexLogoPNG).flatMap(NSImage.init(data:))
-    private static let cursorImage = Data(base64Encoded: cursorLogoPNG).flatMap(NSImage.init(data:))
-
-    private var image: NSImage? {
-        switch provider {
-        case Provider.claude.id: return Self.claudeImage
-        case Provider.codex.id: return Self.codexImage
-        case Provider.cursor.id: return Self.cursorImage
-        default: return nil
-        }
-    }
-
     var body: some View {
-        if let image {
+        if let image = ProviderLogo.image(provider) {
+            // Black masks (Claude, Grok, OpenCode) take the text colour; the rest are coloured.
             Image(nsImage: image)
-                .renderingMode(provider == Provider.claude.id ? .template : .original)
+                .renderingMode(Provider.named(provider).templateLogo ? .template : .original)
                 .resizable()
                 .scaledToFit()
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
         } else {
-            // A provider without a logo of its own (Antigravity) still needs a mark beside its
-            // name: the strip tells providers apart by it. Its glyph is the one its session rows use.
+            // Only if a logo failed to decode: the strip tells providers apart by their marks, so
+            // the provider's glyph stands in.
             Image(systemName: Provider.named(provider).glyph)
                 .font(.system(size: size * 0.8, weight: .medium))
                 .frame(width: size, height: size)
@@ -141,9 +129,7 @@ struct PanelView: View {
         // Over the strip, not in place of it: the figures under it are still the last true
         // reading, and the block is what says how far from the truth they have drifted. Only a
         // state that needs action or reports a failure is a block; a lasting one is a calm row.
-        if let notice = store.snapshot.limitsNotice { warningNoticeBlock(notice) }
-        if let notice = store.snapshot.codexLimitsNotice { warningNoticeBlock(notice) }
-        if let notice = store.snapshot.antigravityLimitsNotice { warningNoticeBlock(notice) }
+        ForEach(store.snapshot.limitsNotices) { notice in warningNoticeBlock(notice) }
         let strip = store.snapshot.limits
         // Every piece here is a fixed height that LimitsStrip.height adds up, 6pt apart, before
         // the strip is laid out: the list below is capped by it.

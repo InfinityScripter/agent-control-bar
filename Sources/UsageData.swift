@@ -13,13 +13,26 @@ extension StatusController {
     }
 
     /// The window's picture from the live state. The limits are the very values the panel draws
-    /// (`limits`, `codexWindows`), which is what keeps the two from disagreeing about a figure.
+    /// (`limits`, `codexWindows`, `antigravityWindows`, …), which is what keeps the two from
+    /// disagreeing about a figure. Nothing is read or asked for here.
     func usageSnapshot() -> UsageSnapshot {
         var inputs = UsageInputs(now: usage.now, providers: usageProviders)
+        let grok = slowLimits[Provider.grok.id], opencode = slowLimits[Provider.opencode.id]
         inputs.limits = [
             Provider.claude.id: UsageLimitsInput(set: limits?.set, status: limitsStatus, enabled: oauthLimits),
             Provider.codex.id: UsageLimitsInput(set: codexWindows, status: codexLimitsStatus, enabled: codexLimits),
+            Provider.antigravity.id: UsageLimitsInput(set: antigravityWindows, status: antigravityLimitsStatus,
+                                                      enabled: antigravityLimits && antigravityInstalled),
+            // Cursor's figures come with its saved API key; its service block explains a failure.
+            Provider.cursor.id: UsageLimitsInput(set: cursorLimits, status: nil,
+                                                 enabled: serviceUsage[.cursor].status.hasKey),
+            Provider.grok.id: UsageLimitsInput(set: grok?.windows, status: grok?.status,
+                                               enabled: slowLimitsOn(Provider.grok.id)),
+            Provider.opencode.id: UsageLimitsInput(set: opencode?.windows, status: opencode?.status,
+                                                   enabled: slowLimitsOn(Provider.opencode.id)),
         ]
+        let agents = agentDisplay
+        inputs.limitProviders = UsageSnapshot.limitProviders(inPanel: agents.inPanel, limits: inputs.limits)
         inputs.files = usage.files
         inputs.usageRunning = usage.scanRunning
         inputs.usageFailed = usage.scanFailed

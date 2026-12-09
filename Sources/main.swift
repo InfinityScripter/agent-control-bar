@@ -206,6 +206,20 @@ final class StatusController: NSObject, NSWindowDelegate {
     var antigravityInstalled: Bool {
         AntigravityLimits.installed(home: NSHomeDirectory()) { FileManager.default.isExecutableFile(atPath: $0) }
     }
+    /// Grok's plan limit and OpenCode Go's windows, by provider id, as Antigravity's above: the
+    /// figures and the last check's outcome as only mcpbar.py writes them, and the check's pace.
+    var slowLimits: [String: SlowLimitsState] = [:]
+    /// Asked afresh like antigravityInstalled: three stats of fixed paths.
+    var grokInstalled: Bool {
+        GrokLimits.installed(home: NSHomeDirectory()) { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+    /// Read once: the environment does not change while the app runs, and agentAvailable asks
+    /// whether OpenCode is here several times per tick.
+    let opencodeDataDir = OpenCodeLimits.dataDir(home: NSHomeDirectory(),
+                                                 environment: ProcessInfo.processInfo.environment)
+    var opencodeInstalled: Bool {
+        OpenCodeLimits.installed(dataDir: opencodeDataDir) { FileManager.default.fileExists(atPath: $0) }
+    }
     var selfUpdating = false            // one update at a time (DMG install or source build)
     var updateBuild: Process?           // the in-flight source build; Quit terminates it (see quit())
     var updateDownload: URLSessionDownloadTask?  // the in-flight DMG download; Quit cancels it
@@ -282,6 +296,11 @@ final class StatusController: NSObject, NSWindowDelegate {
     // Off by default, unlike Claude's and Codex's: every check starts the whole agy, which sends its
     // own analytics to Google, and no successful `agy usage` reply has been seen live yet.
     var antigravityLimits = false   // run `agy usage` for Antigravity's quota; nothing runs without agy
+    // On by default, like Claude's and Codex's, and gated the same way: nothing runs on a Mac
+    // without grok or without OpenCode's data. grok answers from its own service with its own
+    // sign-in; OpenCode Go's check sends OpenCode's stored key to opencode.ai, its own service.
+    var grokLimits = true           // run `grok usage` for Grok's plan limit
+    var opencodeLimits = true       // ask opencode.ai for OpenCode Go's limits with OpenCode's key
     /// Whether Codex's MCP servers are listed and switchable. On by default like the limits, and
     /// for the same reason — a machine without Codex sees nothing either way — but its own
     /// switch, because this one is the half that starts every configured server to ask it for its
@@ -299,8 +318,12 @@ final class StatusController: NSObject, NSWindowDelegate {
     var subscriptionSelection = SubscriptionSelection(defaults: .standard)
     var hiddenModelServices: Set<ModelService> { agentDisplay.hiddenServices }
     /// Whether this Mac has a source for an agent left on detection. Read several times per tick,
-    /// so it stays cheap: state in memory plus one stat of ~/.codex (codexInstalled) and at most
-    /// three of agy's install paths (antigravityInstalled).
+    /// so it stays cheap: state in memory plus one stat of ~/.codex (codexInstalled), at most three
+    /// of agy's install paths (antigravityInstalled), three of grok's and two of OpenCode's files.
+    ///
+    /// A Grok or OpenCode Go whose check came back empty (no plan limit, no subscription) is still
+    /// available: only the drawing hides it (LimitsStatus.hides). Leaving it out here would stop its
+    /// checks too, and a plan bought later would never show up.
     private func agentAvailable(_ service: ModelService) -> Bool {
         switch service {
         case .openai: return codexInstalled
@@ -313,6 +336,8 @@ final class StatusController: NSObject, NSWindowDelegate {
             return antigravityHooksEnabled == true || t3AntigravityEnabled
                 || sessions.values.contains { $0.provider == Provider.antigravity.id }
                 || (antigravityLimits && antigravityInstalled)
+        case .grok: return grokLimits && grokInstalled
+        case .opencode: return opencodeLimits && opencodeInstalled
         // Only agents reach here. A new one without its own case stays hidden until it gets one,
         // rather than showing up for everybody.
         default: return false
@@ -390,6 +415,8 @@ final class StatusController: NSObject, NSWindowDelegate {
         if d.object(forKey: "oauthLimits") != nil { oauthLimits = d.bool(forKey: "oauthLimits") }
         if d.object(forKey: "codexLimits") != nil { codexLimits = d.bool(forKey: "codexLimits") }
         if d.object(forKey: "antigravityLimits") != nil { antigravityLimits = d.bool(forKey: "antigravityLimits") }
+        if d.object(forKey: "grokLimits") != nil { grokLimits = d.bool(forKey: "grokLimits") }
+        if d.object(forKey: "opencodeLimits") != nil { opencodeLimits = d.bool(forKey: "opencodeLimits") }
         if d.object(forKey: "codexServers") != nil { codexServers = d.bool(forKey: "codexServers") }
         exactTerminalFocus = d.bool(forKey: "exactTerminalFocus")   // absent = off, which is the default
         if let s = d.string(forKey: "limitsLayout"), let l = PanelLimitsLayout(rawValue: s) { limitsLayout = l }
@@ -445,12 +472,21 @@ final class StatusController: NSObject, NSWindowDelegate {
                                                       repeats: true) { [weak self] _ in
             self?.pollAntigravityLimits(now: Date().timeIntervalSince1970, scheduled: true)
         }
+        for provider in Provider.limitsOnly.map(\.id) {
+            slowLimits[provider, default: SlowLimitsState()].timer = Timer.scheduledTimer(
+                withTimeInterval: AntigravityLimits.pollInterval, repeats: true) { [weak self] _ in
+                self?.pollSlowLimits(provider, now: Date().timeIntervalSince1970, scheduled: true)
+            }
+        }
         pollLimits()
         refreshNotificationAuthStatus()
         tick()
         // After the first tick: whether Antigravity is shown can hang on its session files, which
         // that tick is what reads, and so is the last check's status the launch may wait on.
         pollAntigravityLimits(now: Date().timeIntervalSince1970, scheduled: true)
+        for provider in Provider.limitsOnly.map(\.id) {
+            pollSlowLimits(provider, now: Date().timeIntervalSince1970, scheduled: true)
+        }
         try? FileManager.default.removeItem(atPath: (NSHomeDirectory() as NSString).appendingPathComponent(".claude/control-bar/quit-intent"))
         // CONTROL_BAR_DUMP_MENU=1 builds the dropdown once, prints it and quits. Looking at the
         // real thing is not a reliable check: a crowded menu bar parks items off-screen behind a

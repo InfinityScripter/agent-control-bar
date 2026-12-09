@@ -16,6 +16,18 @@ from, and are kept so the history reads continuously.
   fill the rest. No new requests are made: the figures come from data the app already reads.
   These rows are left out while that data is more than 15 minutes older than the provider's
   other figures, for example when **Limits via Anthropic API** is off.
+- Grok and OpenCode Go limits in the panel, Settings and the Usage window. Grok's plan limit
+  comes from `grok usage --json` under Grok Build's own sign-in; OpenCode Go's session, weekly
+  and monthly limits come from opencode.ai, asked with the key OpenCode stores on this Mac. Both
+  are on by default once the app finds grok or OpenCode's data, check every 15 minutes (and on
+  opening the panel if the last check is over 5 minutes old), and switch off in **Settings ›
+  General**. Without a plan limit or a Go subscription nothing is drawn, and the check waits 6
+  hours.
+- The **Limits** tab of the Usage window now lists Antigravity, Cursor, Grok and OpenCode Go
+  beside Claude and Codex, with the same figures as the panel, and its provider filter offers
+  each of them.
+- Antigravity, Grok and OpenCode show their own logos in the panel and the Usage window instead
+  of a generic symbol.
 
 ### Changed
 - Antigravity's limit rows are named by model family and window, such as **Gemini · 5-hour** or **Claude & GPT (shared) · Weekly**, following the rules T3 Code uses for the same quotas. A quota whose family the app does not recognize keeps the name Antigravity reports. A `weekly` quota now has a known length, so its pace can be drawn.
@@ -38,7 +50,9 @@ from, and are kept so the history reads continuously.
 - When Antigravity can't report limits for a lasting reason, such as *not available in your
   region*, it takes one grey line with a short reason in place of its limits; hover over it for
   the full explanation. Warnings that need you to act stay above the limits.
-- With four providers in the switcher, its tabs show logos only; hover over a tab for its name.
+- With four or more providers in the switcher, its tabs show logos only; hover over a tab for its
+  name. When every provider's rows would not fit on the screen, the panel shows them one provider
+  at a time with the switcher.
 
 ### Fixed
 - An Antigravity quota you have not used yet no longer shows a reset time that moves forward with every check.

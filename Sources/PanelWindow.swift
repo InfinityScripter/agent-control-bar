@@ -64,8 +64,10 @@ extension StatusController {
         // five-minute timer alone let the panel open on figures up to ten minutes old. pollLimits
         // keeps a burst of opens down to one request.
         pollLimits()
-        // Its own five-minute pause rather than the minute: every check starts agy whole.
+        // Their own five-minute pause rather than the minute: every check starts agy or grok whole,
+        // or sends OpenCode's key.
         pollAntigravityLimits(now: Date().timeIntervalSince1970)
+        for provider in Provider.limitsOnly.map(\.id) { pollSlowLimits(provider, now: Date().timeIntervalSince1970) }
         checkForUpdate()          // refreshes the update cache for next open (gated to once a day)
         fetchResetOddsIfDue()
         // The verdict from launch is not good enough for the one person looking at an empty tab,
@@ -252,8 +254,7 @@ extension StatusController {
             lines += strip.prefix(1)
             // The orange blocks the strip draws above itself: the dump is where a failed poll has
             // to be checked from, and it used to drop them.
-            for notice in [snapshot.limitsNotice, snapshot.codexLimitsNotice, snapshot.antigravityLimitsNotice]
-                .compactMap({ $0 }) {
+            for notice in snapshot.limitsNotices {
                 lines.append("  [notice] \(notice.title) — \(notice.hint)" + (notice.offerSignIn ? "  [sign in]" : ""))
             }
             lines += strip.dropFirst()

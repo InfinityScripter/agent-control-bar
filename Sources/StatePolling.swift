@@ -97,6 +97,31 @@ extension StatusController {
         }
     }
 
+    /// grok/ or opencode/ limits.json and limits-status.json, on the same gate. Off or missing
+    /// drops the figures and clears the gate, as for Antigravity. So does a status that hides the
+    /// provider: the writer removes the figures on an empty answer, and an old file read before
+    /// that removal must not draw a plan the account no longer has.
+    func loadSlowLimits(_ provider: String) {
+        var state = slowLimits[provider] ?? SlowLimitsState()
+        defer { slowLimits[provider] = state }
+        switch codexStateFile(at: provider + "/limits-status.json", gate: &state.statusMTime) {
+        case .missing: state.status = nil
+        case .unchanged: break
+        case .changed(let object): state.status = LimitsStatus(json: object)
+        }
+        guard slowLimitsOn(provider), !LimitsStatus.hides(state.status, provider: provider) else {
+            state.windows = nil
+            state.windowsMTime = nil
+            return
+        }
+        switch codexStateFile(at: provider + "/limits.json", gate: &state.windowsMTime) {
+        case .missing: state.windows = nil
+        case .unchanged: break
+        case .changed(let object):
+            state.windows = provider == Provider.grok.id ? LimitsSet(grok: object) : LimitsSet(opencode: object)
+        }
+    }
+
     /// codex/hooks.json — how many of our hooks Codex is skipping for want of trust.
     ///
     /// No file means no answer rather than "all approved": the count is only ever written after
@@ -156,6 +181,7 @@ extension StatusController {
         loadCodexLimitsStatus()
         loadAntigravityLimits()
         loadAntigravityLimitsStatus()
+        for provider in Provider.limitsOnly.map(\.id) { loadSlowLimits(provider) }
         // The panel's rows need the plan the account sidecars carry (Codex Free and Go name a
         // slot without a length by it), also before the Usage window has ever opened.
         usage.files.reloadAccounts(root: root)
@@ -175,7 +201,8 @@ extension StatusController {
     /// The panel's limits: every agent's figures minus whichever the agent setting leaves out.
     var limitsBoard: LimitsBoard {
         agentDisplay.limits(claude: limits?.set, codex: codexWindows, antigravity: antigravityWindows,
-                            cursor: cursorLimits, forBar: false)
+                            cursor: cursorLimits, grok: slowLimits[Provider.grok.id]?.windows,
+                            opencode: slowLimits[Provider.opencode.id]?.windows, forBar: false)
     }
 
     /// Cursor's plan usage as a group of the strip, from the figures the service-usage request
@@ -276,4 +303,15 @@ extension StatusController {
 
         renderMenuBar(now: now)
     }
+}
+
+/// One slow source's figures, the last check's outcome, the gates they are read through and the
+/// check's pace: Grok's and OpenCode Go's, kept by provider id in StatusController.slowLimits.
+struct SlowLimitsState {
+    var windows: LimitsSet?
+    var windowsMTime: Date?
+    var status: LimitsStatus?
+    var statusMTime: Date?
+    var poll = SlowLimitsPoll()
+    var timer: Timer?
 }

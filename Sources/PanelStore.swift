@@ -286,14 +286,11 @@ struct PanelSnapshot: Equatable {
     /// figures is absent rather than drawn empty: an empty bar reads as "you have not used it",
     /// which is not what "no data" means. Laid out and measured in LimitsStrip.
     var limits = LimitsStrip()
-    /// Why the last Claude poll brought no figures, when it did not: drawn over the strip, with the
-    /// old figures left in place under it. Nil while the poll succeeds, the API poll is off, or
-    /// the backend is too old to say.
-    var limitsNotice: PanelLimitsNotice?
-    var codexLimitsNotice: PanelLimitsNotice?
-    /// Why `agy usage` brought no figures, when that needs attention. A lasting state ("not
-    /// available in your region") is not a block but a row of the strip, see LimitCalmRow.
-    var antigravityLimitsNotice: PanelLimitsNotice?
+    /// Why a provider's last check brought no figures, when that needs attention: drawn over the
+    /// strip, with the old figures left in place under it, in the strip's provider order. None
+    /// while the checks succeed or are off. A lasting state ("not available in your region") is
+    /// not a block but a row of the strip, see LimitCalmRow.
+    var limitsNotices: [PanelLimitsNotice] = []
     /// The Settings choice; which group the switcher shows is the strip's own `shown`.
     var limitsLayout: PanelLimitsLayout = .rows
     /// The reset-odds card under the strip; nil while its switch in Settings is off.
@@ -397,10 +394,13 @@ struct PanelHooks: Equatable {
 
 /// The orange block over the strip. Only a state that needs action or reports a failure becomes
 /// one; a calm state is a row of the strip (LimitCalmRow).
-struct PanelLimitsNotice: Equatable {
+struct PanelLimitsNotice: Equatable, Identifiable {
+    let provider: String
     let title: String
     let hint: String
     let offerSignIn: Bool
+
+    var id: String { provider }
 }
 
 /// What the row cannot carry, shown when the row is expanded: the same blocks the hover card drew.
@@ -539,9 +539,7 @@ extension PanelSnapshot {
         codexHooksChecking = c.codexHooksChecking
         codexApproveFailed = c.codexApproveFailed
         hooks = c.panelHooks()
-        limitsNotice = c.panelLimitsNotice(now: now)
-        codexLimitsNotice = c.panelLimitsNotice(now: now, provider: "codex")
-        antigravityLimitsNotice = c.panelLimitsNotice(now: now, provider: Provider.antigravity.id)
+        limitsNotices = Provider.limitsOrder.compactMap { c.panelLimitsNotice(now: now, provider: $0.id) }
         limitsLayout = c.limitsLayout
         resetOdds = c.panelResetOdds(now: now)
         petID = c.petID

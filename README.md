@@ -96,11 +96,11 @@ Claude reads 5-hour and 7-day windows through Anthropic using Claude Code's sign
 
 Codex uses its own sign-in to read account limits. If that request fails, the panel uses the latest usable snapshot in local session files and shows its age. The menu bar prefers the ordinary pool and identifies a reserve fallback in its tooltip. Turn off **Codex limits** in General to stop both reads.
 
-Antigravity limits appear only in the panel and come from `agy usage`, run every 15 minutes with agy's own sign-in once you turn on **Antigravity limits** in **Settings › General › Antigravity** (off by default).
+Antigravity limits come from `agy usage`, run every 15 minutes with agy's own sign-in once you turn on **Antigravity limits** in **Settings › General › Antigravity** (off by default).
 
-Grok limits are not shown yet. The bundled script can already read Grok Build's plan limit from `grok usage --json`, using Grok's own sign-in (`mcpbar.py grok-limits`), but the app does not run it.
+Grok's plan limit comes from `grok usage --json`, with Grok Build's own sign-in. OpenCode Go's session, weekly and monthly limits come from `opencode.ai`, asked with the API key OpenCode stores on this Mac, read-only. Both are on by default and run only when the app finds grok, or OpenCode's data: every 15 minutes, and when you open the panel if the last check is over 5 minutes old. If Grok has no plan limit for your sign-in, or you have no OpenCode Go subscription, nothing is drawn for it and the check backs off to every 6 hours. Turn them off with **Grok limits** and **OpenCode Go limits** in **Settings › General**. [PRIVACY.md](PRIVACY.md) describes the request and the key.
 
-OpenCode Go limits are not shown in the app yet. This version adds only the backend command for them, `mcpbar.py opencode-limits`: it reads the API key OpenCode stores on this Mac, read-only, and asks `opencode.ai` for the session, weekly, and monthly percentages. Nothing in the app runs it. [PRIVACY.md](PRIVACY.md) describes the request and the key.
+The panel and the **Limits** tab of the Usage window show the same figures for every provider: Claude, Codex, Antigravity, Cursor, Grok and OpenCode Go. Cost and Tokens cover Claude and Codex, whose local session data the app reads.
 
 Use **Settings › Appearance › Limits strip** to show all providers together or switch between them. The optional **Reset odds** card uses whenreset.app's estimates. Turn off **Limit reset odds** in General to hide the card and stop those requests.
 
