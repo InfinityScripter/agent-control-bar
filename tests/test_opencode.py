@@ -782,8 +782,20 @@ class StoredKeys(OpenCodeCase):
         self.assertNotIn("opencode.db", changed)
         self.assertNotIn("opencode.db-wal", changed)
 
-        # OpenCode закрыт и `-wal`/`-shm` рядом нет: read-only соединение их не создаёт, и база не
-        # открывается. Ключ в ней, скорее всего, есть, поэтому это не «ключа нет».
+    @unittest.skipUnless(sys.platform == "darwin", "поведение системного SQLite macOS: SQLite в Linux "
+                         "такую базу открывает и ключ читает")
+    def test_wal_database_without_its_files_is_unreadable_not_keyless(self):
+        """OpenCode закрыт и `-wal`/`-shm` рядом нет: read-only соединение их не создаёт, и база не
+        открывается. Ключ в ней, скорее всего, есть, поэтому это не «ключа нет».
+
+        Только macOS: скрипт запускает системный `/usr/bin/python3`, и проверяется его SQLite.
+        """
+        with contextlib.closing(sqlite3.connect(self.database_file, isolation_level=None)) as writer:
+            self.assertEqual(writer.execute("PRAGMA journal_mode=wal").fetchone(), ("wal",))
+            writer.execute("CREATE TABLE credential (id TEXT PRIMARY KEY, integration_id TEXT, "
+                           "value TEXT, active INTEGER, time_created INTEGER)")
+            writer.execute("INSERT INTO credential VALUES (?, ?, ?, ?, ?)",
+                           ("a", "opencode", json.dumps({"type": "key", "key": CONSOLE_DB_KEY}), 1, 100))
         for name in ("opencode.db-wal", "opencode.db-shm"):
             if os.path.exists(os.path.join(self.data, name)):
                 os.remove(os.path.join(self.data, name))
