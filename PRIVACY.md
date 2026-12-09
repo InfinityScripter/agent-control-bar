@@ -214,8 +214,13 @@ Mac, and all of it is listed here rather than left to be discovered.
   Network runs. It is read from `auth.json` (the `opencode-go` entry) and from the `credential`
   table of `opencode.db`, both in OpenCode's data folder (`~/.local/share/opencode`, or
   `$XDG_DATA_HOME/opencode`). The database is opened read-only and waited on for at most a tenth
-  of a second, a key recorded for a server other than opencode.ai's console is skipped, and
-  neither file is changed or copied. The key is held in memory for the request to `opencode.ai`:
+  of a second, and a key recorded for a server other than opencode.ai's console is skipped.
+  Neither file is copied, no file is created, and `auth.json`, `opencode.db` and `opencode.db-wal`
+  are never written. One thing does change: while the database is in SQLite's WAL mode and its
+  `opencode.db-shm` file exists, a read-only reader still marks its read in that shared-memory
+  index, as every reader of such a database does, so the bytes of `opencode.db-shm` can change.
+  If a file that could hold the key exists but can't be read, and no key was found elsewhere, the
+  run sends nothing and records only that (`key_unreadable`). The key is held in memory for the request to `opencode.ai`:
   this app never writes it to disk, never prints or logs it, and never passes it to another
   process. Keys in environment variables are not read.
 - **Codex's own session files** (`~/.codex/sessions/**/rollout-*.jsonl`), as a fallback when

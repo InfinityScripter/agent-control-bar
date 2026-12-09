@@ -27,7 +27,8 @@ import unittest
 import urllib.error
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "scripts"))
 
 import mcpbar  # noqa: E402
 import mcpbar_opencode  # noqa: E402
@@ -36,6 +37,7 @@ NOW = calendar.timegm((2026, 12, 9, 10, 0, 0))
 SESSION_RESET = calendar.timegm((2026, 12, 9, 12, 30, 0))
 WEEK_RESET = calendar.timegm((2026, 12, 14, 0, 0, 0))
 MONTH_RESET = calendar.timegm((2027, 1, 1, 0, 0, 0))
+DAY = 24 * 60 * 60
 
 GO_KEY = "fake-go-key-from-auth-json"
 CONSOLE_DB_KEY = "fake-console-key-from-database"
@@ -45,6 +47,16 @@ ALL_KEYS = (GO_KEY, CONSOLE_DB_KEY, GO_DB_KEY)
 
 def window(percent, resets):
     return {"percent": percent, "resetsAt": resets}
+
+
+def iso(seconds):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
+
+
+def seam(source, name):
+    """Артефакт для swift-стороны шва: model-проверка разбирает ровно этот файл."""
+    os.makedirs(os.path.join(REPO, "build", "seam"), exist_ok=True)
+    shutil.copyfile(source, os.path.join(REPO, "build", "seam", name))
 
 
 def usage(rolling=None, weekly=None, monthly=None, **extra):
@@ -139,6 +151,29 @@ class OpenCodeCase(unittest.TestCase):
     def database_file(self):
         return os.path.join(self.data, "opencode.db")
 
+    @property
+    def auth_file(self):
+        return os.path.join(self.data, "auth.json")
+
+    def write_bytes(self, path, content):
+        with open(path, "wb") as fh:
+            fh.write(content)
+
+    def remove_auth(self):
+        if os.path.isdir(self.auth_file):
+            os.rmdir(self.auth_file)
+        elif os.path.lexists(self.auth_file):
+            os.chmod(self.auth_file, 0o600)
+            os.remove(self.auth_file)
+
+    def remove_database(self):
+        for name in ("opencode.db", "opencode.db-wal", "opencode.db-shm"):
+            path = os.path.join(self.data, name)
+            if os.path.isdir(path):
+                os.rmdir(path)
+            elif os.path.lexists(path):
+                os.remove(path)
+
     def status(self):
         with open(self.status_file) as fh:
             return json.load(fh)
@@ -195,6 +230,8 @@ class FetchOpenCodeLimits(OpenCodeCase):
         # Оба каталога: makedirs со своим mode закрывает только последний в пути.
         for directory in (self.root, os.path.dirname(self.limits)):
             self.assertEqual(stat.S_IMODE(os.stat(directory).st_mode), 0o700, directory)
+        seam(self.limits, "opencode-limits.json")
+        seam(self.status_file, "opencode-limits-status.json")
 
     def test_request_goes_only_to_opencode_ai_over_https(self):
         self.auth()
@@ -234,7 +271,7 @@ class FetchOpenCodeLimits(OpenCodeCase):
         self.auth()
         self.database([("a", "opencode", {"type": "key", "key": CONSOLE_DB_KEY}, 1, 100),
                        ("b", "opencode-go", {"type": "key", "key": GO_DB_KEY}, 1, 100)])
-        self.assertEqual(mcpbar_opencode.stored_keys(self.data), [CONSOLE_DB_KEY, GO_DB_KEY, GO_KEY])
+        self.assertEqual(mcpbar_opencode.stored_keys(self.data), ([CONSOLE_DB_KEY, GO_DB_KEY, GO_KEY], False))
 
         self.assertEqual(mcpbar_opencode.fetch_opencode_limits(), "ok")
         self.assertEqual(self.opener.keys_asked(), [CONSOLE_DB_KEY])
@@ -298,8 +335,7 @@ class FetchOpenCodeLimits(OpenCodeCase):
             "key is not a string": {"opencode-go": {"type": "api", "key": 42}},
             "blank key": {"opencode-go": {"type": "api", "key": "  \n"}},
             "entry is not an object": {"opencode-go": "fake-go-key-as-a-bare-string"},
-            "root is an array": [{"opencode-go": {"type": "api", "key": GO_KEY}}],
-            "not JSON": "{\"opencode-go\": ",
+            # Файл, который не прочитался, — не «ключа нет»: это UnreadableKey ниже.
         }
         for label, content in cases.items():
             with self.subTest(label):
@@ -372,21 +408,26 @@ class FetchOpenCodeLimits(OpenCodeCase):
 
     def test_command_exits_zero_for_every_categorised_outcome(self):
         self.database([("a", "opencode", {"type": "key", "key": CONSOLE_DB_KEY}, 1, 100)])
+        broken = os.path.join(self.tmp, "broken")
+        os.makedirs(broken)
+        with open(os.path.join(broken, "auth.json"), "w") as fh:
+            fh.write("{\"opencode-go\": ")
+        nowhere = os.path.join(self.tmp, "nowhere")
         outcomes = (
-            ("no key", False, SUCCESS, "empty no_key"),
-            ("ok", True, SUCCESS, "ok"),
-            ("no subscription", True, 403, "empty no_subscription"),
-            ("signed out", True, 401, "failed not_signed_in"),
-            ("timeout", True, socket.timeout(), "failed timeout"),
-            ("network", True, urllib.error.URLError("unreachable"), "failed network"),
-            ("unreadable", True, b"nope", "failed invalid_reply"),
-            ("server error", True, 503, "failed http_error"),
+            ("no key", nowhere, SUCCESS, "empty no_key"),
+            ("key file unreadable", broken, SUCCESS, "failed key_unreadable"),
+            ("ok", self.data, SUCCESS, "ok"),
+            ("no subscription", self.data, 403, "empty no_subscription"),
+            ("signed out", self.data, 401, "failed not_signed_in"),
+            ("timeout", self.data, socket.timeout(), "failed timeout"),
+            ("network", self.data, urllib.error.URLError("unreachable"), "failed network"),
+            ("unreadable reply", self.data, b"nope", "failed invalid_reply"),
+            ("server error", self.data, 503, "failed http_error"),
         )
         seen = set()
-        for label, with_keys, answer, line in outcomes:
+        for label, data, answer, line in outcomes:
             with self.subTest(label), contextlib.redirect_stdout(io.StringIO()) as printed:
                 self.opener.default = answer
-                data = self.data if with_keys else os.path.join(self.tmp, "nowhere")
                 mcpbar_opencode.opencode_data_dir.return_value = data
                 self.assertEqual(mcpbar.main(["opencode-limits"]), 0)
                 self.assertEqual(printed.getvalue().strip(), line)
@@ -461,7 +502,7 @@ class KeyStaysInTheHeader(OpenCodeCase):
                            ("absurdly long", "k" * 5000)):
             with self.subTest(label):
                 self.auth({"opencode-go": {"type": "api", "key": key}})
-                self.assertEqual(mcpbar_opencode.stored_keys(self.data), [CONSOLE_DB_KEY, GO_DB_KEY])
+                self.assertEqual(mcpbar_opencode.stored_keys(self.data), ([CONSOLE_DB_KEY, GO_DB_KEY], False))
         os.remove(self.database_file)
         self.auth({"opencode-go": {"type": "api", "key": "fake-key\nX-Injected: 1"}})
         code, printed = self.run_command()
@@ -585,7 +626,9 @@ class StoredKeys(OpenCodeCase):
     """Где OpenCode держит ключ и какие записи считаются — по usageLimits.ts из T3 Code."""
 
     def keys(self):
-        return mcpbar_opencode.stored_keys(self.data)
+        keys, unreadable = mcpbar_opencode.stored_keys(self.data)
+        self.assertFalse(unreadable, "a readable source was taken for an unreadable one")
+        return keys
 
     def test_newest_active_credential_of_each_integration_counts(self):
         self.database([
@@ -632,18 +675,24 @@ class StoredKeys(OpenCodeCase):
                 self.database([("a", "opencode-go", value, 1, 100)])
                 self.assertEqual(self.keys(), [])
 
-    def test_database_without_the_table_or_that_is_no_database_is_no_key(self):
+    def test_database_without_the_credential_table_is_no_key(self):
+        # Другая схема базы — честное «ключей в базе нет», а не сбой: прочитать её получилось.
         self.auth()
         with contextlib.closing(sqlite3.connect(self.database_file)) as connection:
             connection.execute("CREATE TABLE session (id TEXT)")
             connection.commit()
         self.assertEqual(self.keys(), [GO_KEY])
-        with open(self.database_file, "wb") as fh:
-            fh.write(b"this is not sqlite" * 100)
-        self.assertEqual(self.keys(), [GO_KEY])
-        os.remove(self.database_file)
-        os.mkdir(self.database_file)
-        self.assertEqual(self.keys(), [GO_KEY])
+        os.remove(self.auth_file)
+        self.assertEqual(mcpbar_opencode.fetch_opencode_limits(), "empty no_key")
+
+    def test_database_that_cannot_be_read_is_reported_beside_the_keys_found(self):
+        self.auth()
+        for label, make in (("not a database", lambda: self.write_bytes(self.database_file, b"this is not sqlite" * 100)),
+                            ("a directory", lambda: os.mkdir(self.database_file))):
+            with self.subTest(label):
+                self.remove_database()
+                make()
+                self.assertEqual(mcpbar_opencode.stored_keys(self.data), ([GO_KEY], True))
 
     def test_database_is_opened_read_only_and_left_untouched(self):
         self.database([("a", "opencode", {"type": "key", "key": CONSOLE_DB_KEY}, 1, 100)])
@@ -687,15 +736,120 @@ class StoredKeys(OpenCodeCase):
             # OpenCode посреди записи: читатель не ждёт его дольше своего короткого таймаута.
             writer.execute("BEGIN EXCLUSIVE")
             started = time.monotonic()
-            self.assertEqual(self.keys(), [GO_KEY])
+            self.assertEqual(mcpbar_opencode.stored_keys(self.data), ([GO_KEY], True))
             self.assertLess(time.monotonic() - started, 2)
+            # Без другого ключа занятая база — сбой, а не «ключа нет»: цифры остаются до следующей
+            # проверки, и запрос не уходит.
+            os.remove(self.auth_file)
+            before = self.previous_figures()
+            started = time.monotonic()
+            self.assertEqual(mcpbar_opencode.fetch_opencode_limits(), "failed key_unreadable")
+            self.assertLess(time.monotonic() - started, 2)
+            self.assertEqual(self.figures_bytes(), before)
+            self.assertEqual(self.opener.requests, [])
             writer.execute("ROLLBACK")
+        self.auth()
         self.assertEqual(self.keys(), [CONSOLE_DB_KEY, GO_KEY])
+
+    def test_wal_database_read_changes_at_most_its_shared_memory_file(self):
+        """Что на деле меняет чтение `mode=ro` базы в режиме WAL — проверено системным SQLite.
+
+        Пока OpenCode держит базу открытой, рядом лежат её `-wal` и `-shm`, а свежая запись может
+        быть ещё только в `-wal`. Читатель WAL-базы отмечается в `-shm` (метки чтения, заголовок
+        индекса), поэтому её байты меняться могут. Сама база и `-wal` — нет, новых файлов нет.
+        """
+        with contextlib.closing(sqlite3.connect(self.database_file, isolation_level=None)) as writer:
+            self.assertEqual(writer.execute("PRAGMA journal_mode=wal").fetchone(), ("wal",))
+            writer.execute("CREATE TABLE credential (id TEXT PRIMARY KEY, integration_id TEXT, "
+                           "value TEXT, active INTEGER, time_created INTEGER)")
+            writer.execute("INSERT INTO credential VALUES (?, ?, ?, ?, ?)",
+                           ("a", "opencode", json.dumps({"type": "key", "key": CONSOLE_DB_KEY}), 1, 100))
+            self.assertIn("opencode.db-wal", os.listdir(self.data))
+
+            def files():
+                found = {}
+                for name in os.listdir(self.data):
+                    with open(os.path.join(self.data, name), "rb") as fh:
+                        found[name] = fh.read()
+                return found
+
+            before = files()
+            self.assertEqual(self.keys(), [CONSOLE_DB_KEY])
+            after = files()
+        self.assertEqual(sorted(after), sorted(before), "a read-only open created or removed a file")
+        changed = {name for name in after if after[name] != before[name]}
+        self.assertLessEqual(changed, {"opencode.db-shm"})
+        self.assertNotIn("opencode.db", changed)
+        self.assertNotIn("opencode.db-wal", changed)
+
+        # OpenCode закрыт и `-wal`/`-shm` рядом нет: read-only соединение их не создаёт, и база не
+        # открывается. Ключ в ней, скорее всего, есть, поэтому это не «ключа нет».
+        for name in ("opencode.db-wal", "opencode.db-shm"):
+            if os.path.exists(os.path.join(self.data, name)):
+                os.remove(os.path.join(self.data, name))
+        self.assertEqual(mcpbar_opencode.stored_keys(self.data), ([], True))
+        self.assertEqual(os.listdir(self.data), ["opencode.db"])
 
     def test_oversized_auth_file_is_not_read_as_a_key(self):
         self.auth(json.dumps({"opencode-go": {"type": "api", "key": GO_KEY}})
                   + " " * mcpbar_opencode.AUTH_LIMIT)
-        self.assertEqual(self.keys(), [])
+        self.assertEqual(mcpbar_opencode.stored_keys(self.data), ([], True))
+
+
+class UnreadableKey(OpenCodeCase):
+    """Файл, который мог держать ключ, есть, но не прочитался. «Ключа нет» стёрло бы цифры и
+    спрятало бы OpenCode, хотя ключ, может быть, на месте, — поэтому это сбой `key_unreadable`."""
+
+    def test_unreadable_auth_file_is_a_failure_that_keeps_figures(self):
+        cases = {
+            "not JSON": lambda: self.auth("{\"opencode-go\": "),
+            "not UTF-8": lambda: self.write_bytes(self.auth_file, b"\xff\xfe{}"),
+            "root is an array": lambda: self.auth([{"opencode-go": {"type": "api", "key": GO_KEY}}]),
+            "empty file": lambda: self.auth(""),
+            "oversized": lambda: self.auth(json.dumps({"opencode-go": {"type": "api", "key": GO_KEY}})
+                                           + " " * mcpbar_opencode.AUTH_LIMIT),
+            "a directory": lambda: os.mkdir(self.auth_file),
+        }
+        if os.geteuid() != 0:
+            def no_permission():
+                self.auth()
+                os.chmod(self.auth_file, 0)
+            cases["no permission"] = no_permission
+        for label, make in cases.items():
+            with self.subTest(label):
+                self.remove_auth()
+                make()
+                before = self.previous_figures()
+                self.assertEqual(mcpbar_opencode.fetch_opencode_limits(), "failed key_unreadable")
+                self.assertEqual(self.status(), {"ts": NOW, "provider": "opencode",
+                                                 "state": "failed", "detail": "key_unreadable"})
+                self.assertEqual(self.opener.requests, [])
+                self.assertEqual(self.figures_bytes(), before)
+
+    def test_unreadable_database_without_another_key_is_a_failure(self):
+        for label, make in (("not a database", lambda: self.write_bytes(self.database_file, os.urandom(4096))),
+                            ("a directory", lambda: os.mkdir(self.database_file))):
+            with self.subTest(label):
+                self.remove_database()
+                make()
+                before = self.previous_figures()
+                self.assertEqual(mcpbar_opencode.fetch_opencode_limits(), "failed key_unreadable")
+                self.assertEqual(self.figures_bytes(), before)
+                self.assertEqual(self.opener.requests, [])
+
+    def test_a_key_that_was_read_is_asked_with_even_if_another_source_was_not(self):
+        # Сбой одного места не мешает ключу из другого: опрос идёт как обычно.
+        self.auth()
+        self.write_bytes(self.database_file, os.urandom(4096))
+        self.assertEqual(mcpbar_opencode.fetch_opencode_limits(), "ok")
+        self.assertEqual(self.opener.keys_asked(), [GO_KEY])
+        self.remove_database()
+        self.database([("a", "opencode", {"type": "key", "key": CONSOLE_DB_KEY}, 1, 100)])
+        self.remove_auth()
+        self.auth("not JSON at all")
+        self.opener.requests.clear()
+        self.assertEqual(mcpbar_opencode.fetch_opencode_limits(), "ok")
+        self.assertEqual(self.opener.keys_asked(), [CONSOLE_DB_KEY])
 
 
 class DataDir(unittest.TestCase):
@@ -761,10 +915,19 @@ class OpenCodeRecord(unittest.TestCase):
                 found = self.windows(rolling=window(10, text))["session"]
                 self.assertEqual(found.get("resets_at"), expected)
                 self.assertEqual("resets_at" in found, expected is not None)
-        # У месячного окна длительности нет — и верхней границы для сброса тоже.
+        # У месячного окна длительности нет: календарный месяц не одной длины. Но месяц не длиннее
+        # 31 дня, поэтому срок дальше 32 дней (с тем же запасом на часы) — не срок этого окна, как
+        # у Grok: сброс в 9999 году панель никогда не сочла бы наступившим.
         monthly = self.windows(monthly=window(10, "2027-01-08T00:00:00Z"))["monthly"]
         self.assertEqual(monthly, {"kind": "monthly", "name": "Monthly", "used_percentage": 10,
                                    "resets_at": calendar.timegm((2027, 1, 8, 0, 0, 0))})
+        edge = NOW + 32 * DAY + mcpbar_opencode.RESET_SLACK
+        for text, expected in ((iso(edge), edge), (iso(edge + 1), None), ("2027-02-15T00:00:00Z", None),
+                               ("9999-12-31T23:59:59Z", None)):
+            with self.subTest(monthly=text):
+                found = self.windows(monthly=window(10, text))["monthly"]
+                self.assertEqual(found.get("resets_at"), expected)
+                self.assertNotIn("window_minutes", found)
 
     def test_extra_fields_are_ignored_not_copied(self):
         record, state, _ = self.record(usage(plan="go", email="someone@example.com",

@@ -48,14 +48,18 @@ KEY_SHAPE = re.compile(r"[\x21-\x7e]{1,512}")
 # Допуск на расхождение часов Мака и сервера, когда срок сброса сверяется с длиной окна.
 RESET_SLACK = 10 * 60
 TIMEOUTS = (socket.timeout, TimeoutError)
-# Поле ответа, kind, имя плитки и длительность окна в минутах — три окна, как у T3. У месячного
-# длительности нет: календарный месяц не одной длины.
-WINDOWS = (("rolling", "session", "Session", 300),
-           ("weekly", "weekly", "Weekly", 7 * 24 * 60),
-           ("monthly", "monthly", "Monthly", None))
+DAY = 24 * 60 * 60
+# Поле ответа, kind, имя плитки, длительность окна в минутах и дальше скольких секунд от опроса
+# срок сброса уже не срок этого окна — три окна, как у T3. У месячного длительности нет:
+# календарный месяц не одной длины. Но он не длиннее 31 дня, поэтому горизонт у него тот же, что
+# у месячного периода Grok (mcpbar_grok.PERIODS), — 32 дня: сброс в 9999 году панель показала бы
+# как есть и никогда не сочла бы окно закончившимся.
+WINDOWS = (("rolling", "session", "Session", 300, 300 * 60),
+           ("weekly", "weekly", "Weekly", 7 * 24 * 60, 7 * DAY),
+           ("monthly", "monthly", "Monthly", None, 32 * DAY))
 # Категории, которые могут лечь в `detail`. Swift подбирает фразу по каждой из них; новое слово
 # здесь без фразы там покажется общим «check failed».
-FAILED_DETAILS = ("not_signed_in", "timeout", "network", "invalid_reply", "http_error")
+FAILED_DETAILS = ("not_signed_in", "timeout", "network", "invalid_reply", "http_error", "key_unreadable")
 EMPTY_DETAILS = ("no_key", "no_subscription")
 
 # Запрос T3: по одной самой свежей включённой записи на интеграцию. `active IS NOT 0`, а не
@@ -87,17 +91,29 @@ def usable_key(value):
 
 
 def auth_file_key(data_dir):
-    """Ключ Go из `auth.json`: запись `opencode-go` вида {type: "api", key}. Иначе ""."""
+    """Ключ Go из `auth.json` → (ключ или "", файл есть, но прочитать его нельзя).
+
+    Ключ — запись `opencode-go` вида {type: "api", key}. Файла нет или в нём нет такой записи —
+    это «ключа нет». А файл, который не открылся, не JSON-объект или больше предела, мог держать
+    ключ: назвать это «ключа нет» значило бы стереть цифры и спрятать OpenCode из-за сбоя чтения.
+    """
     try:
         with open(os.path.join(data_dir, "auth.json"), "rb") as fh:
             raw = fh.read(AUTH_LIMIT + 1)
+    except FileNotFoundError:
+        return "", False
+    except OSError:
+        return "", True
+    try:
         root = json.loads(raw.decode("utf-8")) if len(raw) <= AUTH_LIMIT else None
-    except (OSError, ValueError, RecursionError):
-        return ""
-    entry = root.get("opencode-go") if isinstance(root, dict) else None
+    except (ValueError, RecursionError):
+        root = None
+    if not isinstance(root, dict):
+        return "", True
+    entry = root.get("opencode-go")
     if not (isinstance(entry, dict) and entry.get("type") == "api"):
-        return ""
-    return usable_key(entry.get("key"))
+        return "", False
+    return usable_key(entry.get("key")), False
 
 
 def console_server(value):
@@ -130,30 +146,44 @@ def credential_key(value):
 
 
 def database_keys(data_dir):
-    """Ключи из таблицы `credential` в `opencode.db`, в порядке T3. Любой сбой — «ключей нет».
+    """Ключи из таблицы `credential` в `opencode.db`, в порядке T3 → (ключи, база есть, но не
+    прочиталась).
 
-    База чужая, поэтому `mode=ro`: SQLite не меняет её содержимое и не создаёт отсутствующий
-    файл. Базу в режиме WAL, рядом с которой нет её `-wal` и `-shm`, системный SQLite (3.51) так
-    не открывает вовсе — создать их значило бы писать в чужой каталог; тогда остаётся `auth.json`.
-    Путь экранируется: `?` или `#` в имени каталога иначе стали бы параметрами URI.
+    База чужая, поэтому `mode=ro`: SQLite не пишет в саму базу, в её `-wal` и не создаёт
+    отсутствующих файлов. Пока база в режиме WAL и рядом лежит её `-shm`, читатель всё же
+    отмечается в нём (метки чтения, заголовок индекса), поэтому байты `-shm` меняться могут — так
+    делает любой читатель WAL-базы, и тест это фиксирует. Базу в режиме WAL, рядом с которой нет
+    её `-wal` и `-shm`, системный SQLite (3.51) так не открывает вовсе: создать их значило бы
+    писать в чужой каталог. `immutable=1` не годится — SQLite тогда не берёт блокировок, а
+    OpenCode в это время может писать; копия базы положила бы ключи на диск ещё раз.
+
+    Нет таблицы `credential` — база другой схемы, честное «ключей нет». Любой другой сбой у
+    существующей базы (занята дольше 0,1 с, битая, WAL без своих файлов, нет прав) — «не
+    прочиталась»: ключ в ней, может быть, есть. Путь экранируется: `?` или `#` в имени каталога
+    иначе стали бы параметрами URI.
     """
-    uri = "file:" + urllib.parse.quote(os.path.join(data_dir, "opencode.db")) + "?mode=ro"
+    path = os.path.join(data_dir, "opencode.db")
+    uri = "file:" + urllib.parse.quote(path) + "?mode=ro"
     try:
         with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=DB_BUSY_SECONDS)) as connection:
             rows = [connection.execute(CREDENTIAL_QUERY, (integration,)).fetchone()
                     for integration in CREDENTIAL_INTEGRATIONS]
-    except sqlite3.Error:
-        return []
-    return [credential_key(row[0]) if row else "" for row in rows]
+    except sqlite3.Error as exc:
+        other_schema = str(exc).startswith("no such table")
+        return [], not other_schema and os.path.exists(path)
+    return [credential_key(row[0]) if row else "" for row in rows], False
 
 
 def stored_keys(data_dir):
-    """Все найденные ключи без повторов: сначала из базы, потом из `auth.json` — порядок T3."""
+    """Все найденные ключи без повторов, сначала из базы, потом из `auth.json` — порядок T3, и
+    не прочиталось ли одно из мест, где ключ мог быть."""
+    database, database_unreadable = database_keys(data_dir)
+    auth_key, auth_unreadable = auth_file_key(data_dir)
     keys = []
-    for key in database_keys(data_dir) + [auth_file_key(data_dir)]:
+    for key in database + [auth_key]:
         if key and key not in keys:
             keys.append(key)
-    return keys
+    return keys, database_unreadable or auth_unreadable
 
 
 def ask_usage(key, opener):
@@ -190,7 +220,7 @@ def opencode_limits_record(body, now):
     if not isinstance(usage, dict):
         return invalid
     windows = []
-    for field, kind, name, minutes in WINDOWS:
+    for field, kind, name, minutes, horizon in WINDOWS:
         block = usage.get(field)
         # Схема T3 требует все три окна, число в `percent` и строку в `resetsAt`. Ответ без любого
         # из них — другая схема: угадывать по её остаткам значило бы рисовать чужие цифры.
@@ -202,7 +232,7 @@ def opencode_limits_record(body, now):
         resets = future_epoch(block["resetsAt"], now)
         # Сброс дальше, чем длится само окно, правдой быть не может, а панель считает по нему
         # темп. Пропущенный срок — только отсутствие подписи, поэтому сомнительный не пишется.
-        if resets is not None and (minutes is None or resets <= now + minutes * 60 + RESET_SLACK):
+        if resets is not None and resets <= now + horizon + RESET_SLACK:
             window["resets_at"] = resets
         if minutes is not None:
             window["window_minutes"] = minutes
@@ -212,9 +242,11 @@ def opencode_limits_record(body, now):
 
 def opencode_outcome(data_dir, now):
     """Один опрос → (запись или None, state, detail); detail — только категория."""
-    keys = stored_keys(data_dir)
+    keys, unreadable = stored_keys(data_dir)
     if not keys:
-        return None, "empty", "no_key"
+        # Место, где ключ мог быть, не прочиталось: «ключа нет» удалило бы цифры, а ключ, может
+        # быть, на месте. Найденный ключ, напротив, спрашивается, как бы ни кончилось чтение другого.
+        return (None, "failed", "key_unreadable") if unreadable else (None, "empty", "no_key")
     opener = core.no_redirect_opener()
     forbidden = False
     for key in keys:

@@ -20,7 +20,8 @@ import time
 import unittest
 from unittest import mock
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "scripts"))
 
 import mcpbar  # noqa: E402
 import mcpbar_antigravity  # noqa: E402
@@ -130,6 +131,10 @@ class FetchGrokLimits(GrokCase):
         # Оба каталога: makedirs со своим mode закрывает только последний в пути.
         for directory in (self.root, os.path.dirname(self.limits)):
             self.assertEqual(stat.S_IMODE(os.stat(directory).st_mode), 0o700, directory)
+        # Артефакт для swift-стороны шва: model-проверка разбирает ровно эти файлы.
+        os.makedirs(os.path.join(REPO, "build", "seam"), exist_ok=True)
+        shutil.copyfile(self.limits, os.path.join(REPO, "build", "seam", "grok-limits.json"))
+        shutil.copyfile(self.status_file, os.path.join(REPO, "build", "seam", "grok-limits-status.json"))
 
     def test_no_plan_limit_statuses_remove_the_figures(self):
         produced = set()
