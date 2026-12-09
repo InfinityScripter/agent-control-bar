@@ -199,7 +199,7 @@ final class StatusController: NSObject, NSWindowDelegate {
     /// "not available in your region" is the usual answer, not a passing failure.
     var antigravityLimitsStatus: LimitsStatus?
     var antigravityLimitsStatusMTime: Date?
-    var antigravityLimitsPoll = AntigravityLimitsPoll()
+    var antigravityLimitsPoll = SlowLimitsPoll()
     var antigravityLimitsTimer: Timer?
     /// Asked afresh like codexInstalled, so installing agy later needs no restart. A few stats of
     /// fixed paths, cheap enough for agentAvailable.

@@ -27,12 +27,32 @@ struct Provider: Equatable {
     static let antigravity = Provider(id: "antigravity", title: "Antigravity", glyph: "balloon",
                                       stateDirPath: ".claude/control-bar/antigravity/state.d",
                                       configPath: ".gemini/config/mcp_config.json")
+    /// Grok and OpenCode Go only report limits: no hooks write their sessions, so their state and
+    /// config paths are placeholders that nothing reads.
+    static let grok = Provider(id: "grok", title: "Grok", glyph: "bolt",
+                               stateDirPath: ".claude/control-bar/grok/state.d",
+                               configPath: ".grok/config.toml")
+    static let opencode = Provider(id: "opencode", title: "OpenCode Go", glyph: "terminal",
+                                   stateDirPath: ".claude/control-bar/opencode/state.d",
+                                   configPath: ".config/opencode/opencode.json")
     /// Providers with account, limits and MCP integrations.
     static let all = [claude, codex]
     static let sessionProviders = all + [cursor, antigravity]
+    /// Agents the app shows only limits for. Kept out of sessionProviders, which the session files,
+    /// the reap and the menu-bar slots iterate.
+    static let limitsOnly = [grok, opencode]
+    /// The order of the limits strip and the Usage window's Limits tab. Spelled out because
+    /// sessionProviders puts Cursor before Antigravity, and the strip has always drawn Antigravity first.
+    static let limitsOrder = [claude, codex, antigravity, cursor, grok, opencode]
 
     /// A file without a known provider is Claude's: it was written before Codex existed.
-    static func named(_ id: String) -> Provider { sessionProviders.first { $0.id == id } ?? claude }
+    static func named(_ id: String) -> Provider {
+        (sessionProviders + limitsOnly).first { $0.id == id } ?? claude
+    }
+
+    /// Whether the provider's logo is a black mask drawn in the text colour. Antigravity's mark is
+    /// coloured and Cursor and Codex draw their own way, so only these three are tinted.
+    var templateLogo: Bool { [Provider.claude.id, Provider.grok.id, Provider.opencode.id].contains(id) }
 
     /// Where the hooks write this agent's session files.
     func stateDir(home: String) -> String { home + "/" + stateDirPath }

@@ -45,8 +45,8 @@ extension LimitsStatus {
     /// would sit over live numbers.
     static func notice(_ status: LimitsStatus?, oauthLimits: Bool, figuresTs: Double?, now: Double,
                        provider: String = "claude") -> LimitsNotice? {
-        if provider == Provider.antigravity.id {
-            return antigravityNotice(status, enabled: oauthLimits, figuresTs: figuresTs, now: now)
+        if wordTable(provider) != nil {
+            return tableNotice(status, provider: provider, enabled: oauthLimits, figuresTs: figuresTs, now: now)
         }
         if provider == "codex" {
             guard oauthLimits, let status, status.state != "ok" else { return nil }
@@ -136,6 +136,61 @@ extension LimitsStatus {
 
     private static func figuresSuffix(_ figuresAge: String?) -> String {
         figuresAge.map { " · figures from \($0)" } ?? ""
+    }
+}
+
+extension LimitsStatus {
+    typealias Words = (title: String, hint: String, calm: Bool)
+
+    /// The word tables of the providers checked through another app — agy, grok, opencode.ai — nil
+    /// for Claude and Codex, whose notices have rules of their own. One switch, so a provider added
+    /// later cannot fall through to Claude's sign-in block by being forgotten in one of the callers.
+    static func wordTable(_ provider: String)
+        -> (words: (String, String) -> Words, reason: (String, String) -> String?)? {
+        switch provider {
+        case Provider.antigravity.id: return (AntigravityLimits.words, AntigravityLimits.calmReason)
+        case Provider.grok.id: return (GrokLimits.words, GrokLimits.calmReason)
+        case Provider.opencode.id: return (OpenCodeLimits.words, OpenCodeLimits.calmReason)
+        default: return nil
+        }
+    }
+
+    /// Whether the provider is left out of the panel and the Usage window for this status. Grok and
+    /// OpenCode Go answer `empty` when this sign-in has no plan limit or no subscription at all: a
+    /// lasting fact about an agent the person may not even use, which a grey row would announce
+    /// forever. Antigravity's empty still gets its calm row, as before. Only the drawing hides:
+    /// the provider stays in the panel's set, so its checks go on and a new plan shows up.
+    static func hides(_ status: LimitsStatus?, provider: String) -> Bool {
+        status?.state == "empty" && (provider == Provider.grok.id || provider == Provider.opencode.id)
+    }
+
+    /// The block over the strip for antigravity/limits-status.json. Nil when the switch is off (or
+    /// agy is missing, which the caller folds into `enabled`), when there is no status file yet, or
+    /// when the last check worked. The single writer stamps the status after the figures, so unlike
+    /// Claude's there is no newer second source to step aside for.
+    static func antigravityNotice(_ status: LimitsStatus?, enabled: Bool, figuresTs: Double?,
+                                  now: Double) -> LimitsNotice? {
+        tableNotice(status, provider: Provider.antigravity.id, enabled: enabled, figuresTs: figuresTs, now: now)
+    }
+
+    /// Antigravity's rule for every provider with a word table, plus `hides`.
+    static func tableNotice(_ status: LimitsStatus?, provider: String, enabled: Bool, figuresTs: Double?,
+                            now: Double) -> LimitsNotice? {
+        guard enabled, let status, status.state != "ok", !hides(status, provider: provider),
+              let table = wordTable(provider) else { return nil }
+        let words = table.words(status.state, status.detail)
+        let age = figuresTs.map { "Showing figures from \(LimitsNote.age(of: $0, now: now)). " } ?? ""
+        return LimitsNotice(title: words.title, hint: age + words.hint, offerSignIn: false, calm: words.calm,
+                            reason: table.reason(status.state, status.detail))
+    }
+
+    /// The line under a Settings switch for a provider with a word table. "" without a status file,
+    /// so a Mac where the provider has never been asked shows no line rather than a wrong one. An
+    /// empty status is named here, the one place that says why a hidden provider is missing.
+    static func pollLine(_ status: LimitsStatus?, polledAge: String, provider: String) -> String {
+        guard let status, let table = wordTable(provider) else { return "" }
+        if status.state == "ok" { return "Last check: ok · " + polledAge }
+        return "Last check \(polledAge): " + table.words(status.state, status.detail).title
     }
 }
 

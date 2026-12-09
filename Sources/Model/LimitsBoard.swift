@@ -13,16 +13,24 @@ struct LimitsBoard {
     /// at most while the panel is open, and they are billing cycles with no two-character label.
     /// `gauge` never reads this either.
     var cursor: LimitsSet? = nil
+    /// Strip only, like Cursor's: a plan limit from `grok usage`, checked every 15 minutes.
+    var grok: LimitsSet? = nil
+    /// Strip only: OpenCode Go's session, weekly and monthly spend from opencode.ai.
+    var opencode: LimitsSet? = nil
 
-    /// Every provider with something to draw at `now`, Claude first and Cursor last, with its
+    /// The sets in `Provider.limitsOrder`, the one order the strip, its wells and the Usage window
+    /// share.
+    private var ordered: [LimitsSet?] { [claude, codex, antigravity, cursor, grok, opencode] }
+
+    /// Every provider with something to draw at `now`, in `Provider.limitsOrder`, with its
     /// windows as drawn — a window whose reset has passed since it was measured reads as empty, see
     /// `LimitsSet.drawable(at:)`. Antigravity keeps only the windows its row has room for, picked
     /// from the drawn ones so a bucket that has just reset does not crowd out a full one.
     func shown(at now: Double) -> [(set: LimitsSet, windows: [NamedWindow])] {
-        [(claude, false), (codex, false), (antigravity, true), (cursor, false)].compactMap { set, capped in
+        ordered.compactMap { set -> (set: LimitsSet, windows: [NamedWindow])? in
             guard let set else { return nil }
             let drawn = set.drawable(at: now)
-            let windows = capped ? AntigravityLimits.panelWindows(drawn) : drawn
+            let windows = set.provider == Provider.antigravity.id ? AntigravityLimits.panelWindows(drawn) : drawn
             return windows.isEmpty ? nil : (set, windows)
         }
     }
@@ -30,9 +38,9 @@ struct LimitsBoard {
     /// The strip's rows, provider by provider in `shown`'s order. Claude's and Codex's windows come
     /// as the account can use them (`usable`, so a session the spent week blocks reads empty, as
     /// in the Usage window), followed by what their account.json adds, up to `LimitRows.cap`.
-    /// Antigravity keeps its fullest buckets; Cursor's pools are drawn as they are.
+    /// Antigravity keeps its fullest buckets; everyone else's windows are drawn as they are.
     func rows(at now: Double, accounts: [String: UsageAccount]) -> [(set: LimitsSet, windows: [NamedWindow])] {
-        [claude, codex, antigravity, cursor].compactMap { set in
+        ordered.compactMap { set -> (set: LimitsSet, windows: [NamedWindow])? in
             guard let set else { return nil }
             let drawn = set.drawable(at: now)
             let windows: [NamedWindow]

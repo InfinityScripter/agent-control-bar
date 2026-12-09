@@ -138,7 +138,7 @@ extension StatusController {
     /// Not part of pollLimits(): the Usage window calls that on open and on its tab, and
     /// Antigravity is not in the Usage window — every visit there would have started agy for
     /// nothing. The timer is pushed back so an opening panel's check is not followed by the timer's.
-    /// `force` is the Settings switch being turned on; see AntigravityLimitsPoll.begin. `scheduled`
+    /// `force` is the Settings switch being turned on; see SlowLimitsPoll.begin. `scheduled`
     /// is the timer and the app's launch, which leave a settled refusal alone for hours; see
     /// AntigravityLimits.scheduledWaits.
     func pollAntigravityLimits(now: Double, force: Bool = false, scheduled: Bool = false) {

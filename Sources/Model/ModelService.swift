@@ -1,6 +1,6 @@
 /// The model endpoint used by a session, independently of the agent that hosts it.
 enum ModelService: String, CaseIterable, Identifiable {
-    case anthropic, openai, cursor, antigravity, deepseek, zai, openrouter, custom
+    case anthropic, openai, cursor, antigravity, grok, opencode, deepseek, zai, openrouter, custom
 
     var id: String { rawValue }
 
@@ -10,6 +10,8 @@ enum ModelService: String, CaseIterable, Identifiable {
         case .openai: return "OpenAI"
         case .cursor: return "Cursor"
         case .antigravity: return "Antigravity"
+        case .grok: return "Grok"
+        case .opencode: return "OpenCode Go"
         case .deepseek: return "DeepSeek"
         case .zai: return "Z.ai"
         case .openrouter: return "OpenRouter"
@@ -22,6 +24,7 @@ enum ModelService: String, CaseIterable, Identifiable {
         case .anthropic: return "Claude Code (Anthropic)"
         case .openai: return "Codex (OpenAI)"
         case .antigravity: return "Antigravity (Google)"
+        case .grok: return "Grok (xAI)"
         default: return title
         }
     }
@@ -40,6 +43,8 @@ enum ModelService: String, CaseIterable, Identifiable {
         case Provider.codex.id: return .openai
         case Provider.cursor.id: return .cursor
         case Provider.antigravity.id: return .antigravity
+        case Provider.grok.id: return .grok
+        case Provider.opencode.id: return .opencode
         default: return .anthropic
         }
     }

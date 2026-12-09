@@ -123,10 +123,11 @@ final class SettingsStore: ObservableObject {
     /// "Last check 4 min ago: <why>". Empty until the script has written a status.
     var antigravityPollStatus: String {
         guard let controller else { return "" }
-        return LimitsStatus.antigravityPollLine(
+        return LimitsStatus.pollLine(
             controller.antigravityLimitsStatus,
             polledAge: StatusController.age(of: controller.antigravityLimitsStatus?.ts ?? 0,
-                                            now: Date().timeIntervalSince1970))
+                                            now: Date().timeIntervalSince1970),
+            provider: Provider.antigravity.id)
     }
     var resetOdds: Binding<Bool> {
         bind({ $0.resetOddsOn }, { $0.applyResetOdds($1) }, or: true)

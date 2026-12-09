@@ -4141,13 +4141,17 @@ do {
     let suite = "AgentDisplayTests-" + UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
+    // Grok and OpenCode Go default to absent, as most Macs have them; the checks that spell out a
+    // whole hidden set pass them as present so the set is the one the check is about.
     func display(_ prefs: SubscriptionSelection, codex: Bool = true, cursor: Bool = true,
-                 antigravity: Bool = false) -> AgentDisplay {
+                 antigravity: Bool = false, grok: Bool = false, opencode: Bool = false) -> AgentDisplay {
         prefs.display(available: { service in
             switch service {
             case .openai: return codex
             case .cursor: return cursor
             case .antigravity: return antigravity
+            case .grok: return grok
+            case .opencode: return opencode
             default: return true
             }
         }, iconOnly: MenuBarAppearance(defaults: defaults) == .iconOnly)
@@ -4192,7 +4196,7 @@ do {
     let pickedBoth = reopen()
     check(display(pickedBoth).barProviders == ["claude", "codex", "cursor"]
           && display(pickedBoth, codex: false, cursor: false).barProviders == ["claude", "codex"]
-          && display(pickedBoth, antigravity: true).hiddenServices == [.custom, .deepseek, .openrouter, .zai],
+          && display(pickedBoth, antigravity: true, grok: true, opencode: true).hiddenServices == [.custom, .deepseek, .openrouter, .zai],
           "a Both picked before Cursor existed shows Cursor once a Cursor source is on")
 
     forget()
@@ -4210,7 +4214,7 @@ do {
           && display(reopen(), codex: false).barProviders == ["codex", "cursor"],
           "old Codex-only pick hides Claude and shows Codex even when it is not installed")
     defaults.set("cursor", forKey: "agentDisplay")
-    check(display(reopen(), cursor: false, antigravity: true).hiddenServices
+    check(display(reopen(), cursor: false, antigravity: true, grok: true, opencode: true).hiddenServices
             == [.anthropic, .openai, .deepseek, .zai, .openrouter, .custom]
           && display(reopen(), cursor: false).barProviders == ["cursor"],
           "old Cursor-only mode keeps unrelated subscriptions and connected accounts hidden")
@@ -4218,7 +4222,7 @@ do {
     defaults.set("hidden", forKey: "agentDisplay")
     check(MenuBarAppearance(defaults: defaults) == .iconOnly
           && display(reopen(), codex: false, cursor: false).panelProviders == ["claude", "codex"]
-          && display(reopen(), antigravity: true).hiddenServices == [.zai],
+          && display(reopen(), antigravity: true, grok: true, opencode: true).hiddenServices == [.zai],
           "the former Hidden setting migrates to icon only and keeps the selected subscriptions")
     defaults.set(["openai"], forKey: "hiddenModelServices")
     defaults.set("codex", forKey: "agentDisplay")
@@ -4285,7 +4289,7 @@ do {
     defaults.set("claude", forKey: "agentDisplay")
     check(display(reopen(), codex: false, cursor: false).barProviders == ["claude"]
           && display(reopen()).barProviders == ["claude", "codex", "cursor"]
-          && display(reopen(), antigravity: true).hiddenServices == [.zai],
+          && display(reopen(), antigravity: true, grok: true, opencode: true).hiddenServices == [.zai],
           "a saved subscription list is respected and the agents it does not name follow detection")
 }
 
@@ -4946,6 +4950,8 @@ let backendGolden: [(BackendCommand, [String])] = [
     (.limits(provider: "claude"), ["limits"]),
     (.limits(provider: "codex"), ["codex-limits"]),
     (.limits(provider: "antigravity"), ["antigravity-limits"]),
+    (.limits(provider: "grok"), ["grok-limits"]),
+    (.limits(provider: "opencode"), ["opencode-limits"]),
     (.mcpRefresh(provider: "codex"), ["codex-mcp", "refresh"]),
     (.codexHooks, ["codex-hooks"]),
     (.codexHooksApprove, ["codex-hooks", "approve"]),
@@ -10183,7 +10189,7 @@ do {
             == LimitsStatus.antigravityNotice(region, enabled: true, figuresTs: nil, now: now),
           "the panel's one notice entry point hands Antigravity to its own words")
 
-    var poll = AntigravityLimitsPoll()
+    var poll = SlowLimitsPoll()
     check(AntigravityLimits.pollInterval == 900 && AntigravityLimits.openDebounce == 300
             && AntigravityLimits.panelRows == 3,
           "agy is asked every 15 minutes, on open at most every 5, for at most three rows")
@@ -10219,10 +10225,10 @@ do {
             && !AntigravityLimits.installed(home: "/h", exists: { _ in false }),
           "any one candidate makes agy installed; none makes it absent")
 
-    check(LimitsStatus.antigravityPollLine(ok, polledAge: "4 min ago") == "Last check: ok · 4 min ago"
-            && LimitsStatus.antigravityPollLine(region, polledAge: "4 min ago")
+    check(LimitsStatus.pollLine(ok, polledAge: "4 min ago", provider: "antigravity") == "Last check: ok · 4 min ago"
+            && LimitsStatus.pollLine(region, polledAge: "4 min ago", provider: "antigravity")
                 == "Last check 4 min ago: Antigravity is not available in your region"
-            && LimitsStatus.antigravityPollLine(nil, polledAge: "4 min ago") == "",
+            && LimitsStatus.pollLine(nil, polledAge: "4 min ago", provider: "antigravity") == "",
           "the Settings line names the last check's outcome and age")
 }
 
@@ -10253,6 +10259,242 @@ if let data = FileManager.default.contents(atPath: antigravityStatusSeamPath),
         + "python suite first (/usr/bin/python3 -m unittest discover -s tests), it writes "
         + "build/seam/antigravity-limits-status.json")
 }
+
+// MARK: Grok and OpenCode Go — agents the app shows only limits for
+// Functions called on the next line, like every block since usageChecks01 (see the note there).
+func limitsOnlyChecks01() {
+    check(Provider.named("grok").title == "Grok" && Provider.named("opencode").title == "OpenCode Go"
+            && Provider.named("").id == "claude" && Provider.named("other").id == "claude",
+          "Grok and OpenCode Go have names of their own, and an unknown provider is still Claude's")
+    check(Provider.limitsOrder.map(\.id) == ["claude", "codex", "antigravity", "cursor", "grok", "opencode"]
+            && Provider.limitsOnly.map(\.id) == ["grok", "opencode"]
+            && Provider.sessionProviders.map(\.id) == ["claude", "codex", "cursor", "antigravity"],
+          "the strip's order is spelled out, and limits-only agents stay out of the session list")
+    check(Provider.stateFiles(home: "/h", list: { _ in ["x.json"] }).map(\.provider)
+            == ["claude", "codex", "cursor", "antigravity"],
+          "no session files are listed for Grok or OpenCode Go")
+    let limitsServices = Provider.limitsOrder.map { ModelService.native(for: $0.id) }
+    check(limitsServices == [.anthropic, .openai, .antigravity, .cursor, .grok, .opencode],
+          "every provider in the strip has a subscription switch of its own")
+    check(Provider.limitsOrder.filter(\.templateLogo).map(\.id) == ["claude", "grok", "opencode"],
+          "only the black-mask logos are drawn in the text colour")
+    check(ModelService.grok.title == "Grok" && ModelService.grok.selectionTitle == "Grok (xAI)"
+            && ModelService.opencode.title == "OpenCode Go" && ModelService.opencode.selectionTitle == "OpenCode Go",
+          "the Settings switches name Grok and OpenCode Go")
+    check(SubscriptionSelection.agents.isSuperset(of: [.grok, .opencode]), "Grok and OpenCode Go follow detection")
+    let everyAgent = AgentDisplay(hiddenServices: [])
+    check(everyAgent.panelProviders.isSuperset(of: ["grok", "opencode"])
+            && everyAgent.barProviders == ["claude", "codex", "cursor", "antigravity"]
+            && !everyAgent.inBar("grok") && everyAgent.inPanel("opencode")
+            && AgentDisplay(hiddenServices: [.anthropic, .openai, .cursor, .antigravity]).barProviders.isEmpty,
+          "limits-only agents are in the panel but never take a menu-bar slot, so the ring's icon-only reading holds")
+    let suite = "LimitsOnlyAgents-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var prefs = SubscriptionSelection(defaults: defaults)
+    let found = prefs.display(available: { $0 == .grok }, iconOnly: false)
+    check(found.inPanel("grok") && !found.inPanel("opencode"),
+          "a Grok found on this Mac is shown and an OpenCode Go not found is not")
+    prefs.set(.grok, visible: false, defaults: defaults)
+    check(!SubscriptionSelection(defaults: defaults).display(available: { _ in true }, iconOnly: false).inPanel("grok"),
+          "an explicit hide of Grok beats detection, across a restart")
+    let grokOnly = LimitsSet(grok: ["windows": [["kind": "monthly", "used_percentage": 5]]])
+    check(everyAgent.limits(claude: nil, codex: nil, grok: grokOnly, forBar: true).grok == nil
+            && everyAgent.limits(claude: nil, codex: nil, grok: grokOnly, forBar: false).grok != nil,
+          "Grok's figures reach the panel's board and never the menu bar's")
+}
+limitsOnlyChecks01()
+
+// The windows-file parser the three slow sources share (Sources/Model/LimitsFile.swift).
+func limitsOnlyChecks02() {
+    let grokParsed = LimitsSet(grok: ["ts": 1.0, "source": "grok-usage", "plan": "Team", "windows": [
+        ["kind": "monthly", "name": "Monthly", "used_percentage": 100, "resets_at": 2_000_000_000.0],
+    ]])
+    check(grokParsed?.provider == "grok" && grokParsed?.plan == "Team" && grokParsed?.source == "grok-usage"
+            && grokParsed?.windows.map(\.title) == ["Monthly"] && grokParsed?.windows.first?.minutes == nil,
+          "Grok's one window keeps its plan name and has no length to label a bar with")
+    let opencodeParsed = LimitsSet(opencode: ["ts": 1.0, "plan": "ignored", "windows": [
+        ["kind": "session", "name": "Session", "used_percentage": 12, "window_minutes": 300],
+        ["kind": "session", "name": "Again", "used_percentage": 99],
+        ["kind": "other", "name": "Session", "used_percentage": 99],
+        ["kind": "weekly", "name": "Weekly", "used_percentage": 40, "window_minutes": 1e300],
+        ["kind": "monthly", "name": "Monthly", "used_percentage": 72, "window_minutes": -5],
+        ["kind": "", "name": "Nameless", "used_percentage": 1],
+    ]])
+    check(opencodeParsed?.windows.map(\.title) == ["Session", "Weekly", "Monthly"]
+            && opencodeParsed?.windows.map(\.minutes) == [300, Int.max, nil] && opencodeParsed?.plan == nil,
+          "a repeated kind or title is dropped, a huge length clamps instead of trapping, a negative one is none")
+    check(LimitsSet(grok: ["windows": [] as [Any]]) == nil && LimitsSet(opencode: ["ts": 1.0]) == nil,
+          "a file with no readable window is no set at all")
+}
+limitsOnlyChecks02()
+
+// Every category the scripts write: mcpbar_grok.py's FAILED_DETAILS and EMPTY_DETAILS, then
+// mcpbar_opencode.py's. A new one there needs words here.
+func limitsOnlyChecks03() {
+    let now = 1_800_000_000.0
+    func status(_ state: String, _ detail: String, at ts: Double = now) -> LimitsStatus? {
+        LimitsStatus(json: ["state": state, "ts": ts, "detail": detail])
+    }
+    let grokFailed = ["not_signed_in", "unsupported", "service_unavailable", "timeout", "no_billing_data",
+                      "partial", "invalid_reply", "not_installed", "cli_error"]
+    let grokEmpty = ["managed_by_team", "api_key", "model_endpoint", "self_metered"]
+    let opencodeFailed = ["not_signed_in", "timeout", "network", "invalid_reply", "http_error", "key_unreadable"]
+    let opencodeEmpty = ["no_key", "no_subscription"]
+    let calmGrok: Set = ["not_installed", "unsupported"]
+    for (provider, failed, calm) in [("grok", grokFailed, calmGrok), ("opencode", opencodeFailed, Set<String>())] {
+        let table = LimitsStatus.wordTable(provider)!
+        for detail in failed + ["something_new"] {
+            let words = table.words("failed", detail)
+            check(words.calm == calm.contains(detail) && (table.reason("failed", detail) != nil) == words.calm,
+                  "\(provider) \(detail) is calm exactly when the next check cannot change it, with a reason then")
+            let notice = LimitsStatus.notice(status("failed", detail), oauthLimits: true, figuresTs: nil, now: now,
+                                             provider: provider)
+            check(notice?.title == words.title && notice?.offerSignIn == false,
+                  "\(provider) \(detail) reads its own words, never Claude's sign-in block")
+        }
+        check(Set(failed.map { table.words("failed", $0).title }).count == failed.count,
+              "every \(provider) failure has words of its own")
+        check(table.words("failed", "something_new").title == table.words("failed", "cli_error").title
+                && !table.words("failed", "something_new").calm,
+              "a \(provider) category this build does not know reads as a plain failure")
+    }
+    for (provider, empty) in [("grok", grokEmpty), ("opencode", opencodeEmpty)] {
+        let table = LimitsStatus.wordTable(provider)!
+        check(Set(empty.map { table.words("empty", $0).title }).count == empty.count,
+              "each \(provider) empty answer is named in Settings")
+        check(empty.allSatisfy { detail in
+                  LimitsStatus.hides(status("empty", detail), provider: provider)
+                      && LimitsStatus.notice(status("empty", detail), oauthLimits: true, figuresTs: nil, now: now,
+                                             provider: provider) == nil
+              },
+              "an empty \(provider) is hidden: no block and no calm row")
+        check(LimitsStatus.notice(status("failed", "timeout"), oauthLimits: false, figuresTs: nil, now: now,
+                                  provider: provider) == nil
+                && LimitsStatus.notice(status("ok", ""), oauthLimits: true, figuresTs: nil, now: now,
+                                       provider: provider) == nil
+                && LimitsStatus.notice(nil, oauthLimits: true, figuresTs: nil, now: now, provider: provider) == nil,
+              "switched off, a good \(provider) check and no status file have nothing to say")
+    }
+    check(!LimitsStatus.hides(status("empty", "no_windows"), provider: "antigravity")
+            && !LimitsStatus.hides(status("failed", "timeout"), provider: "grok"),
+          "only an empty Grok or OpenCode Go hides; Antigravity's empty keeps its calm row")
+    check(LimitsStatus.notice(status("failed", "network"), oauthLimits: true, figuresTs: now - 3 * 3600, now: now,
+                              provider: "opencode")?.hint
+            == "Showing figures from 3h ago. Check your connection. Next check in 15 min.",
+          "with figures on screen the OpenCode Go hint says how old they are first")
+    check(LimitsStatus.notice(status("failed", "not_installed"), oauthLimits: true, figuresTs: nil, now: now,
+                              provider: "grok")
+            == LimitsNotice(title: "The grok command was not found",
+                            hint: "Install Grok Build, or put grok in ~/.local/bin.", offerSignIn: false, calm: true,
+                            reason: "grok not found"),
+          "no grok is a calm row, not an orange block")
+
+    // The orange blocks fit the 66pt the panel reserves for each, with the longest age a hint can
+    // start with; the calm reasons fit their row beside the provider's name (see the Antigravity
+    // measurement above for the frames).
+    func textHeight(_ text: String, _ size: CGFloat, _ width: CGFloat) -> CGFloat {
+        ceil((text as NSString).boundingRect(with: NSSize(width: width, height: 1000),
+                                             options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                             attributes: [.font: NSFont.systemFont(ofSize: size)]).height)
+    }
+    for (provider, failed) in [("grok", grokFailed), ("opencode", opencodeFailed)] {
+        let nameWidth = (Provider.named(provider).title as NSString)
+            .size(withAttributes: [.font: NSFont.systemFont(ofSize: 11)]).width
+        for detail in failed + ["something_new"] {
+            guard let notice = LimitsStatus.notice(status("failed", detail), oauthLimits: true,
+                                                   figuresTs: now - 59 * 60, now: now, provider: provider)
+            else { continue }
+            if notice.calm {
+                let width = ((notice.reason ?? "") as NSString)
+                    .size(withAttributes: [.font: NSFont.systemFont(ofSize: 10)]).width
+                check(width <= 266 - 14 - 6 - nameWidth - 8, "\(provider) \(detail)'s reason fits its row: \(width)pt")
+                continue
+            }
+            let height = 6 + textHeight(notice.title, 11, 250) + 6 + 6 + textHeight(notice.hint, 11, 274) + 7
+            check(height <= AntigravityLimits.noticeHeight,
+                  "\(provider) \(detail) fits the height the panel reserves for it: \(height)pt")
+        }
+    }
+
+    // The timer's six-hour wait. Empty counts for these two, unlike Antigravity: an empty one is
+    // hidden, and asking 96 times a day would be for nothing on screen.
+    let missing = status("failed", "not_installed"), noPlan = status("empty", "api_key")
+    check(GrokLimits.scheduledWaits(after: missing, now: now + 900)
+            && GrokLimits.scheduledWaits(after: noPlan, now: now + 6 * 3600 - 1)
+            && !GrokLimits.scheduledWaits(after: noPlan, now: now + 6 * 3600)
+            && !GrokLimits.scheduledWaits(after: status("failed", "timeout"), now: now + 900)
+            && !GrokLimits.scheduledWaits(after: status("ok", ""), now: now + 900)
+            && !GrokLimits.scheduledWaits(after: nil, now: now + 900)
+            && !GrokLimits.scheduledWaits(after: missing, now: now - 60),
+          "the Grok timer waits six hours after no grok or no plan limit, and never for a passing failure")
+    check(OpenCodeLimits.scheduledWaits(after: status("empty", "no_key"), now: now + 900)
+            && OpenCodeLimits.scheduledWaits(after: status("empty", "no_subscription"), now: now + 900)
+            && !OpenCodeLimits.scheduledWaits(after: status("failed", "network"), now: now + 900)
+            && !OpenCodeLimits.scheduledWaits(after: status("failed", "key_unreadable"), now: now + 900)
+            && !OpenCodeLimits.scheduledWaits(after: status("empty", "no_key", at: now + 60), now: now),
+          "the OpenCode Go timer stops sending a key that found no plan, for six hours")
+
+    check(LimitsStatus.pollLine(status("ok", ""), polledAge: "4 min ago", provider: "grok")
+            == "Last check: ok · 4 min ago"
+            && LimitsStatus.pollLine(noPlan, polledAge: "4 min ago", provider: "grok")
+                == "Last check 4 min ago: Grok is using an API key"
+            && LimitsStatus.pollLine(status("empty", "no_key"), polledAge: "1 min ago", provider: "opencode")
+                == "Last check 1 min ago: No OpenCode Go key on this Mac"
+            && LimitsStatus.pollLine(nil, polledAge: "4 min ago", provider: "opencode") == ""
+            && LimitsStatus.pollLine(noPlan, polledAge: "4 min ago", provider: "claude") == "",
+          "the Settings line names why a hidden provider is missing")
+}
+limitsOnlyChecks03()
+
+func limitsOnlyChecks04() {
+    check(GrokLimits.binaryCandidates(home: "/h") == ["/h/.local/bin/grok", "/opt/homebrew/bin/grok", "/usr/local/bin/grok"]
+            && GrokLimits.installed(home: "/h", exists: { $0 == "/usr/local/bin/grok" })
+            && !GrokLimits.installed(home: "/h", exists: { _ in false }),
+          "grok is looked for where mcpbar_grok.py looks first, in its order")
+    check(OpenCodeLimits.dataDir(home: "/h", environment: [:]) == "/h/.local/share/opencode"
+            && OpenCodeLimits.dataDir(home: "/h", environment: ["XDG_DATA_HOME": "/x"]) == "/x/opencode"
+            && OpenCodeLimits.dataDir(home: "/h", environment: ["XDG_DATA_HOME": "rel/x"]) == "/h/.local/share/opencode"
+            && OpenCodeLimits.dataDir(home: "/h", environment: ["XDG_DATA_HOME": ""]) == "/h/.local/share/opencode",
+          "OpenCode's data folder follows XDG_DATA_HOME only when it is absolute, as the script does")
+    check(OpenCodeLimits.installed(dataDir: "/d", exists: { $0 == "/d/opencode.db" })
+            && OpenCodeLimits.installed(dataDir: "/d", exists: { $0 == "/d/auth.json" })
+            && !OpenCodeLimits.installed(dataDir: "/d", exists: { _ in false }),
+          "either of OpenCode's files makes it present; neither makes it absent")
+    check(BackendCommand.limits(provider: "grok").deadline >= 60 && BackendCommand.limits(provider: "opencode").deadline >= 60,
+          "the app outwaits grok's 20 s and OpenCode's three 10 s requests")
+}
+limitsOnlyChecks04()
+
+// The same seams as Antigravity's: files the real writers made from a fake grok and a fake server.
+func limitsOnlyChecks05() {
+    for (name, expect) in [
+        ("grok", { (set: LimitsSet?) in
+            set?.provider == "grok" && set?.plan == "Team"
+                && set?.windows.map(\.window) == [LimitWindow(used: 100, resets: 1_797_513_031)] }),
+        ("opencode", { (set: LimitsSet?) in
+            set?.provider == "opencode" && set?.windows.map(\.title) == ["Session", "Weekly", "Monthly"]
+                && set?.windows.map(\.window.used) == [12, 40, 72] && set?.windows.map(\.minutes) == [300, 10080, nil] }),
+    ] as [(String, (LimitsSet?) -> Bool)] {
+        let base = FileManager.default.currentDirectoryPath + "/build/seam/" + name
+        let read = { (path: String) -> [String: Any]? in
+            FileManager.default.contents(atPath: path)
+                .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+        }
+        guard let limits = read(base + "-limits.json"), let status = read(base + "-limits-status.json") else {
+            check(false, "\(name) seam fixtures missing under build/seam — run the python suite first "
+                + "(/usr/bin/python3 -m unittest discover -s tests), it writes them")
+            continue
+        }
+        let set = name == "grok" ? LimitsSet(grok: limits) : LimitsSet(opencode: limits)
+        check(expect(set), "the real \(name) writer's figures cross into Swift unchanged")
+        check(LimitsStatus(json: status)?.state == "ok"
+                && LimitsStatus.notice(LimitsStatus(json: status), oauthLimits: true, figuresTs: set?.ts,
+                                       now: LimitsStatus(json: status)?.ts ?? 0, provider: name) == nil,
+              "the real \(name) writer's good check has nothing to explain")
+    }
+}
+limitsOnlyChecks05()
 
 // MARK: The limits strip as rows (Sources/Model/LimitsStrip.swift)
 // The panel draws each provider as one well of rows, T3 Code's compact grid: a header, then one
@@ -10887,6 +11129,66 @@ func limitsRowsChecks14() {
           "behind the tabs the calm row has no tab and stays under the group shown")
 }
 limitsRowsChecks14()
+
+// Grok and OpenCode Go join the strip last, in Provider.limitsOrder; six providers as rows can be
+// taller than a small screen leaves, and then the strip goes behind the switcher.
+func limitsRowsChecks15() {
+    let now = limitsRowsAt(9, 13, 0)
+    func set(_ provider: String, _ windows: [(String, String, Int)], plan: String? = nil) -> LimitsSet? {
+        var root: [String: Any] = ["ts": now, "source": "fixture", "windows": windows.map { kind, name, used in
+            ["kind": kind, "name": name, "used_percentage": used, "resets_at": now + 3600] as [String: Any]
+        }]
+        if let plan { root["plan"] = plan }
+        return LimitsSet(windowsFile: root, provider: provider, keepsPlan: plan != nil)
+    }
+    let board = LimitsBoard(claude: set("claude", [("five_hour", "5 hours", 10), ("seven_day", "7 days", 20)]),
+                            codex: set("codex", [("primary", "5 hours", 30)]),
+                            antigravity: set("antigravity", [("a", "Gemini Pro", 1), ("b", "Flash", 2)]),
+                            cursor: set("cursor", [("models", "Cursor models", 50)]),
+                            grok: set("grok", [("monthly", "Monthly", 60)], plan: "Team"),
+                            opencode: set("opencode", [("session", "Session", 12), ("weekly", "Weekly", 40),
+                                                       ("monthly", "Monthly", 72)]))
+    let strip = limitsRowsStrip(board, now: now)
+    check(strip.groups.map(\.provider) == ["claude", "codex", "antigravity", "cursor", "grok", "opencode"]
+            && strip.wells.map(\.id) == strip.groups.map(\.provider),
+          "six providers in the strip's order: \(strip.groups.map(\.provider))")
+    check(strip.groups.first { $0.provider == "grok" }?.rows.map(\.id) == ["monthly"]
+            && strip.groups.first { $0.provider == "grok" }?.plan == "Team"
+            && strip.groups.first { $0.provider == "opencode" }?.rows.map(\.id) == ["session", "weekly", "monthly"],
+          "Grok draws its plan's one row and OpenCode Go its three")
+    check(strip.groups.first { $0.provider == "grok" }?.tip.hasSuffix("from grok usage") == true
+            && strip.groups.first { $0.provider == "opencode" }?.tip.hasSuffix("from opencode.ai") == true,
+          "each new group's tooltip says where its figures come from")
+    check(!limitsRowsStrip(board, now: now, switcher: true).tabNames, "six tabs show logos only")
+    let rows = [2, 1, 2, 1, 1, 3].map { LimitsStripLayout.groupHeight(rows: $0, header: true) }
+    check(strip.height == rows.reduce(0, +) + 5 * LimitsStripLayout.groupGap && !strip.switcher,
+          "six groups as rows take every group and five gaps: \(strip.height)")
+
+    func fitted(_ maxHeight: CGFloat) -> LimitsStrip {
+        LimitsStrip(LimitsStripInputs(now: now, board: board, accounts: [:], switcher: false, pick: "grok", calm: [],
+                                      emptyNote: "", earlyReset: [:], maxHeight: maxHeight,
+                                      locale: Locale(identifier: "en_US"), timeZone: limitsRowsZone()))
+    }
+    let tight = fitted(strip.height - 1)
+    check(tight.switcher && tight.tabs && tight.drawn.map(\.provider) == ["grok"]
+            && tight.height == LimitsStripLayout.tabsHeight + LimitsStripLayout.groupGap
+                + LimitsStripLayout.groupHeight(rows: 1, header: false),
+          "rows taller than the room left go behind the switcher, on the provider last picked")
+    check(!fitted(strip.height).switcher, "rows that fit stay rows")
+    let lone = LimitsBoard(claude: nil, codex: nil, opencode: board.opencode)
+    check(!LimitsStrip(LimitsStripInputs(now: now, board: lone, accounts: [:], switcher: false, pick: "claude",
+                                         calm: [], emptyNote: "", earlyReset: [:], maxHeight: 10)).switcher,
+          "one provider has nothing to switch between, however little room there is")
+
+    let missing = LimitsStatus.notice(LimitsStatus(json: ["state": "failed", "ts": now, "detail": "not_installed"]),
+                                      oauthLimits: true, figuresTs: nil, now: now, provider: "grok")
+    let calm = missing.flatMap { LimitCalmRow($0, provider: "grok") }.map { [$0] } ?? []
+    let calmStrip = limitsRowsStrip(board, now: now, calm: calm)
+    check(calm.count == 1 && calmStrip.wells.map(\.id) == ["claude", "codex", "antigravity", "cursor", "grok", "opencode"]
+            && !calmStrip.groups.contains { $0.provider == "grok" },
+          "no grok is a calm row in Grok's place, without its old figures")
+}
+limitsRowsChecks15()
 
 print(failures == 0 ? "\nall model checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)

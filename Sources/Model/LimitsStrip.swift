@@ -227,6 +227,8 @@ struct LimitGroup: Equatable, Identifiable {
         case Provider.codex.id:
             origin = source == "app-server" ? "from Codex account limits" : "from a Codex session snapshot"
         case Provider.antigravity.id: origin = "from agy usage"
+        case Provider.grok.id: origin = "from grok usage"
+        case Provider.opencode.id: origin = "from opencode.ai"
         default: origin = nil
         }
         return [title, plan, "measured " + age, origin, earlyReset].compactMap { $0 }.joined(separator: " · ")
@@ -306,6 +308,9 @@ struct LimitsStripInputs {
     var emptyNote: String
     /// The reset-odds line by provider.
     var earlyReset: [String: String]
+    /// The most the strip may take: the screen less the panel's chrome, everything else above the
+    /// list and the list's own minimum. Rows taller than this are drawn behind the switcher.
+    var maxHeight: CGFloat = .infinity
     var locale: Locale = .current
     var timeZone: TimeZone = .current
 }
@@ -393,7 +398,7 @@ struct LimitsStrip: Equatable {
     var wells: [LimitsWell] {
         let wells = drawn.map(LimitsWell.group) + calm.map(LimitsWell.calm)
         guard !tabs else { return wells }
-        let order = [Provider.claude, .codex, .antigravity, .cursor].map(\.id)
+        let order = Provider.limitsOrder.map(\.id)
         let rank = { (well: LimitsWell) in order.firstIndex(of: well.id) ?? order.count }
         return wells.indices.sorted { a, b in
             (rank(wells[a]), a) < (rank(wells[b]), b)
@@ -419,6 +424,10 @@ extension LimitsStrip {
         self.init(groups: groups, calm: inputs.calm, switcher: inputs.switcher,
                   shown: LimitsBoard.showing(inputs.pick, among: groups.map(\.provider)) ?? inputs.pick,
                   emptyNote: inputs.emptyNote)
+        // Six providers as rows run to about 560pt, past a 13-inch screen once the panel's chrome
+        // and a notice or two are added, and the panel would then outgrow the screen. Behind the
+        // switcher only the tallest group counts.
+        if !switcher && groups.count > 1 && height > inputs.maxHeight { switcher = true }
     }
 }
 
