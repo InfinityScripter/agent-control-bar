@@ -49,6 +49,17 @@ the switch that stops it.
   `grok/limits.json`, and how the run ended, as a fixed category, in `grok/limits-status.json`.
   Nothing else grok prints is saved, and a plan name containing `@` is left out, so an account
   e-mail never reaches disk.
+- **OpenCode Go limits — not requested by the app yet.** This version adds only the backend
+  command that asks for them (`mcpbar.py opencode-limits`). No timer, panel or setting runs it,
+  so the request below happens only if you start that command yourself. One run sends a `GET` to
+  `https://opencode.ai/zen/go/v1/usage` with an API key OpenCode has stored on this Mac (see
+  "What it reads on your machine"). It tries a second or third stored key only when the one
+  before is refused with `401` or `403`, so a run makes at most three requests. The key travels
+  in the `Authorization` header, over HTTPS, to `opencode.ai` and to no other host: redirects
+  are refused outright, and the request names this app, not OpenCode, in its `User-Agent`. From
+  the answer the app keeps three percentages (session, weekly, monthly) with their reset times
+  in `opencode/limits.json`, and how the run ended, as a fixed category, in
+  `opencode/limits-status.json`. Nothing else from the answer is saved.
 - **Redeeming a banked reset credit — only when you press Use / Use reset in the Usage window
   and confirm.** It spends one credit on your account and cannot be undone; the app never
   redeems anything on its own. For Claude the app sends one
@@ -100,7 +111,7 @@ the switch that stops it.
   Settings → General and this request never happens, and the kept answer is deleted.
 
 GitHub, Homebrew, Anthropic, OpenAI, Google (through agy), DeepSeek, Z.ai, Cursor and whenreset.app see requests sent to their
-services. Only the anonymous ping described below goes to the developer. There is no crash reporting
+services; OpenCode (opencode.ai) would see the one described above, which the app does not send on its own yet. Only the anonymous ping described below goes to the developer. There is no crash reporting
 or analytics kit in the binary. Token counts, costs and transcripts are never part of any request.
 
 ## The anonymous ping
@@ -199,6 +210,14 @@ Mac, and all of it is listed here rather than left to be discovered.
   `subscriptionType` and `rateLimitTier` (your plan), in `account.json`. The token itself is
   sent to `api.anthropic.com` and nowhere else, is never written to disk by this app, and never
   appears in a log. With the option off it is read only when you redeem a reset credit.
+- **The API key OpenCode stores**, only when the `opencode-limits` command described under
+  Network runs. It is read from `auth.json` (the `opencode-go` entry) and from the `credential`
+  table of `opencode.db`, both in OpenCode's data folder (`~/.local/share/opencode`, or
+  `$XDG_DATA_HOME/opencode`). The database is opened read-only and waited on for at most a tenth
+  of a second, a key recorded for a server other than opencode.ai's console is skipped, and
+  neither file is changed or copied. The key is held in memory for the request to `opencode.ai`:
+  this app never writes it to disk, never prints or logs it, and never passes it to another
+  process. Keys in environment variables are not read.
 - **Codex's own session files** (`~/.codex/sessions/**/rollout-*.jsonl`), as a fallback when
   **Codex limits** is on and the live request fails or returns no usable windows. The app reads
   the tails of at most twelve recent files and selects the newest measurement for each pool by
@@ -251,11 +270,12 @@ Everything of its own lives under `~/.claude/control-bar/`. The complete list:
   summaries from Codex's local index. The private `codex/history.json` snapshot stores IDs,
   titles, directories, branches, host and model service labels, update times, and profile path.
   Prompts, replies, and credentials are excluded from the snapshot.
-- **The limits:** `limits.json`, `codex/limits.json` for Codex's windows and
-  `antigravity/limits.json` for Antigravity's quotas (with each quota's name and id) — percentages,
+- **The limits:** `limits.json`, `codex/limits.json` for Codex's windows,
+  `antigravity/limits.json` for Antigravity's quotas (with each quota's name and id) and, once the
+  `opencode-limits` command has run, `opencode/limits.json` for OpenCode Go's three windows — percentages,
   window lengths, reset stamps, plan, source and measurement times. Beside them, `limits-status.json`,
-  `codex/limits-status.json` and `antigravity/limits-status.json` record how each provider's latest
-  poll ended, when, and a short reason. The Codex and Antigravity reasons are fixed categories. These status files never contain tokens
+  `codex/limits-status.json`, `antigravity/limits-status.json` and `opencode/limits-status.json` record how each provider's latest
+  poll ended, when, and a short reason. The Codex, Antigravity and OpenCode reasons are fixed categories. These status files never contain tokens
   or raw responses; the panel reads them to explain why figures stopped updating.
   `grok/limits.json` and `grok/limits-status.json` hold the same for Grok's plan limit, but exist
   only if you ran `mcpbar.py grok-limits` yourself: the app does not create or read them yet.

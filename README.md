@@ -100,6 +100,8 @@ Antigravity limits appear only in the panel and come from `agy usage`, run every
 
 Grok limits are not shown yet. The bundled script can already read Grok Build's plan limit from `grok usage --json`, using Grok's own sign-in (`mcpbar.py grok-limits`), but the app does not run it.
 
+OpenCode Go limits are not shown in the app yet. This version adds only the backend command for them, `mcpbar.py opencode-limits`: it reads the API key OpenCode stores on this Mac, read-only, and asks `opencode.ai` for the session, weekly, and monthly percentages. Nothing in the app runs it. [PRIVACY.md](PRIVACY.md) describes the request and the key.
+
 Use **Settings › Appearance › Limits strip** to show Claude and Codex together or switch between them. The optional **Reset odds** card uses whenreset.app's estimates. Turn off **Limit reset odds** in General to hide the card and stop those requests.
 
 **Connected accounts** also supports [DeepSeek balances](https://api-docs.deepseek.com/api/get-user-balance/) and [Z.ai plan quotas](https://docs.z.ai/devpack/extension/usage-query-plugin). To hide a service and pause its account checks, turn it off under **Subscriptions and services**. Use **Remove key** to disconnect it.

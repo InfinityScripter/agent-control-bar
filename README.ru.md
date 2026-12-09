@@ -100,6 +100,8 @@
 
 Лимиты Grok пока не показываются. Встроенный скрипт уже умеет читать лимит плана Grok Build из `grok usage --json` с собственной авторизацией Grok (`mcpbar.py grok-limits`), но приложение его не запускает.
 
+Лимиты OpenCode Go в приложении пока не показываются. В этой версии есть только команда бэкенда `mcpbar.py opencode-limits`: она читает ключ API, который OpenCode хранит на этом Mac, не изменяя его файлов, и запрашивает у `opencode.ai` проценты за сессию, неделю и месяц. Само приложение эту команду не запускает. Запрос и работа с ключом описаны в [PRIVACY.md](PRIVACY.md).
+
 В **Settings › Appearance › Limits strip** можно расположить лимиты Claude и Codex друг под другом или переключаться между ними. Карточка **Reset odds** показывает оценку вероятности сброса от whenreset.app. Чтобы убрать карточку и остановить запросы, выключите **Limit reset odds** в General.
 
 В **Connected accounts** также доступны [баланс DeepSeek](https://api-docs.deepseek.com/api/get-user-balance/) и [квоты тарифа Z.ai](https://docs.z.ai/devpack/extension/usage-query-plugin). Выключите сервис в **Subscriptions and services**, чтобы скрыть его и приостановить проверки аккаунта. Кнопка **Remove key** отключает аккаунт.
