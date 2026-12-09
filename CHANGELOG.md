@@ -7,6 +7,15 @@ Entries up to and including 0.4.3 belong to
 [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar), the project this was forked
 from, and are kept so the history reads continuously.
 
+## [Unreleased]
+
+### Fixed
+- Cursor stayed hidden if you had saved **Show → Both** before Cursor support arrived. An agent added after you saved that choice now appears as soon as one of its sources is on.
+- The menu bar no longer shows Cursor's arrow when no Cursor session is working. The arrow appears while a Cursor session works or waits for your permission.
+
+### Changed
+- If you picked **Claude Code**, **Codex** or **Claude Code and Codex** in 0.31.0 and have a Cursor source on, Cursor comes back. To hide it, turn off **Cursor** under **Settings → General → Subscriptions and services**; turning a Cursor source on again, or saving a Cursor key, brings it back.
+
 ## [0.31.0] - 2026-12-02
 
 ### Added

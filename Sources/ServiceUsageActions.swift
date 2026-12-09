@@ -52,6 +52,11 @@ extension StatusController {
         do {
             try ServiceUsage.saveKey(input.stringValue, for: service)
             serviceUsage.reset(service, to: .keySaved)
+            // Typing a Cursor key is a decision about Cursor newer than an old hide. Whether a key
+            // was there before cannot decide it: a hidden Cursor is never checked, so the button
+            // reads "Set key…" either way. Other services stay paused while hidden, as the
+            // Connected accounts footer says.
+            if service == .cursor { subscriptionSelection.clearHide(.cursor, defaults: .standard) }
             refreshServiceUsage(service)
             settingsStore.refresh()
             refreshCounts()

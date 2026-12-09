@@ -164,6 +164,8 @@ final class SettingsStore: ObservableObject {
         bind({ $0.t3CursorEnabled }, { controller, value in
             controller.t3CursorEnabled = value
             UserDefaults.standard.set(value, forKey: "t3CursorEnabled")
+            // Turning a Cursor source on is a newer decision than an old hide of Cursor.
+            if value { controller.subscriptionSelection.clearHide(.cursor, defaults: .standard) }
             controller.pollT3Cursor(now: Date().timeIntervalSince1970, force: true)
         }, or: false)
     }
@@ -378,8 +380,7 @@ extension StatusController {
         + "Saying no also switches this off, so clicks go back to raising the terminal app."
 
     func applyModelServiceVisibility(_ service: ModelService, visible: Bool) {
-        let current = agentDisplay
-        subscriptionSelection.set(service, visible: visible, in: current, defaults: .standard)
+        subscriptionSelection.set(service, visible: visible, defaults: .standard)
         if visible, ServiceUsageBoard.services.contains(service) {
             refreshServiceUsage(service)
         }

@@ -4148,10 +4148,23 @@ do {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     func display(_ prefs: SubscriptionSelection, codex: Bool = true, cursor: Bool = true) -> AgentDisplay {
-        prefs.display(codexInstalled: codex, cursorAvailable: cursor,
-                      iconOnly: MenuBarAppearance(defaults: defaults) == .iconOnly)
+        prefs.display(available: { service in
+            switch service {
+            case .openai: return codex
+            case .cursor: return cursor
+            default: return true
+            }
+        }, iconOnly: MenuBarAppearance(defaults: defaults) == .iconOnly)
     }
-    let fresh = SubscriptionSelection(defaults: defaults)
+    func reopen() -> SubscriptionSelection { SubscriptionSelection(defaults: defaults) }
+    func saved(_ key: String) -> [String]? { defaults.stringArray(forKey: key) }
+    func forget() {
+        for key in ["hiddenSubscriptions", "shownSubscriptions", "hiddenModelServices", "agentDisplay",
+                    "menuBarAppearance"] {
+            defaults.removeObject(forKey: key)
+        }
+    }
+    let fresh = reopen()
     check(display(fresh, codex: false, cursor: false).barProviders == ["claude"]
           && display(fresh, cursor: false).barProviders == ["claude", "codex"]
           && display(fresh, codex: false).barProviders == ["claude", "cursor"]
@@ -4160,28 +4173,123 @@ do {
 
     defaults.set(["openai", "zai"], forKey: "hiddenModelServices")
     defaults.set("both", forKey: "agentDisplay")
-    var prefs = SubscriptionSelection(defaults: defaults)
-    check(display(prefs).barProviders == ["claude"] && display(prefs).hiddenServices.contains(.zai),
-          "old agent choices and hidden services both survive the upgrade")
-    prefs.set(.cursor, visible: true, in: display(prefs), defaults: defaults)
-    let reopened = SubscriptionSelection(defaults: defaults)
+    var prefs = reopen()
+    check(display(prefs).barProviders == ["claude", "cursor"]
+          && display(prefs, cursor: false).barProviders == ["claude"]
+          && display(prefs).hiddenServices.isSuperset(of: [.zai, .openai]),
+          "legacy Both keeps its hidden services, and Cursor follows its sources")
+    prefs.set(.cursor, visible: true, defaults: defaults)
+    let reopened = reopen()
     check(display(reopened, codex: false, cursor: false).barProviders == ["claude", "cursor"],
           "a manual pair survives a restart and does not depend on installed agents")
     defaults.set(MenuBarAppearance.iconOnly.rawValue, forKey: "menuBarAppearance")
     check(display(reopened).barProviders.isEmpty && display(reopened).panelProviders == ["claude", "cursor"],
           "icon only keeps the chosen subscriptions in the panel")
     defaults.removeObject(forKey: "menuBarAppearance")
-    for service in ModelService.allCases { prefs.set(service, visible: false, in: display(prefs), defaults: defaults) }
-    check(display(SubscriptionSelection(defaults: defaults)).panelProviders.isEmpty,
+    for service in ModelService.allCases { prefs.set(service, visible: false, defaults: defaults) }
+    check(display(reopen()).panelProviders.isEmpty,
           "an explicit empty subscription selection stays empty after reopening")
-    defaults.removeObject(forKey: "hiddenSubscriptions")
+
+    forget()
+    defaults.set(["custom", "deepseek", "openrouter", "zai"], forKey: "hiddenModelServices")
+    defaults.set("both", forKey: "agentDisplay")
+    let pickedBoth = reopen()
+    check(display(pickedBoth).barProviders == ["claude", "codex", "cursor"]
+          && display(pickedBoth, codex: false, cursor: false).barProviders == ["claude", "codex"]
+          && display(pickedBoth).hiddenServices == [.custom, .deepseek, .openrouter, .zai],
+          "a Both picked before Cursor existed shows Cursor once a Cursor source is on")
+
+    forget()
+    defaults.set("all", forKey: "agentDisplay")
+    check(display(reopen(), codex: false, cursor: false).barProviders == ["claude", "codex", "cursor"],
+          "All agents keeps Codex and Cursor even without their sources")
+
+    forget()
+    defaults.set("claude", forKey: "agentDisplay")
+    check(display(reopen()).barProviders == ["claude", "cursor"]
+          && display(reopen(), cursor: false).barProviders == ["claude"],
+          "old Claude-only pick hides Codex, and Cursor follows its sources")
+    defaults.set("codex", forKey: "agentDisplay")
+    check(display(reopen(), codex: false, cursor: false).barProviders == ["codex"]
+          && display(reopen(), codex: false).barProviders == ["codex", "cursor"],
+          "old Codex-only pick hides Claude and shows Codex even when it is not installed")
     defaults.set("cursor", forKey: "agentDisplay")
-    check(display(SubscriptionSelection(defaults: defaults)).hiddenServices == Set(ModelService.allCases).subtracting([.cursor]),
+    check(display(reopen(), cursor: false).hiddenServices == [.anthropic, .openai, .deepseek, .zai, .openrouter, .custom]
+          && display(reopen(), cursor: false).barProviders == ["cursor"],
           "old Cursor-only mode keeps unrelated subscriptions and connected accounts hidden")
+    defaults.set(["zai"], forKey: "hiddenModelServices")
     defaults.set("hidden", forKey: "agentDisplay")
     check(MenuBarAppearance(defaults: defaults) == .iconOnly
-          && display(SubscriptionSelection(defaults: defaults)).panelProviders == ["claude", "cursor"],
+          && display(reopen(), codex: false, cursor: false).panelProviders == ["claude", "codex"]
+          && display(reopen()).hiddenServices == [.zai],
           "the former Hidden setting migrates to icon only and keeps the selected subscriptions")
+    defaults.set(["openai"], forKey: "hiddenModelServices")
+    defaults.set("codex", forKey: "agentDisplay")
+    check(display(reopen(), cursor: false).panelProviders.isEmpty,
+          "an old hidden service wins over the agent an old pick showed")
+    defaults.set(["cursor"], forKey: "hiddenModelServices")
+    defaults.set("all", forKey: "agentDisplay")
+    var oldHide = reopen()
+    oldHide.clearHide(.cursor, defaults: defaults)
+    check(!display(oldHide, cursor: false).barProviders.contains("cursor"),
+          "an old hidden Cursor under All agents returns to detection, not to the old pick's show")
+
+    forget()
+    var flipped = reopen()
+    flipped.set(.deepseek, visible: false, defaults: defaults)
+    check(display(reopen()).barProviders == ["claude", "codex", "cursor"]
+          && display(reopen(), codex: false, cursor: false).barProviders == ["claude"]
+          && saved("hiddenSubscriptions") == ["deepseek"] && saved("shownSubscriptions") == [],
+          "switching one service does not freeze detection of the others")
+
+    forget()
+    var explicit = reopen()
+    explicit.set(.cursor, visible: false, defaults: defaults)
+    explicit.set(.openai, visible: true, defaults: defaults)
+    check([explicit, reopen()].allSatisfy { prefs in
+              !display(prefs).barProviders.contains("cursor")
+                  && display(prefs, codex: false).barProviders.contains("codex")
+          } && saved("hiddenSubscriptions") == ["cursor"] && saved("shownSubscriptions") == ["openai"],
+          "an explicit hide holds with a source and an explicit show holds without one, across a restart")
+    defaults.set(["cursor", "openai"], forKey: "shownSubscriptions")
+    check(display(reopen()).barProviders == ["claude", "codex"],
+          "a service saved as both hidden and shown stays hidden")
+    var hiddenAndShown = reopen()
+    hiddenAndShown.clearHide(.cursor, defaults: defaults)
+    check(!display(hiddenAndShown, cursor: false).barProviders.contains("cursor"),
+          "clearing the hide of a service saved as both hidden and shown returns it to detection")
+
+    forget()
+    var released = reopen()
+    released.set(.cursor, visible: false, defaults: defaults)
+    released.clearHide(.cursor, defaults: defaults)
+    check([released, reopen()].allSatisfy { prefs in
+              !display(prefs, cursor: false).barProviders.contains("cursor")
+                  && display(prefs).barProviders.contains("cursor")
+          } && saved("hiddenSubscriptions") == [] && saved("shownSubscriptions") == [],
+          "turning a Cursor source on returns a hidden Cursor to detection, not to a forced show")
+    released.set(.cursor, visible: true, defaults: defaults)
+    released.clearHide(.cursor, defaults: defaults)
+    check(display(reopen(), cursor: false).barProviders.contains("cursor"),
+          "turning a Cursor source on keeps an explicit show")
+    // A provider whose native service is forgotten falls back to Anthropic, which would tie the
+    // new agent's visibility to Claude's switch and make Claude an automatic agent.
+    let nativeServices = Provider.sessionProviders.map { ModelService.native(for: $0.id) }
+    check(Set(nativeServices).count == nativeServices.count
+          && !SubscriptionSelection.agents.contains(.anthropic),
+          "every session provider has its own service, and Claude never follows detection")
+    released.set(.cursor, visible: false, defaults: defaults)
+    released.clearHide(.cursor, defaults: defaults)
+    check(!display(reopen(), cursor: false).barProviders.contains("cursor"),
+          "hiding a shown Cursor drops the show, so a later Cursor source only returns it to detection")
+
+    forget()
+    defaults.set(["zai"], forKey: "hiddenSubscriptions")
+    defaults.set("claude", forKey: "agentDisplay")
+    check(display(reopen(), codex: false, cursor: false).barProviders == ["claude"]
+          && display(reopen()).barProviders == ["claude", "codex", "cursor"]
+          && display(reopen()).hiddenServices == [.zai],
+          "a saved subscription list is respected and the agents it does not name follow detection")
 }
 
 // The agent setting reaches the session board as two sets: who may lead the menu bar, and whose
@@ -4256,6 +4364,37 @@ do {
     let working = MenuBarAgent.shown(externalOnly, board: board, claude: nil, claudeStatus: nil,
                                      oauthLimits: true, codex: nil, now: now + 3)
     check(working.map(\.working) == [1], "the working count includes Z.ai and excludes the hidden Codex session")
+}
+
+// Cursor has no limits and no pet, so a resting slot would be a bare arrow in the menu bar.
+do {
+    let now = 1_800_000_000.0
+    func slots(_ state: String?, _ display: AgentDisplay = AgentDisplay(hiddenServices: [])) -> [MenuBarAgent] {
+        let board = SessionBoard(engine: SessionEngine())
+        if let state {
+            board.reload([SessionBoard.File(key: "cursor:c", path: "c", provider: "cursor", id: "c",
+                                            mtime: Date(timeIntervalSince1970: 1))],
+                         read: { _ in ["state": state, "pid": 42, "ts": now, "startedAt": now - 60] }) { _ in "" }
+            let rules = SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 900,
+                                           thinkingWords: ["Musing"], needsYou: true)
+            _ = board.tick(now: now, rules: rules, pidAlive: { _ in true }, frontmost: { nil })
+        }
+        return MenuBarAgent.shown(display, board: board, claude: nil, claudeStatus: nil,
+                                  oauthLimits: true, codex: nil, now: now)
+    }
+    check(slots(nil).map(\.provider.id) == ["claude", "codex"],
+          "a visible Cursor with no sessions gets no menu bar slot")
+    check(slots("idle").map(\.provider.id) == ["claude", "codex"],
+          "an idle Cursor session does not earn a menu bar slot")
+    for state in ["thinking", "tool", "permission"] {
+        check(slots(state).map(\.provider.id) == ["claude", "codex", "cursor"],
+              "a Cursor session in \(state) gets its menu bar slot")
+    }
+    check(slots("thinking").reduce(0) { $0 + $1.working } == 1
+          && slots("permission").reduce(0) { $0 + $1.working } == 0,
+          "the working session count includes a working Cursor session once")
+    check(slots("thinking", AgentDisplay(hiddenServices: [], iconOnly: true)).isEmpty,
+          "icon only draws no Cursor slot even while it works")
 }
 
 // Each menu bar block owns its sessions, limits and clock even while the other agent needs us.
