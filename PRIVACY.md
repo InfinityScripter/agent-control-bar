@@ -360,5 +360,5 @@ same way. Turning the switch off removes the app's entry and its local session r
 `~/.t3/userdata` or `~/.t3/dev`, or under `$T3CODE_HOME`) in read-only mode. The monitor holds its
 snapshot in memory. It does not read message bodies. Neither part contacts a server.
 
-**Antigravity limits** is on by default and does nothing until agy is installed; it runs
+**Antigravity limits** is off by default and does nothing until agy is installed; it runs
 `agy usage`, which does contact Google, as described under Network.

@@ -279,7 +279,9 @@ final class StatusController: NSObject, NSWindowDelegate {
     var useThinkingWords = true     // rotate a playful verb ("Manifesting…") in place of "Thinking…"
     var oauthLimits = true          // poll Anthropic's usage endpoint for the 5h/7d/Fable limits
     var codexLimits = true          // ask Codex for current account limits
-    var antigravityLimits = true    // run `agy usage` for Antigravity's quota; nothing runs without agy
+    // Off by default, unlike Claude's and Codex's: every check starts the whole agy, which sends its
+    // own analytics to Google, and no successful `agy usage` reply has been seen live yet.
+    var antigravityLimits = false   // run `agy usage` for Antigravity's quota; nothing runs without agy
     /// Whether Codex's MCP servers are listed and switchable. On by default like the limits, and
     /// for the same reason — a machine without Codex sees nothing either way — but its own
     /// switch, because this one is the half that starts every configured server to ask it for its

@@ -96,7 +96,7 @@ Claude reads 5-hour and 7-day windows through Anthropic using Claude Code's sign
 
 Codex uses its own sign-in to read account limits. If that request fails, the panel uses the latest usable snapshot in local session files and shows its age. The menu bar prefers the ordinary pool and identifies a reserve fallback in its tooltip. Turn off **Codex limits** in General to stop both reads.
 
-Antigravity limits appear only in the panel and come from `agy usage`, run every 15 minutes with agy's own sign-in; turn off **Antigravity limits** in **Settings › General › Antigravity** to stop those runs.
+Antigravity limits appear only in the panel and come from `agy usage`, run every 15 minutes with agy's own sign-in once you turn on **Antigravity limits** in **Settings › General › Antigravity** (off by default).
 
 Use **Settings › Appearance › Limits strip** to show Claude and Codex together or switch between them. The optional **Reset odds** card uses whenreset.app's estimates. Turn off **Limit reset odds** in General to hide the card and stop those requests.
 
