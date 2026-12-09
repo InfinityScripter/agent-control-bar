@@ -118,6 +118,9 @@ extension StatusController {
     /// nil checks the actual configuration when Settings opens.
     func updateCursorHooks(enabled: Bool?) {
         guard isInstalledCopy, !cursorHooksBusy else { return }
+        // Only the user's click turning the hooks on, not the status check: a newer decision than
+        // an old hide of Cursor, while merely finding hooks installed decides nothing.
+        if enabled == true { subscriptionSelection.clearHide(.cursor, defaults: .standard) }
         cursorHooksBusy = true
         cursorHookError = nil
         settingsStore.refresh()

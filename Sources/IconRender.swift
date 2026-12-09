@@ -5,20 +5,26 @@ extension StatusController {
     // MARK: render
 
     func renderMenuBar(now: Double) {
-        let agents = MenuBarAgent.shown(agentDisplay, board: board, claude: limits?.set,
+        let display = agentDisplay
+        let agents = MenuBarAgent.shown(display, board: board, claude: limits?.set,
                                        claudeStatus: limitsStatus, oauthLimits: oauthLimits,
                                        codex: codexWindows, now: now)
-        if agents.isEmpty || menuBarAppearance == .workingCount {
+        // A resting Cursor has no slot, but it is still selected: the count keeps its ring at 0
+        // rather than turning into the icon-only glyph between Cursor's turns.
+        let ring = menuBarAppearance == .workingCount && !(agents.isEmpty && display.barProviders.isEmpty)
+        if agents.isEmpty || ring {
             animTimer?.invalidate()
             animTimer = nil
             barTimerFPS = 0
             barOrder = []
+            // The loop below never runs on this path; a slot that left mid-work keeps no width.
+            for id in barRenders.keys { barRenders[id]?.textColumn = 0 }
             let count = agents.reduce(0) { $0 + $1.working }
-            let key = agents.isEmpty ? "icon-only" : "count|\(count)"
+            let key = ring ? "count|\(count)" : "icon-only"
             if barImageKey != key, let button = statusItem.button {
-                let image = agents.isEmpty
-                    ? NSImage(systemSymbolName: "command.square", accessibilityDescription: "Open session panel")
-                    : MenuBarImage.workingCount(count)
+                let image = ring
+                    ? MenuBarImage.workingCount(count)
+                    : NSImage(systemSymbolName: "command.square", accessibilityDescription: "Open session panel")
                 button.contentTintColor = nil
                 button.imagePosition = .imageOnly
                 button.attributedTitle = NSAttributedString(string: "")

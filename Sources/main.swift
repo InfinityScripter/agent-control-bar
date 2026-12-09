@@ -275,13 +275,21 @@ final class StatusController: NSObject, NSWindowDelegate {
     var limitsProvider = "claude"
     var subscriptionSelection = SubscriptionSelection(defaults: .standard)
     var hiddenModelServices: Set<ModelService> { agentDisplay.hiddenServices }
-    private var cursorAvailable: Bool {
-        cursorHooksEnabled == true || t3CursorEnabled || serviceUsage[.cursor].status.hasKey
-            || sessions.values.contains { $0.provider == Provider.cursor.id }
+    /// Whether this Mac has a source for an agent left on detection. Read several times per tick,
+    /// so it stays cheap: state in memory plus one stat of ~/.codex (codexInstalled).
+    private func agentAvailable(_ service: ModelService) -> Bool {
+        switch service {
+        case .openai: return codexInstalled
+        case .cursor:
+            return cursorHooksEnabled == true || t3CursorEnabled || serviceUsage[.cursor].status.hasKey
+                || sessions.values.contains { $0.provider == Provider.cursor.id }
+        // Only agents reach here. A new one without its own case stays hidden until it gets one,
+        // rather than showing up for everybody.
+        default: return false
+        }
     }
     var agentDisplay: AgentDisplay {
-        subscriptionSelection.display(codexInstalled: codexInstalled, cursorAvailable: cursorAvailable,
-                                      iconOnly: menuBarAppearance == .iconOnly)
+        subscriptionSelection.display(available: agentAvailable, iconOnly: menuBarAppearance == .iconOnly)
     }
     var analytics = true            // the anonymous daily ping (Sources/Analytics.swift); env var and endpoint also gate it
     var resetOddsOn = true          // whenreset.app's odds of an early limit reset

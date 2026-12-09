@@ -35,42 +35,90 @@ enum MenuBarAppearance: String {
     }
 }
 
+/// Which subscriptions the user wants shown, kept per service in three states: explicitly hidden,
+/// explicitly shown, or automatic.
+///
+/// A saved choice speaks only for the agents it could name when it was made; every other agent
+/// follows detection until the user flips that agent's own switch; explicit flips are stored per
+/// service and never overwritten by detection.
+///
+/// An old "Both" cannot tell a pick made before Cursor existed, when Both meant every agent the app
+/// knew, from 0.31.0's "Claude Code and Codex". It is read as the first; a 0.31.0 user who meant to
+/// leave Cursor out hides it with Cursor's own switch.
 struct SubscriptionSelection {
     private(set) var hidden: Set<ModelService>
-    private var detectsAgents = false
+    private(set) var shown: Set<ModelService> = []
+
+    /// Agents that may be missing from this Mac and so follow detection. Claude is the app's own
+    /// agent and never auto-hides; a provider added later joins without another migration.
+    static var agents: Set<ModelService> {
+        Set(Provider.sessionProviders.filter { $0 != .claude }.map { ModelService.native(for: $0.id) })
+    }
 
     init(defaults: UserDefaults) {
         if let saved = defaults.stringArray(forKey: "hiddenSubscriptions") {
-            hidden = Set(saved.compactMap(ModelService.init(rawValue:)))
+            hidden = Self.services(saved)
+            shown = Self.services(defaults.stringArray(forKey: "shownSubscriptions") ?? []).subtracting(hidden)
             return
         }
-        hidden = Set((defaults.stringArray(forKey: "hiddenModelServices") ?? []).compactMap(ModelService.init(rawValue:)))
-        // Combine the old agent picker and model-service switches on upgrade.
+        hidden = Self.services(defaults.stringArray(forKey: "hiddenModelServices") ?? [])
+        // The old agent picker speaks only for Claude and Codex (and Cursor where it names it);
+        // see the type's comment for why "both" leaves Cursor to detection.
         switch defaults.string(forKey: "agentDisplay") {
-        case "claude": hidden.formUnion([.openai, .cursor])
-        case "codex": hidden.formUnion([.anthropic, .cursor])
-        case "cursor": hidden.formUnion(ModelService.allCases.filter { $0 != .cursor })
-        case "both": hidden.insert(.cursor)
-        case "all", "hidden": break
-        default: detectsAgents = true
+        case "claude":
+            hidden.insert(.openai)
+        case "codex":
+            hidden.insert(.anthropic)
+            shown = [.openai]
+        case "both", "hidden":
+            shown = [.openai]
+        case "all":
+            shown = [.openai, .cursor]
+        case "cursor":
+            // Spelled out rather than "every case but Cursor": a service added later was never
+            // offered to this pick and must not be hidden by it forever.
+            hidden.formUnion([.anthropic, .openai, .deepseek, .zai, .openrouter, .custom])
+            shown = [.cursor]
+        default:
+            break
         }
+        // An old per-service switch is more specific than the agent picker.
+        shown.subtract(hidden)
     }
 
-    func display(codexInstalled: @autoclosure () -> Bool, cursorAvailable: @autoclosure () -> Bool,
-                 iconOnly: Bool) -> AgentDisplay {
-        var excluded = hidden
-        if detectsAgents {
-            if !cursorAvailable() { excluded.insert(.cursor) }
-            if !codexInstalled() { excluded.insert(.openai) }
-        }
-        return AgentDisplay(hiddenServices: excluded, iconOnly: iconOnly)
+    private static func services(_ raw: [String]) -> Set<ModelService> {
+        Set(raw.compactMap(ModelService.init(rawValue:)))
     }
 
-    mutating func set(_ service: ModelService, visible: Bool, in display: AgentDisplay, defaults: UserDefaults) {
-        hidden = display.hiddenServices
-        if visible { hidden.remove(service) }
-        else { hidden.insert(service) }
-        detectsAgents = false
+    /// `available` runs several times per tick for every automatic agent, so it must stay cheap:
+    /// memory, or at most a stat of a single path.
+    func display(available: (ModelService) -> Bool, iconOnly: Bool) -> AgentDisplay {
+        let undetected = Self.agents.subtracting(hidden).subtracting(shown).filter { !available($0) }
+        return AgentDisplay(hiddenServices: hidden.union(undetected), iconOnly: iconOnly)
+    }
+
+    /// Records only the flipped service: copying what detection decided right now would turn
+    /// "not found on this Mac yet" into a permanent hide.
+    mutating func set(_ service: ModelService, visible: Bool, defaults: UserDefaults) {
+        if visible {
+            hidden.remove(service)
+            shown.insert(service)
+        } else {
+            hidden.insert(service)
+            shown.remove(service)
+        }
+        save(defaults)
+    }
+
+    /// Turning on one of an agent's sources is a later decision than an old hide, so the agent goes
+    /// back to detection. Not to an explicit show: turning the source off again should hide it.
+    mutating func clearHide(_ service: ModelService, defaults: UserDefaults) {
+        guard hidden.remove(service) != nil else { return }
+        save(defaults)
+    }
+
+    private func save(_ defaults: UserDefaults) {
         defaults.set(hidden.map(\.rawValue).sorted(), forKey: "hiddenSubscriptions")
+        defaults.set(shown.map(\.rawValue).sorted(), forKey: "shownSubscriptions")
     }
 }
