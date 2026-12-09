@@ -2445,6 +2445,23 @@ class CodexLimits(unittest.TestCase):
         self.assertEqual((written["source"], written["plan"]), ("app-server", "go"))
         self.assertEqual([(w["used_percentage"], w["window_minutes"]) for w in written["windows"]], [(7, 43200)])
 
+    def test_free_plan_month_survives_a_newer_rollout_snapshot_without_a_plan(self):
+        """Тариф записи merge_codex_limits берёт из прежнего файла, когда в снимке его нет. Месяц
+        решается по тому же тарифу, иначе подпись прыгала бы с «30 days» на «Session» в
+        зависимости от того, какой путь сработал последним."""
+        os.makedirs(mcpbar_codex.CODEX)
+        self.rpc_mock.return_value = ({"rateLimitsByLimitId": {"codex": {
+            "limitId": "codex", "planType": "free", "primary": {"usedPercent": 7}}}}, None)
+        with mock.patch.object(mcpbar_codex.time, "time", return_value=1_789_000_000):
+            mcpbar_codex.fetch_codex_limits()
+        self.rpc_mock.return_value = (None, "timeout")
+        self.rollout("rollout-newer.jsonl", [self.token_count({"used_percent": 9})])
+        mcpbar_codex.fetch_codex_limits()
+        written = mcpbar.read_json(mcpbar_codex.CODEX_LIMITS)
+        self.assertEqual((written["source"], written["plan"]), ("rollout", "free"))
+        self.assertEqual([(w["ts"], w["used_percentage"], w.get("window_minutes")) for w in written["windows"]],
+                         [(1_789_120_800, 9, 43200)])
+
     def test_failed_api_keeps_newer_authoritative_cache_and_safe_status(self):
         self.rollout("rollout-older.jsonl", [self.token_count({"used_percent": 96})])
         mcpbar_codex.secure_codex_root()

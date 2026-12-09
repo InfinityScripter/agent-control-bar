@@ -321,12 +321,29 @@ CODEX_MONTHLY_PLANS = ("free", "go")
 CODEX_MONTH_MINUTES = 30 * 24 * 60
 
 
+def codex_month_window(record):
+    """Месяц первому окну обычного пула у Free и Go, если Codex не назвал его длину.
+
+    Решает тариф всей записи, а не снимка: минимальные снимки rollout приходят без тарифа, и
+    merge_codex_limits берёт его из прежнего файла. По тарифу снимка подпись прыгала бы с
+    «30 days» на «Session» в зависимости от того, какой путь опроса сработал последним.
+    Резервный пул не трогается: его первое окно — не первое окно тарифа.
+    """
+    if record.get("plan") not in CODEX_MONTHLY_PLANS:
+        return
+    for window in record["windows"]:
+        if window.get("pool") == "codex" and window.get("kind") == "primary" and "window_minutes" not in window:
+            window["window_minutes"] = CODEX_MONTH_MINUTES
+
+
 def codex_limits_record(snapshot, ts=None, now=None, model=None, source="rollout"):
     """Снимок rollout или ответ account/rateLimits/read → codex/limits.json.
 
     Наружу идут факты, а не подписи: процент, длительность окна в минутах и момент
     сброса epoch-секундами. Как назвать окно в панели, решает Swift — у разных планов
-    Codex окна разные, и на Free вторичного окна нет вовсе.
+    Codex окна разные, и на Free вторичного окна нет вовсе. Одна длительность не от Codex —
+    месяц у Free и Go (codex_month_window, правило T3 Code): с ней панель рисует темп, а значок
+    в строке меню, когда у Claude цифр нет, — полоску «30d».
 
     `ts` — время самой записи, а не время записи файла: снимок может быть недельной
     давности, и панель обязана показывать возраст цифр честно, иначе «12% за 5 часов»
@@ -359,25 +376,21 @@ def codex_limits_record(snapshot, ts=None, now=None, model=None, source="rollout
                 snapshots.append(("reserve", limit))
     windows, plan = [], None
     for pool, limit in snapshots:
-        value = limit.get("planType" if source == "app-server" else "plan_type")
-        own_plan = value.strip() if isinstance(value, str) else ""
         for kind in CODEX_WINDOW_KINDS:
             window = codex_window(limit.get(kind), kind, base=stamp)
             if window:
                 window["pool"] = pool
                 window["ts"] = stamp
-                # Только обычный пул: резервное окно — не первое окно тарифа.
-                if (kind == "primary" and pool == "codex" and "window_minutes" not in window
-                        and own_plan in CODEX_MONTHLY_PLANS):
-                    window["window_minutes"] = CODEX_MONTH_MINUTES
                 windows.append(window)
-        if plan is None and own_plan:
-            plan = own_plan
+        value = limit.get("planType" if source == "app-server" else "plan_type")
+        if plan is None and isinstance(value, str) and value.strip():
+            plan = value.strip()
     if not windows:
         return None
     record = {"ts": stamp, "source": source, "windows": windows}
     if plan:
         record["plan"] = plan
+    codex_month_window(record)
     return record
 
 
@@ -457,6 +470,7 @@ def merge_codex_limits(previous, fresh):
     # вот минимальные — нет, и терять подписку из-за одного бедного снимка незачем.
     if not record.get("plan") and isinstance(previous, dict) and previous.get("plan"):
         record["plan"] = previous["plan"]
+    codex_month_window(record)
     return record
 
 

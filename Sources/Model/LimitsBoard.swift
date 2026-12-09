@@ -42,8 +42,9 @@ struct LimitsBoard {
         let pair = Gauge(fiveHour: five?.window.fraction, sevenDay: seven?.window.fraction,
                          timeLeft: (Self.timeLeft(five, at: now), Self.timeLeft(seven, at: now)))
         if !pair.isEmpty { return pair }
-        // A window whose length Codex never reported has no honest two-character label, so it
-        // gets no bar rather than a guessed one.
+        // A window with no length in the file has no honest two-character label, so it gets no
+        // bar rather than a guessed one. Free and Go's month is not such a guess here: the writer
+        // (mcpbar_codex.py) fills it in by T3 Code's rule, so that window is drawn as a 30d bar.
         let live = codexBarWindows(at: now)
         guard let first = live.first else { return Gauge() }
         let second = live.count > 1 ? live.last : nil

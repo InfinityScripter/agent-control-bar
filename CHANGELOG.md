@@ -14,7 +14,7 @@ from, and are kept so the history reads continuously.
 
 ### Fixed
 - An Antigravity quota you have not used yet no longer shows a reset time that moves forward with every check.
-- On Codex's Free and Go plans, the first limit is read as a 30-day window when Codex does not report its length, so the panel labels it **30 days** and draws its pace instead of calling it **Session**.
+- On Codex's Free and Go plans, the first limit is read as a 30-day window when Codex does not report its length, so the panel labels it **30 days** and draws its pace instead of calling it **Session**. When Claude has no figures, the menu bar icon shows it as a **30d** bar.
 
 ## [0.32.0] - 2026-12-09
 

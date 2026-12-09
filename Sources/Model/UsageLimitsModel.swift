@@ -429,7 +429,8 @@ extension UsageWindowFacts {
         let reserve = window.key.hasPrefix("reserve:")
         // No guessed length for the Reserve pool: the slot fallbacks describe the ordinary pair.
         // A guessed length only names the row. The clock keeps the real one, so a window of unknown
-        // length has no pace tick here, as it has no line on the panel.
+        // length has no pace tick here, as it has no line on the panel. Free and Go's month arrives
+        // in the file instead (mcpbar_codex.py writes it by T3 Code's rule), so that row has a clock.
         let assumed = window.minutes
             ?? (reserve ? nil : UsageLimitMath.codexFallbackMinutes(slot: window.key, plan: plan))
         let kind = assumed.map(UsageLimitMath.codexKind) ?? "other"
