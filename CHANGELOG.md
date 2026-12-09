@@ -9,6 +9,8 @@ from, and are kept so the history reads continuously.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-09
+
 ### Added
 - The panel shows more of your limits when your account reports them: Claude's weekly limits
   for individual models and its monthly spend, and Codex's monthly credit limit. Each provider
