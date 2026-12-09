@@ -175,7 +175,15 @@ extension StatusController {
     /// The panel's limits: every agent's figures minus whichever the agent setting leaves out.
     var limitsBoard: LimitsBoard {
         agentDisplay.limits(claude: limits?.set, codex: codexWindows, antigravity: antigravityWindows,
-                            forBar: false)
+                            cursor: cursorLimits, forBar: false)
+    }
+
+    /// Cursor's plan usage as a group of the strip, from the figures the service-usage request
+    /// already brought: no request of its own. Nil until they have arrived, while the service's
+    /// block under the strip says why.
+    var cursorLimits: LimitsSet? {
+        guard case .ready(let usage, let measuredAt) = serviceUsage[.cursor].status else { return nil }
+        return LimitsSet(cursor: usage, measuredAt: measuredAt.timeIntervalSince1970)
     }
 
     // Refresh `sessions` from the state directories; SessionBoard re-parses only the files whose

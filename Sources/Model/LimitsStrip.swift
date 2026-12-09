@@ -302,10 +302,10 @@ struct LimitsStrip: Equatable {
 
     /// The footer's age line. A header carries its own provider's age, so the line is only for a
     /// group drawn without one: the lone Claude, or the provider behind the tabs. One provider
-    /// keeps it to one short line beside the footer's buttons, where three providers' ages need two.
+    /// keeps it to one short line beside the footer's buttons, where three providers' ages needed two.
     var footerNote: String {
         guard !headers, drawn.count == 1, let only = drawn.first else { return "" }
-        return LimitsNote.footer([(title: only.title, age: only.age)])
+        return LimitsNote.footer(age: only.age)
     }
 
     /// The height the strip takes, from the numbers of groups and rows. The panel caps its

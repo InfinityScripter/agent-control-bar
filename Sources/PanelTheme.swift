@@ -35,7 +35,7 @@ enum PanelTheme {
             : Color.black.opacity(raised ? 0.24 : 0.070)
     }
 
-    /// A control or figure sitting inside a card — the limit tiles, the tab strip's trough.
+    /// A control or figure sitting inside a card — the limit groups, the tab strip's trough.
     static func wellFill(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.075) : Color.black.opacity(0.035)
     }
@@ -58,10 +58,18 @@ enum PanelTheme {
         Gauge.level(fraction).map(Color.init(nsColor:))
     }
 
-    /// Fable's own hue: systemIndigo is tuned by the system for both appearances and for the
-    /// increased-contrast setting, and it is the one accent the account windows never use, so the
-    /// row cannot be mistaken for a third account window.
-    static let fable = Color(nsColor: .systemIndigo)
+    /// A limit row's bar. Neutral unless little is left: colour in a bar means only that, never
+    /// which kind of window it is (Fable's row lost its indigo for this), so a coloured bar is
+    /// always one worth reading. The thresholds and the two colours are LimitLevel's.
+    static func limitFill(_ level: LimitLevel?) -> Color {
+        level.map { UsageTheme.color($0.fill) } ?? Color.primary.opacity(0.8)
+    }
+
+    /// A limit row's figure. Its own pair rather than the fill's: amber as text is about 2.2:1 on
+    /// a light panel, the darker figure colour about 4.6:1.
+    static func limitFigure(_ level: LimitLevel?) -> Color {
+        level.map { UsageTheme.color($0.figure) } ?? Color.primary
+    }
 
     static func serverTint(_ state: String) -> Color {
         Color(nsColor: mcpTint(state))
@@ -189,8 +197,9 @@ struct PanelBar: View {
 
 /// A limit window's bar, drawn the way T3 Code draws it, so one account reads the same in both.
 /// The solid part is what is left. The hatched part is what has been spent and comes back at the
-/// reset. The line is where the solid part would end by now under even spending: solid running
-/// past the line is headroom, solid stopping short of it is a window that runs out early.
+/// reset. The tick is where the solid part would end by now under even spending: solid running
+/// past it is headroom, solid stopping short of it is a window that runs out early. Not animated,
+/// like T3's: a bar that slides on every redraw would move 2.5 times a second while the panel is open.
 struct PanelLimitBar: View {
     @Environment(\.colorScheme) private var scheme
     /// The pixels-per-point of the screen this is drawn on, for the same reason PanelBar asks.
@@ -204,61 +213,52 @@ struct PanelLimitBar: View {
     /// How much of the window's time is left, 0…1, or nil when the window has no clock.
     var mark: Double?
 
-    /// Twice PanelBar's hairline: a hatch needs a few points of height to read as one.
-    static let height: CGFloat = 8
-    /// Half the slot cut for the line, and how far the line stands clear of either end.
-    private static let slot: CGFloat = 2.5
-
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
             let solid = Gauge.fillWidth(left, trackWidth: width, scale: displayScale)
-            let at = markOffset(in: width, solid: solid)
+            // Placed by the model (LimitBarGeometry.tick): clear of both ends, never over the whole
+            // of a small remainder, on the device pixel grid, and absent on a bar too narrow for it.
+            let at = LimitBarGeometry.tick(mark, width: width, solid: solid, scale: displayScale)
             ZStack(alignment: .leading) {
                 PanelTheme.track(scheme)
                 if refills {
-                    PanelHatch().stroke(fill.opacity(0.55), lineWidth: 1)
+                    PanelHatch().stroke(fill.opacity(0.35), lineWidth: LimitBarGeometry.hatchLine)
                         .frame(width: max(0, width - solid))
                         .clipped()
                         .offset(x: solid)
                 }
                 fill.frame(width: solid)
             }
-            // The line sits in a slot cut out of the bar, so it reads against the solid part,
+            // The tick sits in a slot cut out of the bar, so it reads against the solid part,
             // the hatch and the bare track alike.
             .mask(alignment: .leading) {
                 HStack(spacing: 0) {
-                    Rectangle().frame(width: at.map { $0 - Self.slot })
-                    Color.clear.frame(width: at == nil ? 0 : Self.slot * 2)
+                    Rectangle().frame(width: at.map { $0 - LimitBarGeometry.slot })
+                    Color.clear.frame(width: at == nil ? 0 : LimitBarGeometry.slot * 2)
                     Rectangle()
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+            .clipShape(Capsule())
+            // Taller than the track by 2pt above and below, so it reads as a mark rather than a
+            // gap. Nothing above the row clips, or those two points would be cut off.
             .overlay(alignment: .leading) {
                 if let at {
                     Capsule().fill(Color.primary)
-                        .frame(width: 1.5, height: Self.height)
-                        .offset(x: at - 0.75)
+                        .frame(width: LimitBarGeometry.tickWidth, height: LimitBarGeometry.tickHeight)
+                        .offset(x: at - LimitBarGeometry.tickWidth / 2)
                 }
             }
         }
-        .frame(height: Self.height)
-    }
-
-    /// The line's place along the bar, on the device pixel grid. Gauge.markPosition decides it,
-    /// as it does for the menu bar's bars: clear of both ends, and never over the whole of a
-    /// small remainder. Nil when there is no clock, or no room for a slot.
-    private func markOffset(in width: CGFloat, solid: CGFloat) -> CGFloat? {
-        guard let mark, width >= Self.slot * 4 else { return nil }
-        let at = Gauge.markPosition(mark, width: width, solid: solid, slot: Self.slot)
-        return (at * displayScale).rounded() / displayScale
+        .frame(height: LimitBarGeometry.track)
     }
 }
 
 /// Thin diagonal lines across a rectangle, leaning the way T3 Code's hatch leans.
 struct PanelHatch: Shape {
-    /// How far apart the lines start along the bottom edge.
-    var spacing: CGFloat = 4
+    /// How far apart the lines start along the bottom edge: 5pt between the lines themselves, as in
+    /// the Usage window, since each one climbs at 45 degrees.
+    var spacing: CGFloat = LimitBarGeometry.hatchStep
 
     func path(in rect: CGRect) -> Path {
         var path = Path()

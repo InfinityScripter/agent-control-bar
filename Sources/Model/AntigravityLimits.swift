@@ -59,11 +59,13 @@ enum AntigravityLimits {
               words(state: status.state, detail: status.detail).calm else { return false }
         return (0..<settledRecheck).contains(now - status.ts)
     }
-    /// The strip's row fits three tiles before each one is too narrow for its figure.
-    static let panelTiles = 3
-    /// What the panel reserves for the status block before laying it out (panelStripExtra): the
+    /// How many of agy's buckets get a row. Its list can run to a bucket per model, and every row
+    /// is 22pt taken from the session list's height cap; three is what the tiles had room for.
+    static let panelRows = 3
+    /// What the panel reserves for the orange block before laying it out (panelStripExtra): the
     /// tallest block the words make, a two-line hint at 65pt, and a point to spare. The model check
-    /// measures every one of them against this.
+    /// measures every one of them against this. A calm state is not a block but a row of the
+    /// strip, 34pt, which LimitsStripLayout reserves.
     static let noticeHeight: CGFloat = 66
 
     /// The same places scripts/mcpbar_antigravity.py looks first, so the app never starts a check
@@ -77,11 +79,11 @@ enum AntigravityLimits {
         binaryCandidates(home: home).contains(where: exists)
     }
 
-    /// The fullest `panelTiles` windows, shown in the file's (the server's) order. Fullest because
+    /// The fullest `panelRows` windows, shown in the file's (the server's) order. Fullest because
     /// the strip is for "am I about to run out"; the rule is LimitsSet.fullest, which also picks
     /// Claude's and Codex's extra rows.
     static func panelWindows(_ windows: [NamedWindow]) -> [NamedWindow] {
-        LimitsSet.fullest(windows, keep: panelTiles)
+        LimitsSet.fullest(windows, keep: panelRows)
     }
 
     /// What the panel and Settings call each outcome the script writes. `calm` is for a state the

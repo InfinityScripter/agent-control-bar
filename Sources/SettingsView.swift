@@ -434,13 +434,14 @@ private struct AppearanceSettings: View {
             } footer: {
                 // Said plainly, because with one provider the picker visibly does nothing, and a
                 // setting that appears to do nothing reads as broken.
-                Text(store.limitsLayout.wrappedValue.detail
-                     + " This only changes anything once a second provider has figures: with one, "
-                     + "the strip is a single row either way.")
+                Text(store.limitsLayout.wrappedValue.detail + Self.layoutFooter)
             }
         }
         .formStyle(.grouped)
     }
+
+    private static let layoutFooter: String = " This only changes anything once a second provider has figures: "
+        + "with one, the strip looks the same either way."
 }
 
 private struct MotionSettings: View {

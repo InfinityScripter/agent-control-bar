@@ -3,7 +3,9 @@ import SwiftUI
 // The Usage window's look in one place. Unlike the panel, which is drawn on the menu material in
 // adaptive system colours, this window copies T3 Code's Usage page: its fixed palette, radii and
 // control shapes (its index.css tokens, resolved for the default light and dark themes). The rest
-// of the app keeps its own look — nothing outside the Usage* files may use these.
+// of the app keeps its own look — nothing outside the Usage* files may use these. The one
+// exception is `color(_:)`: the panel's limit rows draw T3's warning and error pairs through it
+// (LimitLevel), so "little left" is the same colour in the panel and in this window.
 //
 // Every colour is dynamic: it picks its light or dark value from the appearance it is drawn in,
 // so a view never has to read the colour scheme to use a token.

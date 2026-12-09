@@ -243,36 +243,20 @@ extension StatusController {
             lines.append("[update] \(update.kind) \(update.version)"
                 + (update.stage.map { " — \($0)" } ?? ""))
         }
-        // The layout the strip is in is printed too: with two providers the dump is the only
-        // place to check that the switcher is showing the one it was left on.
+        // The strip as LimitsStrip lays it out: its title line with the layout and the height the
+        // panel reserves for it, each group with its header mark and height, its rows, the calm
+        // rows, and which group sits behind the switcher. The model check pins this text, so the
+        // dump is the headless way to see what the panel draws.
         if snapshot.visibility.limits {
-            // The note already starts with "Limits" when one provider has figures ("Limits · 3 min
-            // ago"); prefixing it again printed "Limits — Limits · …".
-            // One line here: three providers' ages break into two in the panel's footer.
-            let note = snapshot.limitsNote.replacingOccurrences(of: "\n", with: " · ")
-            let header = note.hasPrefix("Limits") ? note : (note.isEmpty ? "Limits" : "Limits — " + note)
-            lines.append(header
-                + (snapshot.limitGroups.count > 1 ? "  [\(snapshot.limitsLayout.rawValue)]" : ""))
-            // The status blocks the strip draws above itself: the dump is where a failed poll has
+            let strip = snapshot.limits.dump
+            lines += strip.prefix(1)
+            // The orange blocks the strip draws above itself: the dump is where a failed poll has
             // to be checked from, and it used to drop them.
             for notice in [snapshot.limitsNotice, snapshot.codexLimitsNotice, snapshot.antigravityLimitsNotice]
                 .compactMap({ $0 }) {
-                lines.append("  [notice] \(notice.title) — \(notice.hint)"
-                    + (notice.offerSignIn ? "  [sign in]" : "") + (notice.calm ? "  [calm]" : ""))
+                lines.append("  [notice] \(notice.title) — \(notice.hint)" + (notice.offerSignIn ? "  [sign in]" : ""))
             }
-            let showing = snapshot.limitsProvider
-            for group in snapshot.limitGroups {
-                let hidden = snapshot.limitGroups.count > 1
-                    && snapshot.limitsLayout == .switcher
-                    && group.provider != showing
-                lines.append("  \(group.tip)"
-                    + (hidden ? "  [behind the switcher]" : ""))
-                for limit in group.limits {
-                    lines.append("    \(limit.title)\(limit.badge.map { " [\($0)]" } ?? "") \(limit.remaining)% left"
-                        + (limit.resets.map { "  resets in \($0)" } ?? "")
-                        + (limit.paceNote.map { "  \($0)" } ?? ""))
-                }
-            }
+            lines += strip.dropFirst()
         }
         if snapshot.visibility.chance, let odds = snapshot.resetOdds { lines += describeResetOdds(odds) }
         if snapshot.visibility.sessions {

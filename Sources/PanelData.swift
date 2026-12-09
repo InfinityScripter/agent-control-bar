@@ -83,99 +83,94 @@ extension StatusController {
 
     // MARK: limits
 
+    /// The connected services drawn as blocks under the strip. Cursor's figures, once they have
+    /// arrived, are a group of the strip instead (cursorLimits), so its block is left for the
+    /// states that have no figures: waiting for the first check, or a failed one.
     var panelAccountUsage: [ModelService: ServiceUsageBoard.Status] {
         let hidden = hiddenModelServices
+        let cursorIsGroup = cursorLimits != nil
         return Dictionary(uniqueKeysWithValues: ServiceUsageBoard.services.compactMap { service in
             let status = serviceUsage[service].status
-            guard !hidden.contains(service), status.hasKey else { return nil }
+            guard !hidden.contains(service), status.hasKey, !(service == .cursor && cursorIsGroup) else { return nil }
             return (service, status)
         })
     }
 
-    /// Each provider's windows, grouped, plus one line saying how old the figures are — or, when
-    /// there are none at all, why.
+    /// The limits strip: each provider's rows, the calm one-line states, and — when no provider
+    /// has figures at all — the one line saying why. Which providers appear, with which rows, and
+    /// how the strip is laid out and measured is decided in the model (LimitsBoard.rows,
+    /// LimitsStrip); what is left here is gathering what it is built from.
     ///
-    /// A provider with nothing to show is absent from the list rather than present and empty. An
-    /// empty bar reads as "you have not used this", which is not what "not installed", "not
-    /// signed in" or "last measured a week ago" mean.
-    func panelLimitGroups(now: Double) -> ([PanelLimitGroup], String) {
-        // Which providers appear, and with which windows, is decided in the model — see
-        // LimitsBoard. What is left here is how the panel names and dates them.
-        let sources = limitsBoard.shown(at: now)
-        guard !sources.isEmpty else {
-            // Empty means the poll has not succeeded yet: switched off in Settings, or Claude Code
-            // is not signed in through the browser OAuth flow (a `setup-token` login lacks the
-            // profile scope the endpoint wants). Saying so beats an empty strip, and beats
-            // inventing a number.
-            if !agentDisplay.inPanel(Provider.claude.id) {
-                if agentDisplay.inPanel(Provider.codex.id) {
-                    return ([], codexLimits ? "No Codex limit data yet" : "Codex limits are switched off in Settings")
-                }
-                if agentDisplay.inPanel(Provider.antigravity.id) {
-                    // The status block already says why ("not available in your region"); a second
-                    // line under it saying there is no data would only repeat it.
-                    if panelLimitsNotice(now: now, provider: Provider.antigravity.id) != nil { return ([], "") }
-                    return ([], AntigravityLimits.emptyStripText(enabled: antigravityLimits,
-                                                                 installed: antigravityInstalled))
-                }
-                return ([], panelAccountUsage.isEmpty ? "No visible account limits" : "")
-            }
-            return ([], LimitsStatus.emptyStripText(limitsStatus, oauthLimits: oauthLimits))
-        }
+    /// A provider with nothing to show is absent rather than present and empty. An empty bar reads
+    /// as "you have not used this", which is not what "not installed", "not signed in" or "last
+    /// measured a week ago" mean.
+    func panelLimitsStrip(now: Double) -> LimitsStrip {
         let odds = resetOddsOn ? resetOdds : nil
-        let groups = sources.map { entry -> PanelLimitGroup in
-            let agent = Provider.named(entry.set.provider)
-            // Account windows first, the model's own window last: 5h and 7d are what every plan
-            // has, Fable is a slice of the week only some plans carry. A window the writer did not
-            // report is skipped, not zeroed — the model hands over only the windows it read. A
-            // session the spent week blocks reads as the Usage window shows it: empty, no line,
-            // the week's reset. The account sidecar is re-read on every tick, for the same plan.
-            let account = usage.files.accounts[entry.set.provider]
-            let rows = entry.set.usable(entry.windows, account: account, now: now).map { window in
-                PanelLimit(title: window.title, badge: window.badge, used: window.window.used,
-                           resets: window.window.resets.flatMap { $0 > now ? Self.until($0) : nil },
-                           remaining: window.window.remaining,
-                           timeLeft: window.timeLeftPercent(at: now), pace: window.pace(at: now))
-            }
-            let soonest = entry.windows.compactMap { $0.window.resets }.filter { $0 > now }.min()
-            // Picked from the windows rather than from the rows above: the rule breaks a tie on
-            // which window resets first, and a row carries its reset as "2h 10m" by then. Keys
-            // are unique within a provider, so the row it names is unambiguous.
-            let worst = LimitsSet.worst(entry.windows)
-                .flatMap { pick in entry.windows.firstIndex { $0.key == pick.key } }
-                .map { rows[$0] }
-            return PanelLimitGroup(provider: agent.id, title: agent.title, glyph: agent.glyph,
-                                   limits: rows,
-                                   resets: soonest.map { Self.until($0) },
-                                   age: LimitsNote.age(of: entry.set.ts, now: now),
-                                   plan: entry.set.plan, worst: worst, source: entry.set.source,
-                                   earlyReset: odds?.product(agent.id)?.p24
-                                       .map { "Early reset chance in 24h: \($0)% (whenreset.app)" })
-        }
-        return (groups, LimitsNote.footer(groups.map { (title: $0.title, age: $0.age) }))
+        let earlyReset = Dictionary(uniqueKeysWithValues: Provider.sessionProviders.compactMap { agent in
+            odds?.product(agent.id)?.p24.map { (agent.id, "Early reset chance in 24h: \($0)% (whenreset.app)") }
+        })
+        // The account sidecars are re-read on every tick (StatePolling), so the plans and the
+        // extra rows they carry are as fresh as the figures beside them.
+        return LimitsStrip(LimitsStripInputs(now: now, board: limitsBoard, accounts: usage.files.accounts,
+                                             switcher: limitsLayout == .switcher, pick: limitsProvider,
+                                             calm: panelCalmRows(now: now), emptyNote: panelLimitsEmptyNote(now: now),
+                                             earlyReset: earlyReset))
     }
 
-    /// The block over the strip when the last poll brought no figures, or nil while there is
-    /// nothing to explain.
+    /// Why the strip has no figures; drawn only while no provider has any.
+    private func panelLimitsEmptyNote(now: Double) -> String {
+        // Empty means the poll has not succeeded yet: switched off in Settings, or Claude Code is
+        // not signed in through the browser OAuth flow (a `setup-token` login lacks the profile
+        // scope the endpoint wants). Saying so beats an empty strip, and beats inventing a number.
+        guard agentDisplay.inPanel(Provider.claude.id) else {
+            if agentDisplay.inPanel(Provider.codex.id) {
+                return codexLimits ? "No Codex limit data yet" : "Codex limits are switched off in Settings"
+            }
+            if agentDisplay.inPanel(Provider.antigravity.id) {
+                // The block or the calm row already says why ("not available in your region"); a
+                // second line under it saying there is no data would only repeat it.
+                if limitsNotice(now: now, provider: Provider.antigravity.id) != nil { return "" }
+                return AntigravityLimits.emptyStripText(enabled: antigravityLimits, installed: antigravityInstalled)
+            }
+            return panelAccountUsage.isEmpty ? "No visible account limits" : ""
+        }
+        return LimitsStatus.emptyStripText(limitsStatus, oauthLimits: oauthLimits)
+    }
+
+    /// The orange block over the strip when the last poll brought no figures, or nil while there
+    /// is nothing to explain. A lasting state is not a block but a row of the strip (panelCalmRows):
+    /// a block that never goes away teaches the reader to ignore the real ones.
     func panelLimitsNotice(now: Double, provider: String = "claude") -> PanelLimitsNotice? {
+        guard let notice = limitsNotice(now: now, provider: provider), !notice.calm else { return nil }
+        return PanelLimitsNotice(title: notice.title, hint: notice.hint, offerSignIn: notice.offerSignIn)
+    }
+
+    /// The lasting states, each one quiet row in the strip ("Antigravity · Not available in your
+    /// region"). Drawn even when old figures are on disk: the group then stands with it, as the
+    /// orange block stands over stale figures.
+    func panelCalmRows(now: Double) -> [LimitCalmRow] {
+        [Provider.claude, .codex, .antigravity].compactMap { agent in
+            limitsNotice(now: now, provider: agent.id).flatMap { LimitCalmRow($0, provider: agent.id) }
+        }
+    }
+
+    /// What the last poll of `provider` has to explain, calm or not.
+    private func limitsNotice(now: Double, provider: String) -> LimitsNotice? {
         guard agentDisplay.inPanel(provider) else { return nil }
-        let notice: LimitsNotice?
         switch provider {
         case Provider.codex.id:
-            notice = LimitsStatus.notice(codexLimitsStatus, oauthLimits: codexLimits,
-                                         figuresTs: codexWindows?.ts, now: now, provider: provider)
+            return LimitsStatus.notice(codexLimitsStatus, oauthLimits: codexLimits,
+                                       figuresTs: codexWindows?.ts, now: now, provider: provider)
         case Provider.antigravity.id:
             // Without agy nothing is asked, so a status file left from before it was removed has
             // nothing current to say.
-            notice = LimitsStatus.notice(antigravityLimitsStatus,
-                                         oauthLimits: antigravityLimits && antigravityInstalled,
-                                         figuresTs: antigravityWindows?.ts, now: now, provider: provider)
+            return LimitsStatus.notice(antigravityLimitsStatus,
+                                       oauthLimits: antigravityLimits && antigravityInstalled,
+                                       figuresTs: antigravityWindows?.ts, now: now, provider: provider)
         default:
-            notice = LimitsStatus.notice(limitsStatus, oauthLimits: oauthLimits,
-                                         figuresTs: limits?.ts, now: now, provider: provider)
+            return LimitsStatus.notice(limitsStatus, oauthLimits: oauthLimits,
+                                       figuresTs: limits?.ts, now: now, provider: provider)
         }
-        return notice.map { PanelLimitsNotice(title: $0.title, hint: $0.hint, offerSignIn: $0.offerSignIn,
-                                              calm: $0.calm) }
     }
 
     static func age(of ts: Double, now: Double) -> String {
@@ -202,64 +197,51 @@ extension StatusController {
                           banked: ResetOddsFeed.bankedLine(banked: p.lastBanked, regular: p.lastRegular))
     }
 
-    /// How long until a window resets. A weekly window is days away, and "76h 12m" is arithmetic
-    /// the reader has to do, so past a day the minutes go.
-    static func until(_ stamp: Double) -> String {
-        let left = (stamp - Date().timeIntervalSince1970).clampedInt
-        let hours = left / 3600
-        if hours >= 24 { return "\(hours / 24)d \(hours % 24)h" }
-        // Below a day this is exactly SessionFormat.elapsed, which the session card already uses:
-        // the same "1h 3m" / "36m" shape, spelled once.
-        return SessionFormat.elapsed(left)
-    }
-
     /// How tall the panel's scrolling half may get, measured rather than guessed: the screen the
     /// status item is on, minus the menu bar it hangs from and the fixed chrome around the list.
     /// A constant here would be a guess about someone else's display, and when it ran long the
     /// panel's top edge got pushed up off the icon to make room.
-    var panelContentCap: CGFloat {
+    func panelContentCap(strip: LimitsStrip, now: Double) -> CGFloat {
         let screen = statusItem.button?.window?.screen ?? NSScreen.main
         let available = (screen?.visibleFrame.height ?? 600)
-            - Self.panelChromeHeight - panelStripExtra
+            - Self.panelChromeHeight - panelStripExtra(strip: strip, now: now)
         return max(PanelTheme.minContentHeight, available)
     }
 
-    /// How much taller more providers make the strip than the one row the constant below assumes.
-    /// Without it the list is allowed to grow into space the strip has taken, and a long session
-    /// list pushes the panel's top edge up off the icon it hangs from.
+    /// Everything above the tabs that comes and goes: the limits strip, the service blocks under
+    /// it and the reset-odds card. Without it the list is allowed to grow into space they have
+    /// taken, and a long session list pushes the panel's top edge up off the icon it hangs from.
     ///
-    /// Numbers rather than a measurement because the cap is computed before the strip is laid
-    /// out: in rows, a header, a row of cells and the gap above it for each provider after the
-    /// first; in the switcher, the tabs above the one row of cells that is already counted.
+    /// Numbers rather than a measurement because the cap is computed before any of it is laid out.
+    /// The strip counts itself from its groups and rows (LimitsStrip.height), so a fourth row or a
+    /// third provider is reserved the moment it appears.
     ///
-    /// Antigravity's status block is counted too, unlike Claude's and Codex's: theirs come and go
-    /// with a failed poll, while "not available in your region" is on screen for as long as that
-    /// stays true — on such a Mac, always. So is the footer's second line, which three providers'
-    /// ages need (LimitsNote.footer).
-    var panelStripExtra: CGFloat {
+    /// Antigravity's orange block is counted too, unlike Claude's and Codex's: theirs come and go
+    /// with a failed poll, while agy can fail the same way for hours. Its calm states are rows of
+    /// the strip and already in its height.
+    func panelStripExtra(strip: LimitsStrip, now: Double) -> CGFloat {
         // The reset-odds card sits above the scrolling half too, one line folded and a block per
         // provider unfolded.
         let open = panelStore.expanded.contains(PanelStore.resetOddsID)
-        let odds = panelVisibility.chance
-            ? panelResetOdds(now: Date().timeIntervalSince1970)?.cardHeight(open: open) ?? 0 : 0
-        let accounts: CGFloat = panelVisibility.limits ? panelAccountUsage.values.reduce(0) { height, status in
+        let odds = panelVisibility.chance ? panelResetOdds(now: now)?.cardHeight(open: open) ?? 0 : 0
+        guard panelVisibility.limits else { return odds }
+        let blocks = panelAccountUsage.values.reduce(CGFloat(0)) { height, status in
             if case .ready(let data, _) = status { return height + 29 + CGFloat(data.metrics.count * 18) }
             return height + 54
-        } : 0
-        guard panelVisibility.limits else { return odds + accounts }
-        let now = Date().timeIntervalSince1970
-        let groups = limitsBoard.shown(at: now).count
-        let strip: CGFloat = groups > 1 ? (limitsLayout == .rows ? CGFloat(groups - 1) * 97 : 40) : 0
-        let footerLine: CGFloat = groups > 2 ? 13 : 0
+        }
         let notice = panelLimitsNotice(now: now, provider: Provider.antigravity.id) != nil
             ? AntigravityLimits.noticeHeight : 0
-        return odds + accounts + strip + footerLine + notice
+        return odds + blocks + strip.height + notice
     }
 
-    /// The banner, the limits strip, the tabs and the footer, plus the gap under the menu bar.
-    /// Deliberately generous: over-reserving costs a little scrolling, under-reserving costs the
-    /// panel its anchor.
-    static let panelChromeHeight: CGFloat = 277
+    /// The banner, the tabs and the footer, plus the gap under the menu bar. Deliberately generous:
+    /// over-reserving costs a little scrolling, under-reserving costs the panel its anchor.
+    ///
+    /// 277 until the strip became rows, less the one row of tiles it used to include: 6 + an 11pt
+    /// name + 2 + a 17pt figure + 2 + 2 and an 8pt bar + 2 + an 11pt reset + 7, 68pt. Worked out
+    /// from the old tile's frames, not measured; the strip is now counted in full by
+    /// panelStripExtra, and the footer no longer takes a line of its own for the limits' ages.
+    static let panelChromeHeight: CGFloat = 209
 
     // MARK: MCP
 

@@ -139,58 +139,27 @@ struct PanelView: View {
     @ViewBuilder
     private var limitsStrip: some View {
         // Over the strip, not in place of it: the figures under it are still the last true
-        // reading, and the block is what says how far from the truth they have drifted.
-        if let notice = store.snapshot.limitsNotice { limitsNoticeBlock(notice) }
-        if let notice = store.snapshot.codexLimitsNotice { limitsNoticeBlock(notice) }
-        if let notice = store.snapshot.antigravityLimitsNotice { limitsNoticeBlock(notice) }
-        let groups = store.snapshot.limitGroups
-        if groups.isEmpty && !store.snapshot.limitsNote.isEmpty {
-            well(Text(store.snapshot.limitsNote)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary))
-        } else if groups.count == 1, let only = groups.first {
-            // One provider needs no switcher and no second name to be told apart from — with one
-            // exception. A Claude-only strip is what most installs have always seen and keeps its
-            // bare row of cells; a lone Codex one would otherwise show "5 HOURS" and "7 DAYS"
-            // that read exactly like Claude's, so it keeps its name.
-            limitRow(only, named: only.provider != "claude")
-        } else if groups.count > 1 {
-            switch store.snapshot.limitsLayout {
-            case .rows:
-                VStack(spacing: 6) {
-                    ForEach(groups) { limitRow($0, named: true) }
-                }
-            case .switcher:
-                VStack(spacing: 6) {
-                    providerSwitcher(groups)
-                    limitRow(shownGroup(groups), named: false)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func limitsNoticeBlock(_ notice: PanelLimitsNotice) -> some View {
-        if notice.calm {
-            // A lasting state, not a failure: drawn like the empty strip, because an orange
-            // warning that never goes away teaches the reader to ignore the real ones.
-            well(VStack(alignment: .leading, spacing: 3) {
-                Text(notice.title)
+        // reading, and the block is what says how far from the truth they have drifted. Only a
+        // state that needs action or reports a failure is a block; a lasting one is a calm row.
+        if let notice = store.snapshot.limitsNotice { warningNoticeBlock(notice) }
+        if let notice = store.snapshot.codexLimitsNotice { warningNoticeBlock(notice) }
+        if let notice = store.snapshot.antigravityLimitsNotice { warningNoticeBlock(notice) }
+        let strip = store.snapshot.limits
+        // Every piece here is a fixed height that LimitsStrip.height adds up, 6pt apart, before
+        // the strip is laid out: the list below is capped by it.
+        VStack(spacing: LimitsStripLayout.groupGap) {
+            if strip.groups.isEmpty && !strip.emptyNote.isEmpty {
+                well(Text(strip.emptyNote)
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Text(notice.hint)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            })
-            .padding(.bottom, 7)
-        } else {
-            warningNoticeBlock(notice)
+                    .foregroundStyle(.secondary))
+            }
+            if strip.tabs { providerSwitcher(strip) }
+            ForEach(strip.drawn) { PanelLimitGroupView(group: $0, header: strip.headers) }
+            ForEach(strip.calm) { PanelLimitCalmRowView(row: $0) }
         }
     }
 
-    /// The grey well of the empty strip, shared with the calm notice so the two stay one kind of
-    /// line. AntigravityLimits.noticeHeight is measured against these paddings.
+    /// The grey well of the empty strip's one line, LimitsStripLayout.emptyNoteHeight tall.
     private func well(_ content: some View) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,55 +190,34 @@ struct PanelView: View {
     private static let signInHelp: String = "Opens Terminal on `claude auth login`; finish "
         + "signing in there and the figures come back on the next poll"
 
-    /// Which provider the switcher is showing; the snapshot has already resolved the remembered
-    /// pick against the groups there are.
-    private func shownGroup(_ groups: [PanelLimitGroup]) -> PanelLimitGroup {
-        groups.first { $0.provider == store.snapshot.limitsProvider } ?? groups[0]
-    }
-
-    private func limitRow(_ group: PanelLimitGroup, named: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if named { limitHeader(group) }
-            HStack(spacing: 5) {
-                ForEach(group.limits) { limit in
-                    PanelLimitTile(limit: limit)
-                }
-            }
-        }
-        .help(group.tip)
-    }
-
-    /// The nearest window is a useful summary; each tile below keeps its own countdown.
-    private func limitHeader(_ group: PanelLimitGroup) -> some View {
-        PanelLimitHeading(provider: group.provider,
-                          title: group.plan.map { "\(group.title) · \($0)" } ?? group.title)
-            .padding(.horizontal, 4)
-    }
-
     /// The switcher, built like the tab bar below it because it is the same gesture in the same
     /// window. The hairline under each name is the part that matters: a switcher whose inactive
     /// side says nothing turns the other provider into a blind spot, and "am I about to run out
     /// of anything" is the question the strip exists to answer. So every tab carries its
     /// provider's fullest window, coloured by the same thresholds as the bars themselves.
-    private func providerSwitcher(_ groups: [PanelLimitGroup]) -> some View {
-        let current = shownGroup(groups).provider
+    private func providerSwitcher(_ strip: LimitsStrip) -> some View {
+        let current = strip.drawn.first?.provider
         return HStack(spacing: 2) {
-            ForEach(groups) { group in
+            ForEach(strip.groups) { group in
                 let active = group.provider == current
                 Button { store.selectLimitsProvider(group.provider) } label: {
                     VStack(spacing: 4) {
                         HStack(spacing: 5) {
                             ProviderHeaderMark(provider: group.provider, size: 15)
-                            Text(group.title)
-                                .font(.system(size: 11.5, weight: active ? .medium : .regular))
-                                .lineLimit(1)
+                            // Past three tabs a name no longer fits beside its logo; the tooltip
+                            // and VoiceOver still say it.
+                            if strip.tabNames {
+                                Text(group.title)
+                                    .font(.system(size: 11.5, weight: active ? .medium : .regular))
+                                    .lineLimit(1)
+                            }
                         }
                         .foregroundStyle(active ? Color.primary : Color.secondary)
                         if let worst = group.worst {
-                            // What is left, like the tiles. A spent window would leave nothing
+                            // What is left, like the rows. A spent window would leave nothing
                             // to colour, and that is the one moment the colour matters: it gets
                             // the whole hairline, faint, in its warning colour.
-                            let tint = PanelTheme.level(worst.fraction)
+                            let tint = worst.level.map { PanelTheme.limitFill($0) }
                                 ?? Color.primary.opacity(active ? 0.45 : 0.25)
                             PanelBar(value: worst.remaining > 0 ? worst.leftFraction : 1,
                                      fill: worst.remaining > 0 ? tint : tint.opacity(0.4),
@@ -288,7 +236,7 @@ struct PanelView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(active ? [.isSelected] : [])
-                .accessibilityLabel(group.tip + (group.worst.map { ", lowest window \($0.remaining)% left" } ?? ""))
+                .accessibilityLabel(group.spokenTab)
                 .help(group.tip)
             }
         }
@@ -359,26 +307,18 @@ struct PanelView: View {
 
     // MARK: footer
 
-    @ViewBuilder
     private var footer: some View {
-        // Two providers' ages ("Claude 1d ago · Codex just now") are wider than the room the
-        // buttons leave in 300pt and would be cut to "Claude 1d ago · Co…", so that line gets a row
-        // of its own. One provider keeps its short line beside the buttons. A third provider's age
-        // goes on a second line (LimitsNote.footer), which panelStripExtra reserves.
-        let stacked = store.snapshot.visibility.limits && store.snapshot.limitGroups.count > 1
-        let note = Text(!store.snapshot.visibility.limits || store.snapshot.limitGroups.isEmpty ? "" : store.snapshot.limitsNote)
-            .font(.system(size: 10.5))
-            .foregroundStyle(.tertiary)
-            .lineLimit(2)
-        VStack(alignment: .leading, spacing: 5) {
-            if stacked { note }
-            HStack(spacing: 8) {
-                // Never cut: with three buttons in the row it is the buttons that give way, one
-                // word at a time, and they can only do that around a note of a known width.
-                if !stacked { note.fixedSize() }
-                PanelFooterButtons(usage: store.openUsage, settings: store.openSettings, quit: store.quit)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
+        // At most one provider's age ("Limits · 4 min ago"): a group with a header dates itself,
+        // so the footer speaks only for a group drawn without one (LimitsStrip.footerNote).
+        HStack(spacing: 8) {
+            // Never cut: with three buttons in the row it is the buttons that give way, one word
+            // at a time, and they can only do that around a note of a known width.
+            Text(store.snapshot.visibility.limits ? store.snapshot.limits.footerNote : "")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.tertiary)
+                .fixedSize()
+            PanelFooterButtons(usage: store.openUsage, settings: store.openSettings, quit: store.quit)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.top, 9)
         .padding(.horizontal, 3)
@@ -387,7 +327,7 @@ struct PanelView: View {
 
 /// The footer's buttons: Usage (⌘U), Settings (⌘,) and Quit (⌘Q).
 ///
-/// All three with their words fit only when the limits note is on a row of its own or absent.
+/// All three with their words fit only when the limits note is absent.
 /// Beside a one-provider note ("Limits · 59 min ago") the row has about 170pt, so the words go
 /// one by one until the row fits: Usage first — the newest button, the one nobody has learned by
 /// its word yet — then Quit, whose power glyph reads alone, and Settings last. A button without
@@ -444,73 +384,143 @@ struct PanelIconLabelStyle: LabelStyle {
     }
 }
 
-/// One limit window in the strip: its name, the figure, and a hairline bar under both.
-struct PanelLimitTile: View {
+/// One provider's rows in a well: T3 Code's compact grid at the panel's width. Every height is
+/// fixed and the same number LimitsStripLayout adds up, because the panel reserves the strip's
+/// height before laying it out.
+struct PanelLimitGroupView: View {
     @Environment(\.colorScheme) private var scheme
-    let limit: PanelLimit
+    let group: LimitGroup
+    let header: Bool
 
     var body: some View {
-        // A warning level outranks Fable's own tint, at 75% and again at 90%: the colour of
-        // "nearly out" has to mean one thing across the whole strip. The badge is what says this
-        // is the model's window rather than the account's, so it is also what earns the tint.
-        let level = PanelTheme.level(limit.fraction)
-        let tint = level ?? (limit.badge != nil ? PanelTheme.fable : Color.primary.opacity(0.5))
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(limit.badge.map { "\(limit.title) \($0)" } ?? limit.title)
-                .font(.system(size: 9, weight: .semibold))
-                .kerning(0.35)
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-                .textCase(.uppercase)
-            // With three windows in a row a cell is too narrow for the word, and the figure
-            // and the arrow are what it must not lose.
-            ViewThatFits(in: .horizontal) {
-                figure(level: level, worded: true, arrow: true)
-                figure(level: level, worded: false, arrow: true)
-                figure(level: level, worded: false, arrow: false)
+        VStack(alignment: .leading, spacing: 0) {
+            if header {
+                PanelLimitGroupHeader(group: group)
+                    .padding(.bottom, LimitsStripLayout.headerGap)
             }
-            PanelLimitBar(left: limit.leftFraction, fill: tint, refills: limit.resets != nil,
-                          mark: limit.paceMark)
-                .padding(.top, 2)
-            Text(limit.resets.map { "in \($0)" } ?? "—")
-                .font(.system(size: 9).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(height: 11, alignment: .leading)
+            ForEach(group.rows) { PanelLimitRowView(row: $0) }
         }
         .padding(.horizontal, 8)
-        .padding(.top, 6)
-        .padding(.bottom, 7)
+        .padding(.vertical, LimitsStripLayout.pad)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(PanelTheme.wellFill(scheme)))
+        // The group's own tooltip (plan, age, source, reset odds) where no row has one of its
+        // own: a headerless group has nowhere else to say how old its figures are.
+        .help(group.tip)
+    }
+}
+
+/// The provider's logo, name and plan, and on the right how old the figures are. Its own view
+/// rather than PanelLimitHeading, which the section titles share at their own size.
+struct PanelLimitGroupHeader: View {
+    let group: LimitGroup
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ProviderHeaderMark(provider: group.provider, size: 14)
+            HStack(spacing: 0) {
+                Text(group.title)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .layoutPriority(1)
+                if let plan = group.plan {
+                    // The plan gives way before the provider's name does.
+                    Text(" · \(plan)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            Text(group.age)
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .fixedSize()
+        }
+        .frame(height: LimitsStripLayout.headerHeight)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([limit.title, limit.badge, "\(limit.remaining)% left", limit.paceNote,
-                             limit.resets.map { "resets in \($0)" }]
-            .compactMap { $0 }.joined(separator: ", "))
-        .help(limit.tip)
+        .accessibilityLabel(group.tip)
+    }
+}
+
+/// One window: name and what is left | bar | pace arrow and reset. The first and last columns
+/// are fixed, so the figures and the resets of every row stand in columns.
+struct PanelLimitRowView: View {
+    let row: LimitRow
+
+    var body: some View {
+        HStack(spacing: LimitsStripLayout.columnGap) {
+            HStack(spacing: LimitsStripLayout.nameGap) {
+                // The name keeps its width ahead of the word "left": a fixed name is never cut
+                // (the model check measures every one beside "100%"), a service's model name may be.
+                Text(row.name)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(1)
+                // Its full width or the next shape down: a figure cut to "10…" is a wrong number.
+                ViewThatFits(in: .horizontal) {
+                    figure(worded: true)
+                    figure(worded: false)
+                }
+            }
+            .frame(width: LimitsStripLayout.nameColumn)
+            PanelLimitBar(left: row.leftFraction, fill: PanelTheme.limitFill(row.level), refills: row.refills,
+                          mark: row.paceMark)
+                .frame(minWidth: LimitsStripLayout.minBar, maxWidth: .infinity)
+            // The arrow gives way before the reset does: "↻ 19h 59m" leaves no room for it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    arrow
+                    reset
+                }
+                reset
+            }
+            .frame(width: LimitsStripLayout.resetColumn, alignment: .trailing)
+        }
+        .frame(height: LimitsStripLayout.rowHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.spoken)
+        .help(row.tip)
     }
 
-    /// What is left, and which side of even spending the window is on: the same three-way answer
-    /// the line on the bar gives, for a reader who has not learned the line yet.
-    private func figure(level: Color?, worded: Bool, arrow: Bool) -> some View {
+    /// "58% left", right-aligned so the figures of a group form a column.
+    private func figure(worded: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            // Its full width or the next shape down: a figure cut to "10…" is a wrong number.
-            Text("\(limit.remaining)%")
-                .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                .foregroundStyle(level ?? Color.primary)
+            Text("\(row.remaining)%")
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(PanelTheme.limitFigure(row.level))
                 .fixedSize()
             if worded {
-                Text("left").font(.system(size: 9)).foregroundStyle(.secondary).fixedSize()
-            }
-            if arrow, let pace = limit.pace {
-                Image(systemName: Self.paceGlyph(pace))
-                    .font(.system(size: 8, weight: .semibold))
+                Text("left")
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                    .fixedSize()
             }
-            Spacer(minLength: 0)
         }
-        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// Which side of even spending the window is on, the same answer the tick gives. Grey whatever
+    /// the pace: colour in a row means only "little left".
+    @ViewBuilder
+    private var arrow: some View {
+        if let pace = row.pace {
+            Image(systemName: Self.paceGlyph(pace))
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .help(row.paceTip ?? "")
+        }
+    }
+
+    private var reset: some View {
+        Text(row.reset)
+            .font(.system(size: 10).monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .fixedSize()
     }
 
     private static func paceGlyph(_ pace: LimitPace) -> String {
@@ -519,6 +529,41 @@ struct PanelLimitTile: View {
         case .on:    return "arrow.right"
         case .under: return "arrow.down.right"
         }
+    }
+}
+
+/// A lasting state in place of the provider's group: one quiet row, the provider on the left and
+/// a few words on the right. The full title and hint are its tooltip and what VoiceOver reads.
+struct PanelLimitCalmRowView: View {
+    @Environment(\.colorScheme) private var scheme
+    let row: LimitCalmRow
+
+    var body: some View {
+        // Spaced by hand rather than by the stack: the model check measures every reason against
+        // what is left of 266pt after the logo, 6, the name and 8, and a stack's spacing would add
+        // two more gaps around the spacer.
+        HStack(spacing: 0) {
+            ProviderHeaderMark(provider: row.provider, size: 14)
+            Text(row.title)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .padding(.leading, 6)
+            Spacer(minLength: 8)
+            Text(row.reason)
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+        }
+        .frame(height: LimitsStripLayout.rowHeight)
+        .padding(.horizontal, 8)
+        .padding(.vertical, LimitsStripLayout.pad)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(PanelTheme.wellFill(scheme)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.tip)
+        .help(row.tip)
     }
 }
 

@@ -2623,29 +2623,11 @@ check(LimitsNote.age(of: 5_000, now: 1_000) == "just now",
       "a stamp from the future (clock skew) reads as just now rather than a negative age")
 check(LimitsNote.age(of: 0, now: .nan) == "just now", "a NaN clock cannot trap the conversion")
 
-check(LimitsNote.footer([]) == "", "no provider, no footer")
-check(LimitsNote.footer([(title: "Claude", age: "4 min ago")]) == "Limits · 4 min ago",
-      "one provider keeps the line the panel always had")
-check(LimitsNote.footer([(title: "Codex", age: "just now")]) == "Limits · just now",
-      "and a lone Codex strip names no provider either: there is nothing to tell it from")
-check(LimitsNote.footer([(title: "Claude", age: "1d ago"), (title: "Codex", age: "just now")])
-        == "Claude 1d ago · Codex just now",
-      "two providers each carry their own age")
-check(LimitsNote.footer([(title: "A", age: "1h ago"), (title: "B", age: "2h ago"),
-                         (title: "C", age: "3h ago")]) == "A 1h ago · B 2h ago\nC 3h ago",
-      "a third one starts a second line, between entries rather than inside one")
-do {
-    // The footer's room: the panel's 300pt less its 9pt padding and the footer's own 3pt on each
-    // side, in the 10.5pt the note is drawn in. On one line three providers' widest ages measured
-    // about 318pt here and were cut to "…Antigravity 14 m…".
-    let font = NSFont.systemFont(ofSize: 10.5)
-    let ages = ["just now", "59 min ago", "23h ago", "28d ago"]
-    let widest = ages.flatMap { a in ages.map { b in
-        LimitsNote.footer([(title: "Claude", age: a), (title: "Codex", age: b), (title: "Antigravity", age: a)])
-    } }.flatMap { $0.components(separatedBy: "\n") }
-        .map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-    check(widest <= 276, "every line of a three-provider footer fits the panel: \(widest)pt")
-}
+// Only one group is ever drawn without a header — a lone Claude, or the provider behind the
+// switcher's tabs — and a header carries its own age, so the footer names no provider.
+check(LimitsNote.footer(age: "4 min ago") == "Limits · 4 min ago",
+      "the footer keeps the line the panel always had for one provider")
+check(LimitsNote.footer(age: "just now") == "Limits · just now", "and says just now as the age does")
 
 // MARK: LimitsSet — one shape for two providers, and one place that decides "this is stale"
 
@@ -10161,11 +10143,11 @@ do {
         let width = ((reason ?? "") as NSString).size(withAttributes: [.font: reasonFont]).width
         check(width <= 181, "\(state)/\(detail)'s reason fits its calm row: \(width)pt")
     }
-    // The panel reserves the block's height before laying it out (panelStripExtra), so every block
-    // the words can make has to fit it, with the longest age the hint can start with. Measured in
-    // the fonts and widths PanelView draws them in: a calm block is 9 + an 11pt title + 3 + a 10pt
-    // hint + 9, 266pt wide, then 7 below; a warning is the orange title line (6 + 11pt + 6), 6,
-    // an 11pt hint 274pt wide, then 7 below.
+    // The panel reserves the orange block's height before laying it out (panelStripExtra), so every
+    // block the words can make has to fit it, with the longest age the hint can start with. Measured
+    // in the fonts and widths PanelView draws it in: the orange title line (6 + 11pt + 6), 6, an
+    // 11pt hint 274pt wide, then 7 below. A calm state is not a block but a 34pt row of the strip,
+    // reserved by LimitsStripLayout; its reason is measured against the row above.
     func textHeight(_ text: String, _ size: CGFloat, _ width: CGFloat) -> CGFloat {
         ceil((text as NSString).boundingRect(with: NSSize(width: width, height: 1000),
                                              options: [.usesLineFragmentOrigin, .usesFontLeading],
@@ -10174,10 +10156,8 @@ do {
     for (state, detail, _, _, _, _) in words {
         let status = LimitsStatus(json: ["state": state, "ts": now, "detail": detail])
         guard let notice = LimitsStatus.antigravityNotice(status, enabled: true, figuresTs: now - 59 * 60,
-                                                          now: now) else { continue }
-        let height = notice.calm
-            ? 9 + textHeight(notice.title, 11, 266) + 3 + textHeight(notice.hint, 10, 266) + 9 + 7
-            : 6 + textHeight(notice.title, 11, 250) + 6 + 6 + textHeight(notice.hint, 11, 274) + 7
+                                                          now: now), !notice.calm else { continue }
+        let height = 6 + textHeight(notice.title, 11, 250) + 6 + 6 + textHeight(notice.hint, 11, 274) + 7
         check(height <= AntigravityLimits.noticeHeight,
               "\(state)/\(detail) fits the height the strip reserves for it: \(height)pt")
     }
@@ -10205,8 +10185,8 @@ do {
 
     var poll = AntigravityLimitsPoll()
     check(AntigravityLimits.pollInterval == 900 && AntigravityLimits.openDebounce == 300
-            && AntigravityLimits.panelTiles == 3,
-          "agy is asked every 15 minutes, on open at most every 5, for at most three tiles")
+            && AntigravityLimits.panelRows == 3,
+          "agy is asked every 15 minutes, on open at most every 5, for at most three rows")
     check(poll.begin(now: now) && poll.inFlight, "the first check starts")
     check(!poll.begin(now: now + 10) && !poll.begin(now: now + 10, force: true),
           "nothing starts beside a check on its way, forced or not")

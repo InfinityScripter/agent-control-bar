@@ -9,11 +9,34 @@ from, and are kept so the history reads continuously.
 
 ## [Unreleased]
 
+### Added
+- The panel shows more of your limits when your account reports them: Claude's weekly limits
+  for individual models and its monthly spend, and Codex's monthly credit limit. Each provider
+  shows at most four rows, its own 5-hour and weekly windows first; the fullest of the others
+  fill the rest. No new requests are made: the figures come from data the app already reads.
+
 ### Changed
-- Antigravity's limit tiles are named by model family and window, such as **Gemini · 5-hour** or **Claude & GPT (shared) · Weekly**, following the rules T3 Code uses for the same quotas. A quota whose family the app does not recognize keeps the name Antigravity reports. A `weekly` quota now has a known length, so its pace can be drawn.
+- Antigravity's limit rows are named by model family and window, such as **Gemini · 5-hour** or **Claude & GPT (shared) · Weekly**, following the rules T3 Code uses for the same quotas. A quota whose family the app does not recognize keeps the name Antigravity reports. A `weekly` quota now has a known length, so its pace can be drawn.
+- The limits strip in the panel is laid out like T3 Code's: one row per window, with the name and
+  what is left ("58% left"), the bar, the pace arrow and the time to reset ("↻ 2h 5m"). Each
+  provider's rows sit together under a header with its plan ("Claude · Max") and how old the
+  figures are, so the footer no longer lists every provider's age. A lone Claude keeps its rows
+  without a header, and its age stays in the footer. Hover over a row to see the reset as a clock
+  time ("Resets 3:45 PM · in 2h 5m").
+- Colour in a bar now only means little is left: Fable's window is no longer indigo. At 20% left
+  the bar turns amber and at 10% red, and the figure turns a darker shade of the same colour that
+  stays readable on a light panel.
 - Limit bars turn amber when 20% is left (80% used) instead of 75% used, in the menu bar and in
   the panel, the same point where T3 Code warns; red still starts at 10% left. A session's
   context bar in the panel follows the same threshold.
+- Cursor's subscription usage is shown with the other providers' limits, as one row per
+  allowance, instead of a separate block. When Cursor reports both its Cursor models and other
+  models allowances, the combined **Overall** figure is hidden, because it is not a third
+  allowance. When the billing cycle has ended, the row reads full until the next check.
+- When Antigravity can't report limits for a lasting reason, such as *not available in your
+  region*, it takes one grey line with a short reason in place of its limits; hover over it for
+  the full explanation. Warnings that need you to act stay above the limits.
+- With four providers in the switcher, its tabs show logos only; hover over a tab for its name.
 
 ### Fixed
 - An Antigravity quota you have not used yet no longer shows a reset time that moves forward with every check.
