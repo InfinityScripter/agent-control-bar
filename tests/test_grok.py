@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Команда `grok-limits`: лимит плана Grok из `grok usage --json` → grok/limits.json.
+"""Команда `grok-limits`: лимит плана Grok из `grok usage --json` → grok/limits.json, а при входе
+через Cursor — два пула этого плана из Cursor.
 
 Настоящий grok здесь не запускается никогда: каждый случай подставляет свой исполняемый файл
 (`#!/usr/bin/python3` во временном каталоге), а `find_grok` без подстановки возвращает "".
-Корень состояния тоже временный — настоящие ~/.claude/control-bar/grok и ~/.grok не трогаются.
+Корень состояния тоже временный — настоящие ~/.claude/control-bar/grok и ~/.grok не трогаются:
+файл входа grok подменён несуществующим путём во временном каталоге. Наружу не уходит ни один
+запрос: вместо `mcpbar.no_redirect_opener` стоит подставной открыватель, а соединение сокета
+падает с ошибкой теста.
 """
 
 import calendar
@@ -12,20 +16,24 @@ import io
 import json
 import os
 import shutil
+import socket
 import stat
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import mcpbar  # noqa: E402
 import mcpbar_antigravity  # noqa: E402
 import mcpbar_grok  # noqa: E402
+from test_opencode import FakeOpener, FakeReply  # noqa: E402
 
 NOW = calendar.timegm((2026, 12, 9, 10, 0, 0))
 RESETS = calendar.timegm((2026, 12, 17, 13, 10, 31))
@@ -36,6 +44,42 @@ LIVE = {"status": "ok", "plan": "Team", "period": "monthly", "usedPercent": 100.
 # Слова отказов из строк и встроенной справки бинаря grok; вживую их никто не видел.
 NOT_SIGNED_IN = "Not signed in. Run `grok login` to authenticate.\n"
 SHELL_ROUTE = "Error: `grok usage` can't show your plan's usage here yet. Run /usage inside grok instead.\n"
+
+# Вход grok через Cursor: запись `cursor::session` в ~/.grok/auth.json. Форма и имена полей — как
+# на Mac владельца 10.12.2026; значения выдуманы.
+TOKEN = "eyJhbGciOiJ0ZXN0In0.eyJmYWtlIjoiYWNjZXNzIn0.fake-access-signature"
+REFRESH = "eyJhbGciOiJ0ZXN0In0.eyJmYWtlIjoicmVmcmVzaCJ9.fake-refresh-signature"
+SESSION = {"key": TOKEN, "auth_mode": "oidc", "create_time": "2026-12-09T10:13:10.000000Z",
+           "user_id": "user_fake0000000000000000000000000000", "cursor_team_id": "12345678",
+           "coding_data_retention_opt_out": False, "refresh_token": REFRESH,
+           "expires_at": "2027-02-07T10:13:10Z", "oidc_issuer": "https://cursor.com",
+           "email": "someone@example.com"}
+CYCLE_START = RESETS - 30 * DAY
+# Ответ Cursor на GetCurrentPeriodUsage: форма и числа живого ответа 10.12.2026 (пул моделей
+# Cursor не тронут, пул остальных моделей исчерпан), тексты подсказок заменены.
+CURSOR_LIVE = {
+    "billingCycleStart": str(CYCLE_START * 1000), "billingCycleEnd": str(RESETS * 1000),
+    "planUsage": {"totalSpend": 8013, "includedSpend": 2000, "bonusSpend": 6013, "limit": 2000,
+                  "remainingBonus": False, "bonusTooltip": "Free usage beyond what you purchased.",
+                  "autoPercentUsed": 0, "apiPercentUsed": 100, "totalPercentUsed": 100},
+    "spendLimitUsage": {"pooledUsed": 0, "limitType": "team"}, "displayThreshold": 0, "enabled": True,
+    "displayMessage": "You've hit your usage limit", "autoModelSelectedDisplayMessage": "Auto is still on",
+    "namedModelSelectedDisplayMessage": "Switch to Auto", "autoBucketModels": ["composer-1", "grok-code"],
+}
+POOLS = [
+    {"kind": "autoPercentUsed", "name": "Cursor models", "used_percentage": 0, "resets_at": RESETS,
+     "window_minutes": 30 * 24 * 60},
+    {"kind": "apiPercentUsed", "name": "Other models", "used_percentage": 100, "resets_at": RESETS,
+     "window_minutes": 30 * 24 * 60},
+]
+ONE_WINDOW = [{"kind": "monthly", "name": "Monthly", "used_percentage": 100, "resets_at": RESETS}]
+
+
+def cursor_reply(**changes):
+    """Ответ Cursor с заменёнными полями `planUsage`; значение `...` убирает ключ."""
+    usage = dict(CURSOR_LIVE["planUsage"])
+    usage.update(changes)
+    return dict(CURSOR_LIVE, planUsage={key: value for key, value in usage.items() if value is not ...})
 
 
 def reply(**changes):
@@ -54,13 +98,32 @@ class GrokCase(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.root = os.path.join(self.tmp, "control-bar")
+        self.auth_file = os.path.join(self.tmp, "dot-grok", "auth.json")
+        self.opener = FakeOpener()
+        self.opener.default = CURSOR_LIVE
+        connect = mock.patch.object(socket, "create_connection", side_effect=AssertionError("network in a test"))
+        self.connect = connect.start()
+        self.addCleanup(lambda: self.assertFalse(self.connect.called, "a test opened a real connection"))
+        self.addCleanup(connect.stop)
         for patch in (mock.patch.object(mcpbar, "ROOT", self.root),
                       mock.patch("time.time", return_value=NOW),
                       # Без своей подстановки случай видит «grok нет», а не настоящий grok.
-                      mock.patch.object(mcpbar_grok, "find_grok", return_value="")):
+                      mock.patch.object(mcpbar_grok, "find_grok", return_value=""),
+                      # И «входа через Cursor нет», а не настоящий ~/.grok/auth.json.
+                      mock.patch.object(mcpbar_grok, "GROK_AUTH", self.auth_file),
+                      mock.patch.object(mcpbar, "no_redirect_opener", return_value=self.opener)):
             patch.start()
             self.addCleanup(patch.stop)
         self.seen_file = os.path.join(self.tmp, "seen.json")
+
+    def sign_in(self, entries=None, raw=None):
+        """Файл входа grok: по умолчанию одна запись `cursor::session`."""
+        os.makedirs(os.path.dirname(self.auth_file), exist_ok=True)
+        if raw is None:
+            raw = json.dumps({"cursor::session": SESSION} if entries is None else entries).encode()
+        with open(self.auth_file, "wb") as fh:
+            fh.write(raw)
+        os.chmod(self.auth_file, 0o600)
 
     @property
     def limits(self):
@@ -126,6 +189,8 @@ class FetchGrokLimits(GrokCase):
         self.assertEqual(self.figures(), {"ts": NOW, "source": "grok-usage", "plan": "Team", "windows": [
             {"kind": "monthly", "name": "Monthly", "used_percentage": 100, "resets_at": RESETS}]})
         self.assertEqual(self.status(), {"ts": NOW, "provider": "grok", "state": "ok", "detail": ""})
+        # Входа через Cursor нет — и запроса к Cursor нет.
+        self.assertEqual(self.opener.requests, [])
         for path in (self.limits, self.status_file):
             self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600, path)
         # Оба каталога: makedirs со своим mode закрывает только последний в пути.
@@ -334,6 +399,244 @@ time.sleep(30)
         self.assertEqual(printed.getvalue().strip(), "failed not_installed")
 
 
+class CursorPools(GrokCase):
+    """Grok Build, вошедший через Cursor: у плана два пула, и `grok usage` печатает только их общий
+    процент. Пулы спрашиваются у Cursor с токеном этого входа — только после успешного ответа grok,
+    а любой сбой здесь оставляет одно окно grok, как было до этого шага."""
+
+    def test_cursor_sign_in_splits_the_plan_into_its_two_pools(self):
+        self.sign_in()
+        self.grok(LIVE)
+        self.assertEqual(mcpbar_grok.fetch_grok_limits(), "ok")
+        # Как у T3 Code: при обоих пулах общий процент — не третий лимит, и строки для него нет.
+        self.assertEqual(self.figures(), {"ts": NOW, "source": "cursor-dashboard", "plan": "Team", "windows": POOLS})
+        self.assertEqual(self.status(), {"ts": NOW, "provider": "grok", "state": "ok", "detail": ""})
+        self.assertEqual(len(self.opener.requests), 1)
+        request = self.opener.requests[0]
+        self.assertEqual((request.full_url, request.get_method(), request.data),
+                         ("https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage", "POST", b"{}"))
+        self.assertEqual(dict(request.header_items()), {
+            "Authorization": "Bearer " + TOKEN, "Content-type": "application/json", "Accept": "application/json",
+            "Connect-protocol-version": "1", "X-cursor-client-type": "cli",
+            "User-agent": "agent-control-bar (limits companion)"})
+        self.assertEqual(self.opener.timeouts, [10])
+        # Открыватель — общий `no_redirect_opener`: токен не уедет за редиректом на другой хост.
+        mcpbar.no_redirect_opener.assert_called_once_with()
+        os.makedirs(os.path.join(REPO, "build", "seam"), exist_ok=True)
+        shutil.copyfile(self.limits, os.path.join(REPO, "build", "seam", "grok-pools-limits.json"))
+        shutil.copyfile(self.status_file, os.path.join(REPO, "build", "seam", "grok-pools-limits-status.json"))
+
+    def test_without_a_cursor_session_nothing_is_asked(self):
+        self.grok(LIVE)
+        for label, prepare in (
+                ("no sign-in file", lambda: None),
+                ("xAI sign-in only", lambda: self.sign_in({"xai::session": dict(SESSION)})),
+                ("session is not an object", lambda: self.sign_in({"cursor::session": TOKEN})),
+                ("no key", lambda: self.sign_in(
+                    {"cursor::session": {key: value for key, value in SESSION.items() if key != "key"}})),
+                ("key is not text", lambda: self.sign_in({"cursor::session": dict(SESSION, key=7)})),
+                ("empty key", lambda: self.sign_in({"cursor::session": dict(SESSION, key="")})),
+                # urllib поднимает ValueError с самим значением заголовка в тексте: строка, которая
+                # не может быть заголовком, токеном не считается и не отправляется.
+                ("key with a line break", lambda: self.sign_in(
+                    {"cursor::session": dict(SESSION, key=TOKEN + "\r\nX-Injected: 1")})),
+                ("key with a space", lambda: self.sign_in({"cursor::session": dict(SESSION, key="fake token")})),
+                ("key not ASCII", lambda: self.sign_in({"cursor::session": dict(SESSION, key="токен")})),
+                ("absurdly long key", lambda: self.sign_in({"cursor::session": dict(SESSION, key="k" * 20000)})),
+                ("not JSON", lambda: self.sign_in(raw=b"{nope")),
+                ("not an object", lambda: self.sign_in(raw=b"[1, 2]")),
+                ("not UTF-8", lambda: self.sign_in(raw=b'{"cursor::session": "\xff"}')),
+                # Хвост — пробелы: первые байты сами по себе годный JSON, так что отказ даёт только
+                # предел размера, а не обрыв строки посередине.
+                ("bigger than any sign-in file", lambda: self.sign_in(
+                    raw=json.dumps({"cursor::session": SESSION}).encode() + b" " * (1 << 20))),
+                ("a folder in its place", lambda: os.makedirs(self.auth_file)),
+        ):
+            with self.subTest(label):
+                if os.path.isdir(self.auth_file):
+                    os.rmdir(self.auth_file)
+                elif os.path.exists(self.auth_file):
+                    os.remove(self.auth_file)
+                prepare()
+                self.opener.requests.clear()
+                self.assertEqual(mcpbar_grok.fetch_grok_limits(), "ok")
+                self.assertEqual(self.opener.requests, [])
+                self.assertEqual(self.figures()["windows"], ONE_WINDOW)
+                self.assertEqual(self.figures()["source"], "grok-usage")
+
+    def test_expiry_is_left_to_cursor(self):
+        # Срок grok записывает для себя, и освежает токен только он. Решает Cursor: истёкший токен
+        # он отклонит, и останется общий процент grok.
+        for expiry, answer, windows in ((iso(NOW - 60), 401, ONE_WINDOW), (..., CURSOR_LIVE, POOLS),
+                                        ("soon", CURSOR_LIVE, POOLS)):
+            with self.subTest(expiry=expiry):
+                session = {key: value for key, value in dict(SESSION, expires_at=expiry).items() if value is not ...}
+                self.sign_in({"cursor::session": session})
+                self.grok(LIVE)
+                self.opener.default = answer
+                self.opener.requests.clear()
+                self.assertEqual(mcpbar_grok.fetch_grok_limits(), "ok")
+                self.assertEqual(len(self.opener.requests), 1)
+                self.assertEqual(self.figures()["windows"], windows)
+
+    def test_pools_are_asked_only_after_grok_answered(self):
+        self.sign_in()
+        self.previous_figures()
+        for label, run, line in (
+                ("refusal", dict(stderr=NOT_SIGNED_IN, code=1), "failed not_signed_in"),
+                ("no plan limit", dict(stdout={"status": "managedByTeam"}), "empty managed_by_team"),
+                ("partial", dict(stdout=reply(partialFailure={"part": "billing"})), "failed partial"),
+                ("unreadable", dict(stdout="nope"), "failed invalid_reply"),
+        ):
+            with self.subTest(label):
+                self.grok(**run)
+                self.assertEqual(mcpbar_grok.fetch_grok_limits(), line)
+                self.assertEqual(self.opener.requests, [])
+        mcpbar_grok.find_grok.return_value = ""
+        self.assertEqual(mcpbar_grok.fetch_grok_limits(), "failed not_installed")
+        self.assertEqual(self.opener.requests, [])
+
+    def test_unusable_cursor_answer_keeps_grok_figure(self):
+        self.sign_in()
+        self.grok(LIVE)
+        bonus_only = dict(CURSOR_LIVE)
+        del bonus_only["planUsage"]
+        for label, answer in (
+                ("expired or revoked token", 401), ("forbidden", 403), ("server error", 500),
+                # `no_redirect_opener` не идёт за редиректом: urllib поднимает HTTPError с этим кодом.
+                ("refused redirect", 302),
+                ("timeout", socket.timeout()), ("network", urllib.error.URLError("no route")),
+                ("not JSON", b"<html>maintenance</html>"), ("not an object", b"[]"),
+                ("empty body", b""), ("not UTF-8", b'{"planUsage": "\xff"}'),
+                ("no planUsage", bonus_only), ("planUsage not an object", dict(CURSOR_LIVE, planUsage=[0, 100])),
+                ("only the combined figure", cursor_reply(autoPercentUsed=..., apiPercentUsed=...)),
+                ("one pool missing", cursor_reply(apiPercentUsed=...)),
+                ("pool as text", cursor_reply(autoPercentUsed="0")),
+                ("pool as a flag", cursor_reply(apiPercentUsed=True)),
+                ("pool too big for a float", cursor_reply(apiPercentUsed=10 ** 400)),
+                # Как у файла входа: обрезанное до предела тело осталось бы годным JSON.
+                ("bigger than any usage answer", json.dumps(CURSOR_LIVE).encode() + b" " * (1 << 16)),
+        ):
+            with self.subTest(label):
+                self.opener.default = answer
+                self.assertEqual(mcpbar_grok.fetch_grok_limits(), "ok")
+                self.assertEqual(self.figures(), {"ts": NOW, "source": "grok-usage", "plan": "Team",
+                                                  "windows": ONE_WINDOW})
+                self.assertEqual(self.status()["detail"], "")
+        # Успешный код, но не 200 (urllib не поднимает на него HTTPError): тело не читается.
+        self.opener.open = lambda request, timeout=None: FakeReply(json.dumps(CURSOR_LIVE).encode(), status=204)
+        self.assertEqual(mcpbar_grok.fetch_grok_limits(), "ok")
+        self.assertEqual(self.figures()["windows"], ONE_WINDOW)
+
+    def test_a_broken_pools_step_never_breaks_the_check(self):
+        # Шаг пулов вспомогательный: без него опрос только беднее, поэтому и неожиданное
+        # исключение в нём оставляет ответ grok, а не роняет команду.
+        self.sign_in()
+        self.grok(LIVE)
+        with mock.patch.object(mcpbar_grok, "cursor_pool_windows", side_effect=RuntimeError(TOKEN)):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                self.assertEqual(mcpbar.main(["grok-limits"]), 0)
+        self.assertEqual(out.getvalue().strip(), "ok")
+        self.assertEqual(self.figures()["windows"], ONE_WINDOW)
+
+    def test_token_never_reaches_files_or_output(self):
+        self.sign_in()
+        echo = dict(cursor_reply(), token=TOKEN, refresh=REFRESH, email=SESSION["email"])
+        leaky = "Bearer %s was rejected" % TOKEN
+        for label, answer in (
+                ("answer echoes the token", echo),
+                ("exception quoting the header", ValueError("Invalid header value b'%s'" % leaky)),
+                ("URLError quoting the header", urllib.error.URLError(leaky)),
+                ("HTTPError quoting the header", urllib.error.HTTPError(
+                    "https://api2.cursor.sh", 500, leaky, {"X-Echo": leaky}, None)),
+                ("OSError quoting the token", OSError(5, TOKEN)),
+        ):
+            with self.subTest(label):
+                self.grok(LIVE, stderr="signed in")
+                self.opener.default = answer
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                    self.assertEqual(mcpbar.main(["grok-limits"]), 0)
+                folder = os.path.dirname(self.limits)
+                self.assertEqual(sorted(os.listdir(folder)), ["limits-status.json", "limits.json"])
+                written = out.getvalue()
+                for name in os.listdir(folder):
+                    with open(os.path.join(folder, name)) as fh:
+                        written += fh.read()
+                for secret in (TOKEN, REFRESH, SESSION["email"], "fake-access-signature"):
+                    self.assertNotIn(secret, written)
+
+    def test_sign_in_file_is_only_read(self):
+        self.sign_in()
+        before = os.stat(self.auth_file)
+        with open(self.auth_file, "rb") as fh:
+            content = fh.read()
+        self.grok(LIVE)
+        for answer in (CURSOR_LIVE, 401):
+            self.opener.default = answer
+            mcpbar_grok.fetch_grok_limits()
+        after = os.stat(self.auth_file)
+        with open(self.auth_file, "rb") as fh:
+            self.assertEqual(fh.read(), content)
+        self.assertEqual((after.st_mtime_ns, after.st_mode), (before.st_mtime_ns, before.st_mode))
+        self.assertEqual(os.listdir(os.path.dirname(self.auth_file)), ["auth.json"])
+
+
+class CursorPoolWindows(unittest.TestCase):
+    """Разбор ответа Cursor без сети: проценты пулов, срок сброса и длина цикла."""
+
+    def windows(self, answer):
+        body = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+        return mcpbar_grok.cursor_pool_windows(body, NOW)
+
+    def test_percent_is_rounded_and_clamped(self):
+        for value, expected in ((0, 0), (0.4, 0), (0.5, 1), (41.5, 42), (99.6, 100), (150, 100), (1e300, 100),
+                                (-3, 0)):
+            with self.subTest(value=value):
+                pools = self.windows(cursor_reply(autoPercentUsed=value))
+                self.assertEqual(pools[0]["used_percentage"], expected)
+                self.assertIs(type(pools[0]["used_percentage"]), int)
+
+    def test_cycle_gives_reset_and_length_only_when_believable(self):
+        month = 30 * 24 * 60
+        for label, start, end, resets, minutes in (
+                ("live strings", str(CYCLE_START * 1000), str(RESETS * 1000), RESETS, month),
+                ("numbers", CYCLE_START * 1000, RESETS * 1000, RESETS, month),
+                ("fractional milliseconds", CYCLE_START * 1000 + 0.5, RESETS * 1000 + 0.4, RESETS, month),
+                ("no start", ..., str(RESETS * 1000), RESETS, None),
+                ("start after end", str(RESETS * 1000), str(CYCLE_START * 1000), None, None),
+                ("start not yet come", str((NOW + DAY) * 1000), str(RESETS * 1000), RESETS, None),
+                ("cycle longer than a month", str((RESETS - 40 * DAY) * 1000), str(RESETS * 1000), RESETS, None),
+                ("end passed", str(CYCLE_START * 1000), str((NOW - 60) * 1000), None, None),
+                # Срок дальше месяца — не срок этого цикла: панель никогда не сочла бы его наступившим.
+                ("end too far", str(NOW * 1000), str((NOW + 40 * DAY) * 1000), None, None),
+                ("end as words", str(CYCLE_START * 1000), "soon", None, None),
+                ("end signed", str(CYCLE_START * 1000), "+" + str(RESETS * 1000), None, None),
+                ("end as a flag", str(CYCLE_START * 1000), True, None, None),
+                ("end absurd", str(CYCLE_START * 1000), "9" * 400, None, None),
+                ("no end", str(CYCLE_START * 1000), ..., None, None),
+        ):
+            with self.subTest(label):
+                answer = dict(CURSOR_LIVE, billingCycleStart=start, billingCycleEnd=end)
+                answer = {key: value for key, value in answer.items() if value is not ...}
+                for window in self.windows(answer):
+                    self.assertEqual(window.get("resets_at"), resets)
+                    self.assertEqual(window.get("window_minutes"), minutes)
+                    self.assertEqual("resets_at" in window, resets is not None)
+                    self.assertEqual("window_minutes" in window, minutes is not None)
+
+    def test_pool_order_and_names_follow_t3(self):
+        self.assertEqual([(w["kind"], w["name"]) for w in self.windows(CURSOR_LIVE)],
+                         [("autoPercentUsed", "Cursor models"), ("apiPercentUsed", "Other models")])
+
+    def test_unreadable_answers_give_none(self):
+        for body in (None, b"", b"{", b"null", b"[]", json.dumps({"planUsage": None}).encode(),
+                     json.dumps(cursor_reply(apiPercentUsed=None)).encode()):
+            with self.subTest(body=body):
+                self.assertIsNone(mcpbar_grok.cursor_pool_windows(body, NOW))
+
+
 class GrokRecord(unittest.TestCase):
     """Разбор ответа без запуска: период, процент, срок сброса, имя плана."""
 
@@ -393,9 +696,12 @@ class GrokRecord(unittest.TestCase):
 
     def test_budget_stays_far_under_the_app_deadline(self):
         # BackendCommand.deadline у лимитов — 120 с. Живой ответ занял 5 с: запас вчетверо, и
-        # даже с двумя паузами на остановку опрос кончается задолго до дедлайна приложения.
+        # даже с двумя паузами на остановку и запросом пулов к Cursor опрос кончается задолго до
+        # дедлайна приложения.
         self.assertGreaterEqual(mcpbar_grok.GROK_TIMEOUT, 15)
-        self.assertLess(mcpbar_grok.GROK_TIMEOUT + 2 * mcpbar_antigravity.AGY_KILL_GRACE, 40)
+        self.assertEqual(mcpbar_grok.CURSOR_TIMEOUT, 10)
+        self.assertLess(mcpbar_grok.GROK_TIMEOUT + 2 * mcpbar_antigravity.AGY_KILL_GRACE
+                        + mcpbar_grok.CURSOR_TIMEOUT, 50)
 
 
 class FindGrok(unittest.TestCase):

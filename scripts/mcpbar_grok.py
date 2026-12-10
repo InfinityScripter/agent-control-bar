@@ -6,8 +6,8 @@
 Импортируется лениво, только своей командой. `ROOT` читается как `core.ROOT` в момент вызова:
 тесты подменяют корень на модуле mcpbar.
 
-Лимит печатает сам grok: его фоновая служба ходит в xAI под собственным входом. Поэтому
-`~/.grok/auth.json` здесь не читается и запросов в xAI модуль не делает.
+Лимит печатает сам grok: его фоновая служба ходит в xAI под собственным входом. Запросов в xAI
+модуль не делает.
 
 Успешный ответ снят вживую 09.12.2026: `{"status": "ok", "plan": "Team", "period": "monthly",
 "usedPercent": 100.0, "resetsAt": "2026-12-17T13:10:31Z", "payAsYouGo": {"mode": "disabled"},
@@ -16,15 +16,28 @@
 строгий: любое отклонение формы — это `invalid_reply`, а прежние цифры остаются на диске со
 своим возрастом.
 
-На диск попадают процент, срок сброса, имя периода, очищенное имя плана и категория исхода.
-Текст, который напечатал grok, — никогда.
+Grok Build, вошедший через Cursor (запись `cursor::session` в `~/.grok/auth.json`), тратит план
+Cursor, а у того два пула: модели Cursor (Grok, Composer, Auto) и остальные (Claude, GPT,
+Gemini). `grok usage` печатает только их общий процент — 100, когда исчерпан один пул из двух.
+Поэтому после успешного ответа grok модуль спрашивает пулы у Cursor тем же запросом, что T3 Code
+(`GetCurrentPeriodUsage`), с токеном этого входа, и рисует два окна вместо одного. Вход Grok
+Build — учётная запись другой программы; владелец разрешил читать её явно и только на чтение
+(09.12.2026). Берётся один токен доступа: он живёт в памяти процесса и уходит одним заголовком на
+api2.cursor.sh — к своему же издателю. refresh-токен не используется, файл не меняется и не
+копируется. Ответ Cursor снят вживую 10.12.2026: `planUsage` с `autoPercentUsed` 0,
+`apiPercentUsed` 100 и `totalPercentUsed` 100, границы цикла — миллисекунды эпохи строкой.
+
+На диск попадают проценты, срок сброса, длина цикла, имя периода, очищенное имя плана и
+категория исхода. Текст, который напечатал grok или вернул Cursor, — никогда.
 """
 
+import json
 import math
 import os
 import re
 import shutil
 import time
+import urllib.request
 
 import mcpbar as core
 from mcpbar import HOME, SECURE_DIR, SECURE_FILE, WEEK_MINUTES, finite, future_epoch, write_json
@@ -56,6 +69,23 @@ PERIODS = {"weekly": ("Weekly", WEEK_MINUTES, 8 * DAY), "monthly": ("Monthly", N
 OTHER_PERIOD = ("Plan", None, 366 * DAY)
 # Слово периода становится `kind` плитки: только то, что не может оказаться e-mail или фразой.
 PERIOD_WORD = re.compile(r"[A-Za-z0-9._-]{1,32}", re.ASCII)
+
+GROK_AUTH = os.path.join(HOME, ".grok", "auth.json")
+CURSOR_SESSION = "cursor::session"
+CURSOR_USAGE_URL = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage"
+# Один запрос: вместе с grok и паузами на его остановку это всё ещё вдвое ниже
+# BackendCommand.deadline (120 с).
+CURSOR_TIMEOUT = 10
+AUTH_LIMIT = 1 << 20
+REPLY_LIMIT = 1 << 16
+# Токен — печатные ASCII без пробелов (живой — 568 знаков). На переводе строки urllib поднимает
+# исключение, в тексте которого стоит весь заголовок, то есть сам токен.
+TOKEN_SHAPE = re.compile(r"[\x21-\x7e]{1,8192}")
+# Граница цикла — миллисекунды эпохи, у Cursor строкой. 16 цифр — дальше 2286 года: длиннее не срок.
+EPOCH_MS = re.compile(r"[0-9]{1,16}", re.ASCII)
+# Пулы в порядке и с именами T3 Code. Общий процент при обоих пулах — не третий лимит: T3 его тоже
+# не рисует, как и строки Cursor с ключом API в этом приложении.
+POOLS = (("autoPercentUsed", "Cursor models"), ("apiPercentUsed", "Other models"))
 
 # Порядок важен: «background service can't report usage yet» — это служба, которая отвечает, но
 # слишком стара, и совет «запустите Grok» был бы неправдой. Общее упоминание фоновой службы
@@ -92,6 +122,10 @@ def classify_grok_failure(text):
     return "cli_error"
 
 
+def whole_percent(used):
+    return max(0, min(100, int(math.floor(used + 0.5))))
+
+
 def grok_limits_record(root, now):
     """Корень ответа `grok usage --json` → (запись limits.json или None, state, detail)."""
     invalid = (None, "failed", "invalid_reply")
@@ -115,8 +149,7 @@ def grok_limits_record(root, now):
     if not (isinstance(period, str) and PERIOD_WORD.fullmatch(period) and finite(used)):
         return invalid
     name, minutes, horizon = PERIODS.get(period, OTHER_PERIOD)
-    window = {"kind": period, "name": name,
-              "used_percentage": max(0, min(100, int(math.floor(used + 0.5))))}
+    window = {"kind": period, "name": name, "used_percentage": whole_percent(used)}
     resets = future_epoch(root.get("resetsAt"), now)
     if resets is not None and resets <= now + horizon:
         window["resets_at"] = resets
@@ -143,7 +176,96 @@ def grok_outcome(binary):
         return None, "failed", classify_grok_failure(stderr.decode("utf-8", "replace"))
     if len(stdout) > AGY_STDOUT_LIMIT:
         return None, "failed", "invalid_reply"
-    return grok_limits_record(agy_json(stdout), int(time.time()))
+    now = int(time.time())
+    record, state, detail = grok_limits_record(agy_json(stdout), now)
+    return (with_cursor_pools(record, now) if state == "ok" else record), state, detail
+
+
+def cursor_session_token():
+    """Токен входа grok через Cursor или None. Файл только читается: освежать токен и переписывать
+    файл — дело самого grok."""
+    try:
+        with open(GROK_AUTH, "rb") as fh:
+            raw = fh.read(AUTH_LIMIT + 1)
+        root = json.loads(raw.decode("utf-8")) if len(raw) <= AUTH_LIMIT else None
+    except (OSError, ValueError, RecursionError):
+        return None
+    session = root.get(CURSOR_SESSION) if isinstance(root, dict) else None
+    token = session.get("key") if isinstance(session, dict) else None
+    return token if isinstance(token, str) and TOKEN_SHAPE.fullmatch(token) else None
+
+
+def ask_cursor_usage(token, opener):
+    """Один запрос пулов → тело ответа или None.
+
+    Наружу не выходит ни одно исключение и ни одна его строка: urllib и http.client цитируют в
+    текстах ошибок адрес и заголовки, а в заголовке — токен.
+    """
+    try:
+        request = urllib.request.Request(CURSOR_USAGE_URL, data=b"{}", method="POST", headers={
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            # Протокол Connect и тип клиента — те, что шлют сам Cursor CLI и T3 Code; имя — своё.
+            "Connect-Protocol-Version": "1",
+            "X-Cursor-Client-Type": "cli",
+            "User-Agent": core.LIMITS_USER_AGENT,
+        })
+        with opener.open(request, timeout=CURSOR_TIMEOUT) as reply:
+            return reply.read(REPLY_LIMIT + 1) if reply.status == 200 else None
+    except Exception:  # noqa: BLE001 — 401, сеть, TLS, отказанный редирект: пулы просто не уточняются
+        return None
+
+
+def epoch_seconds(value):
+    """Граница цикла из ответа Cursor (миллисекунды строкой или числом) → секунды или None."""
+    if isinstance(value, str) and EPOCH_MS.fullmatch(value):
+        value = int(value)
+    return value / 1000 if finite(value) and value > 0 else None
+
+
+def cursor_pool_windows(body, now):
+    """Ответ Cursor → два окна пулов или None, если в ответе нет обоих процентов.
+
+    Срок сброса — конец расчётного цикла, длина окна — сам цикл: Cursor называет обе границы,
+    поэтому, в отличие от месяца grok, у пулов есть и темп. Срок дальше месячного горизонта и цикл
+    длиннее него не пишутся — те же правила, что у месячного периода grok.
+    """
+    if body is None or len(body) > REPLY_LIMIT:
+        return None
+    try:
+        root = json.loads(body.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return None
+    usage = root.get("planUsage") if isinstance(root, dict) else None
+    if not (isinstance(usage, dict) and all(finite(usage.get(field)) for field, _ in POOLS)):
+        return None
+    horizon = PERIODS["monthly"][2]
+    end, start = epoch_seconds(root.get("billingCycleEnd")), epoch_seconds(root.get("billingCycleStart"))
+    timing = {}
+    if end is not None and now < end <= now + horizon:
+        timing["resets_at"] = int(end)
+        if start is not None and start <= now and end - start <= horizon:
+            timing["window_minutes"] = int(round((end - start) / 60))
+    return [dict({"kind": field, "name": name, "used_percentage": whole_percent(usage[field])}, **timing)
+            for field, name in POOLS]
+
+
+def with_cursor_pools(record, now):
+    """Успешная запись grok → она же с двумя пулами вместо общего процента, если grok вошёл через
+    Cursor и Cursor назвал оба пула; иначе запись как есть.
+
+    Шаг вспомогательный: без него опрос только беднее. Поэтому никакой его сбой — нет входа, 401,
+    сеть, другая форма ответа, даже неожиданное исключение — не меняет исход опроса.
+    """
+    try:
+        token = cursor_session_token()
+        if token is None:
+            return record
+        windows = cursor_pool_windows(ask_cursor_usage(token, core.no_redirect_opener()), now)
+    except Exception:  # noqa: BLE001 — текст исключения может цитировать токен, он не нужен
+        return record
+    return record if windows is None else dict(record, source="cursor-dashboard", windows=windows)
 
 
 def fetch_grok_limits():
