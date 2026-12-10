@@ -227,7 +227,8 @@ struct LimitGroup: Equatable, Identifiable {
         case Provider.codex.id:
             origin = source == "app-server" ? "from Codex account limits" : "from a Codex session snapshot"
         case Provider.antigravity.id: origin = "from agy usage"
-        case Provider.grok.id: origin = "from grok usage"
+        case Provider.grok.id:
+            origin = source == "cursor-dashboard" ? "from grok usage and Cursor's plan pools" : "from grok usage"
         case Provider.opencode.id: origin = "from opencode.ai"
         default: origin = nil
         }

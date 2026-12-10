@@ -45,7 +45,9 @@ extension LimitsSet {
         self.init(windowsFile: root, provider: Provider.antigravity.id, keepsPlan: false)
     }
 
-    /// grok/limits.json: one window, the plan's monthly (or weekly) limit, and the plan's name.
+    /// grok/limits.json: the plan's name and its monthly (or weekly) limit as one window — or, for
+    /// a grok signed in through Cursor, the plan's two pools ("Cursor models", "Other models") in
+    /// its place, each with the billing cycle as its length.
     init?(grok root: [String: Any]) {
         self.init(windowsFile: root, provider: Provider.grok.id, keepsPlan: true)
     }

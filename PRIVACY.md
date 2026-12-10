@@ -44,15 +44,25 @@ the switch that stops it.
 - **Grok's plan limit every 15 minutes, and on panel opens at most once every five minutes**
   (every six hours instead while grok reports no plan limit for this sign-in, or is too old to
   report one), only while `grok` is found in `~/.local/bin`, `/opt/homebrew/bin` or
-  `/usr/local/bin` and Grok is shown. On by default. The app runs `grok usage --json` (xAI's Grok
+  `/usr/local/bin` and Grok is shown. **On by default:** as soon as grok is found, and when grok is
+  signed in through Cursor, each check also sends that sign-in's token to Cursor (below). The app runs `grok usage --json` (xAI's Grok
   Build CLI), one run at a time; the Usage window's refresh button asks once more. Grok's
-  own background service makes the request to xAI under its own sign-in. The script does not read
-  `~/.grok/auth.json` or any other Grok credential and contacts no host itself. From the answer
-  it keeps the plan name, the limit's period, its percentage and its reset time in
+  own background service makes the request to xAI under its own sign-in. grok prints one figure
+  for the whole plan; when grok is signed in through Cursor, the plan is split into two pools,
+  Cursor models and Other models, and only Cursor reports them. So after grok answers, the script
+  reads the access token of that Cursor sign-in (the `cursor::session` entry of
+  `~/.grok/auth.json`, see "What it reads on your machine") and sends one `POST` with it in the `Authorization` header to
+  `api2.cursor.sh` (`GetCurrentPeriodUsage`), the service that issued it, with a 10-second
+  timeout, redirects refused and a `User-Agent` naming this app. The token is held in memory for
+  that request only: it is never written to a file, printed or put in an error; the refresh token
+  in the same file is not used, and the file is only read, never copied or changed. Without that
+  entry, or when Cursor does not answer in the expected shape, nothing more is sent and the single
+  figure stays. From the answers it keeps the plan name, the limit's period, its percentage or
+  the two pools' percentages, and the reset time and length of the billing cycle in
   `grok/limits.json`, and how the run ended, as a fixed category, in `grok/limits-status.json`.
-  Nothing else grok prints is saved, and a plan name containing `@` is left out, so an account
-  e-mail never reaches disk. Switch **Grok limits** off in Settings → General → Grok and the app
-  never starts grok for this.
+  Nothing else grok or Cursor returns is saved, and a plan name containing `@` is left out, so an
+  account e-mail never reaches disk. Switch **Grok limits** off in Settings → General → Grok and
+  the app neither starts grok nor asks Cursor for this.
 - **OpenCode Go limits every 15 minutes, and on panel opens at most once every five minutes**
   (every six hours instead while no key is found or the account has no Go subscription), only
   while OpenCode's `auth.json` or `opencode.db` exists and OpenCode Go is shown. **On by default:**
@@ -230,6 +240,13 @@ Mac, and all of it is listed here rather than left to be discovered.
   run sends nothing and records only that (`key_unreadable`). The key is held in memory for the request to `opencode.ai`:
   this app never writes it to disk, never prints or logs it, and never passes it to another
   process. Keys in environment variables are not read.
+- **The Cursor token grok stores**, only while **Grok limits** is on, after `grok usage --json`
+  has answered with a plan limit. It is the `key` of the `cursor::session` entry in
+  `~/.grok/auth.json`; at most 1 MB of that file is read, and its refresh token, e-mail and other
+  entries are not used. The file is only read, never copied or changed. The token is held in
+  memory for the one request to `api2.cursor.sh` described under Network: this app never writes
+  it to disk, never prints or logs it, and never passes it to another process. Without that entry
+  nothing is sent.
 - **Codex's own session files** (`~/.codex/sessions/**/rollout-*.jsonl`), as a fallback when
   **Codex limits** is on and the live request fails or returns no usable windows. The app reads
   the tails of at most twelve recent files and selects the newest measurement for each pool by
@@ -284,7 +301,7 @@ Everything of its own lives under `~/.claude/control-bar/`. The complete list:
   Prompts, replies, and credentials are excluded from the snapshot.
 - **The limits:** `limits.json`, `codex/limits.json` for Codex's windows,
   `antigravity/limits.json` for Antigravity's quotas (with each quota's name and id),
-  `grok/limits.json` for Grok's plan limit and its plan name, and `opencode/limits.json` for OpenCode Go's
+  `grok/limits.json` for Grok's plan limit (or its two Cursor pools) and its plan name, and `opencode/limits.json` for OpenCode Go's
   three windows — percentages, window lengths, reset stamps, plan, source and measurement times. Beside
   them, `limits-status.json`, `codex/limits-status.json`, `antigravity/limits-status.json`,
   `grok/limits-status.json` and `opencode/limits-status.json` record how each provider's latest
@@ -407,5 +424,6 @@ snapshot in memory. It does not read message bodies. Neither part contacts a ser
 
 **Grok limits** and **OpenCode Go limits** are on by default, and each does nothing until its
 program is on this Mac: grok in one of the three folders listed under Network, or OpenCode's
-`auth.json` or `opencode.db`. Grok's check starts grok, which asks xAI; OpenCode Go's sends the key
-OpenCode stored to opencode.ai. Both are described under Network.
+`auth.json` or `opencode.db`. Grok's check starts grok, which asks xAI, and when grok is signed in
+through Cursor sends that sign-in's token to Cursor; OpenCode Go's sends the key OpenCode stored to
+opencode.ai. Both are described under Network.

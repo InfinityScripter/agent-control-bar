@@ -71,6 +71,9 @@ DESKTOP_SESSIONS = os.path.join(
     HOME, "Library", "Application Support", "Claude", "claude-code-sessions"
 )
 TRANSCRIPTS = os.path.join(CLAUDE, "projects", "*", "*.jsonl")
+# Под этим именем сервисы лимитов (opencode.ai, Cursor) видят запросы с ключом или входом чужой
+# программы: имя своё, а не той программы, — сервис вправе знать, кто его спрашивает.
+LIMITS_USER_AGENT = "agent-control-bar (limits companion)"
 
 TTL = int(os.environ.get("CONTROL_BAR_TTL", "600"))
 

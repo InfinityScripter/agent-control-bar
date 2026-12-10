@@ -33,8 +33,7 @@ import mcpbar as core
 from mcpbar import SECURE_DIR, SECURE_FILE, finite, future_epoch, write_json
 
 USAGE_URL = "https://opencode.ai/zen/go/v1/usage"
-# Своё имя, а не имя OpenCode: сервис вправе знать, кто его спрашивает.
-USER_AGENT = "agent-control-bar (limits companion)"
+USER_AGENT = core.LIMITS_USER_AGENT
 # Ключей не больше трёх, на каждый один запрос: вместе это сильно ниже BackendCommand.deadline
 # (120 с). Иначе приложение остановило бы сам mcpbar.py, и статус опроса не был бы записан.
 USAGE_TIMEOUT = 10

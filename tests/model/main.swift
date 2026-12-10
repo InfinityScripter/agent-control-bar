@@ -10474,15 +10474,29 @@ func limitsOnlyChecks04() {
 limitsOnlyChecks04()
 
 // The same seams as Antigravity's: files the real writers made from a fake grok and a fake server.
+// "grok-pools" is the grok signed in through Cursor, whose plan the fake Cursor split in two.
 func limitsOnlyChecks05() {
-    for (name, expect) in [
-        ("grok", { (set: LimitsSet?) in
+    for (name, provider, expect) in [
+        ("grok", "grok", { (set: LimitsSet?) in
             set?.provider == "grok" && set?.plan == "Team"
                 && set?.windows.map(\.window) == [LimitWindow(used: 100, resets: 1_797_513_031)] }),
-        ("opencode", { (set: LimitsSet?) in
+        ("grok-pools", "grok", { (set: LimitsSet?) -> Bool in
+            // Typed values, not one optional-chained comparison: CI's older compiler checks
+            // a long `&&` chain of optionals against literals slowly enough to give up.
+            guard let set = set, set.provider == "grok", set.plan == "Team", set.source == "cursor-dashboard"
+            else { return false }
+            let keys: [String] = set.windows.map(\.key)
+            let titles: [String] = set.windows.map(\.title)
+            let figures: [LimitWindow] = set.windows.map(\.window)
+            let minutes: [Int?] = set.windows.map(\.minutes)
+            let reset: Double = 1_797_513_031
+            return keys == ["autoPercentUsed", "apiPercentUsed"] && titles == ["Cursor models", "Other models"]
+                && figures == [LimitWindow(used: 0, resets: reset), LimitWindow(used: 100, resets: reset)]
+                && minutes == [43200, 43200] }),
+        ("opencode", "opencode", { (set: LimitsSet?) in
             set?.provider == "opencode" && set?.windows.map(\.title) == ["Session", "Weekly", "Monthly"]
                 && set?.windows.map(\.window.used) == [12, 40, 72] && set?.windows.map(\.minutes) == [300, 10080, nil] }),
-    ] as [(String, (LimitsSet?) -> Bool)] {
+    ] as [(String, String, (LimitsSet?) -> Bool)] {
         let base = FileManager.default.currentDirectoryPath + "/build/seam/" + name
         let read = { (path: String) -> [String: Any]? in
             FileManager.default.contents(atPath: path)
@@ -10493,11 +10507,11 @@ func limitsOnlyChecks05() {
                 + "(/usr/bin/python3 -m unittest discover -s tests), it writes them")
             continue
         }
-        let set = name == "grok" ? LimitsSet(grok: limits) : LimitsSet(opencode: limits)
+        let set = provider == "grok" ? LimitsSet(grok: limits) : LimitsSet(opencode: limits)
         check(expect(set), "the real \(name) writer's figures cross into Swift unchanged")
         check(LimitsStatus(json: status)?.state == "ok"
                 && LimitsStatus.notice(LimitsStatus(json: status), oauthLimits: true, figuresTs: set?.ts,
-                                       now: LimitsStatus(json: status)?.ts ?? 0, provider: name) == nil,
+                                       now: LimitsStatus(json: status)?.ts ?? 0, provider: provider) == nil,
               "the real \(name) writer's good check has nothing to explain")
     }
 }
@@ -11166,6 +11180,31 @@ func limitsRowsChecks15() {
     check(strip.groups.first { $0.provider == "grok" }?.tip.hasSuffix("from grok usage") == true
             && strip.groups.first { $0.provider == "opencode" }?.tip.hasSuffix("from opencode.ai") == true,
           "each new group's tooltip says where its figures come from")
+
+    // A grok signed in through Cursor: the plan's two pools are two rows, red where a pool is spent,
+    // and the tooltip names Cursor as where the split came from.
+    var pooled: [String: Any] = ["ts": now, "source": "cursor-dashboard", "plan": "Team", "windows": [
+        ["kind": "autoPercentUsed", "name": "Cursor models", "used_percentage": 0, "resets_at": now + 7 * 86400,
+         "window_minutes": 43200],
+        ["kind": "apiPercentUsed", "name": "Other models", "used_percentage": 100, "resets_at": now + 7 * 86400,
+         "window_minutes": 43200],
+    ]]
+    let pools = limitsRowsStrip(LimitsBoard(claude: nil, codex: nil, grok: LimitsSet(grok: pooled)), now: now)
+        .groups.first { $0.provider == "grok" }
+    let poolRows: [LimitRow] = pools?.rows ?? []
+    let poolNames: [String] = poolRows.map(\.name)
+    let poolLeft: [Int] = poolRows.map(\.remaining)
+    check(poolNames == ["Cursor models", "Other models"] && poolLeft == [100, 0] && pools?.plan == "Team",
+          "Grok signed in through Cursor draws its plan's two pools: \(poolRows.map(\.dump))")
+    check(poolRows.map(\.level) == [nil, .critical] && pools?.worst?.id == "apiPercentUsed"
+            && poolRows.allSatisfy { $0.paceMark != nil },
+          "the spent pool is red, is the group's lowest, and both pools have a pace mark")
+    check(pools?.tip.hasSuffix("from grok usage and Cursor's plan pools") == true,
+          "the tooltip names Cursor as where the split came from")
+    pooled["source"] = "grok-usage"
+    check(limitsRowsStrip(LimitsBoard(claude: nil, codex: nil, grok: LimitsSet(grok: pooled)), now: now)
+            .groups.first?.tip.hasSuffix("from grok usage") == true,
+          "without Cursor's split the tooltip names grok usage alone")
     check(!limitsRowsStrip(board, now: now, switcher: true).tabNames, "six tabs show logos only")
     let rows = [2, 1, 2, 1, 1, 3].map { LimitsStripLayout.groupHeight(rows: $0, header: true) }
     check(strip.height == rows.reduce(0, +) + 5 * LimitsStripLayout.groupGap && !strip.switcher,

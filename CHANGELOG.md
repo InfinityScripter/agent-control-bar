@@ -9,6 +9,16 @@ from, and are kept so the history reads continuously.
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-10
+
+### Fixed
+- Grok signed in through Cursor now shows its plan's two pools, **Cursor models** and **Other
+  models**, each with its own percentage and the billing cycle's reset, instead of one combined
+  figure that read 0% left while Cursor's own models were untouched. grok prints only the
+  combined figure, so the app asks Cursor for the split with the token of that Cursor sign-in from
+  `~/.grok/auth.json`, read-only. Without a Cursor sign-in, or when Cursor does not answer, the
+  single figure stays. [PRIVACY.md](PRIVACY.md) describes the request.
+
 ## [0.33.0] - 2026-12-09
 
 ### Added
