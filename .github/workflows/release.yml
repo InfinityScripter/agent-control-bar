@@ -40,7 +40,7 @@ on:
         description: "Tag to publish (e.g. v0.7.12); created at `target` if it does not exist"
         required: true
       target:
-        description: "Commit or branch already merged into main (only for a new tag)"
+        description: "Commit or branch already in the history of main"
         required: false
         default: "main"
 
@@ -69,7 +69,13 @@ jobs:
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
-          version_tag="v$(python3 -c "import json;print(json.load(open('.claude-plugin/plugin.json'))['version'])")"
+          # This job can push tags. Check the target before reading files and keep
+          # Python imports independent of module names in the checkout.
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "Cannot prepare a release until the target commit is on main" >&2
+            exit 1
+          fi
+          version_tag="v$(python3 -I -c "import json;print(json.load(open('.claude-plugin/plugin.json'))['version'])")"
           TAG="${INPUT_TAG:-$version_tag}"
           git check-ref-format "refs/tags/$TAG"
           existing="$(git ls-remote --tags origin "refs/tags/$TAG")"
@@ -82,10 +88,6 @@ jobs:
           else
             if [ "$TAG" != "$version_tag" ]; then
               echo "Cannot tag $version_tag as $TAG" >&2
-              exit 1
-            fi
-            if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
-              echo "Cannot create $TAG until the target commit is on main" >&2
               exit 1
             fi
             echo "creating annotated tag $TAG at $(git rev-parse HEAD)"
@@ -182,7 +184,7 @@ jobs:
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          python3 - "$TAG" <<'PY'
+          python3 -I - "$TAG" <<'PY'
           import json
           import re
           import sys
