@@ -169,6 +169,12 @@ final class SessionEngine {
             && (questionCache[s.transcript]?.hasAsyncQuestion(turn: s.turnID, at: s.ts) ?? false)
     }
 
+    /// A T3 poll can change a row between ticks. Show its new state immediately, but leave
+    /// the previous tick's value in eff so the next tick can still detect a new question.
+    func displayState(_ s: Session, now: Double) -> String {
+        s.isT3Run || s.eff.isEmpty ? effectiveState(s, now: now) : s.eff
+    }
+
     // Per-session effective state with two recovery nets: an absolute age cap, plus the transcript
     // "interrupted by user" marker (Esc / denied permission fire no hook, freezing the file). "done"
     // collapses to rest.

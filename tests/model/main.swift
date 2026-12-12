@@ -9859,6 +9859,20 @@ do {
     let blocked = try T3RunSnapshot.read(directory: dir, development: true, drivers: T3RunSnapshot.drivers)
     check(blocked.sessions[key]?.state == "permission" && blocked.links[key]?.scheme == "t3code-dev",
           "a current blocking request is actionable in the matching development environment")
+    let board = SessionBoard(engine: SessionEngine())
+    func tickT3() -> Bool {
+        let rules = SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 900, thinkingWords: [], needsYou: true)
+        return board.tick(now: nowTs, rules: rules, pidAlive: { _ in true }, frontmost: { nil }).needsYou
+    }
+    board.reloadExternal(live.sessions)
+    _ = tickT3()
+    board.reloadExternal(blocked.sessions)
+    check(board.sessions[key].map { board.engine.displayState($0, now: nowTs) } == "permission",
+          "a new T3 question is actionable before the next tick")
+    check(tickT3() && !tickT3(), "reading the T3 question before a tick preserves exactly one sound cue")
+    board.reloadExternal(live.sessions)
+    check(board.sessions[key].map { board.engine.displayState($0, now: nowTs) } == "thinking",
+          "an answered T3 question stops being a quick-open target before the next tick")
     sqlite3_exec(db, "INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt2','a','codex','{}','codex')", nil, nil, nil)
     sqlite3_exec(db, "INSERT INTO orchestration_v2_projection_runs VALUES('new','a',3,'pt2','codex','running','2026-12-01T11:00:00Z',NULL,'{}')", nil, nil, nil)
     let switched = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
