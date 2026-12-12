@@ -20,7 +20,7 @@ extension StatusController {
             // The loop below never runs on this path; a slot that left mid-work keeps no width.
             for id in barRenders.keys { barRenders[id]?.textColumn = 0 }
             let count = agents.reduce(0) { $0 + $1.working }
-            let key = ring ? "count|\(count)" : "icon-only"
+            let key = (ring ? "count|\(count)" : "icon-only") + "|sessions:\(panelVisibility.sessions)"
             if barImageKey != key, let button = statusItem.button {
                 let image = ring
                     ? MenuBarImage.workingCount(count)
@@ -29,8 +29,7 @@ extension StatusController {
                 button.imagePosition = .imageOnly
                 button.attributedTitle = NSAttributedString(string: "")
                 button.image = image
-                button.toolTip = image?.accessibilityDescription
-                button.setAccessibilityLabel(image?.accessibilityDescription)
+                setMenuBarHelp(button, description: image?.accessibilityDescription ?? "Open session panel")
                 barImageKey = key
             }
             return
@@ -164,8 +163,16 @@ extension StatusController {
             button.image = image
             barImageKey = imageKey
         }
-        let description = descriptions.joined(separator: "\n")
-        if button.toolTip != description { button.toolTip = description; button.setAccessibilityLabel(description) }
+        setMenuBarHelp(button, description: descriptions.joined(separator: "\n"))
+    }
+
+    private func setMenuBarHelp(_ button: NSStatusBarButton, description: String) {
+        let tip = panelVisibility.sessions
+            ? description + "\nOption-click to open a single waiting session or show Live."
+            : description
+        guard button.toolTip != tip else { return }
+        button.toolTip = tip
+        button.setAccessibilityLabel(description)
     }
 
     // MARK: icon

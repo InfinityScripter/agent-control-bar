@@ -4,15 +4,9 @@ import Cocoa
 // the panel rows share. Only text and numbers live here — the drawing is SwiftUI's, in
 // PanelTabs.swift, and the values it draws are assembled in PanelData.swift.
 extension StatusController {
-    /// evaluate() caches the effective state on the session once per tick; anything that runs
-    /// before that tick (a menu opened on a freshly read file) computes it on the spot.
-    func effState(_ s: Session, now: Double) -> String {
-        s.eff.isEmpty ? engine.effectiveState(s, now: now) : s.eff
-    }
-
     func sessionMenuLine(_ s: Session) -> String {
         let now = Date().timeIntervalSince1970
-        let eff = effState(s, now: now)
+        let eff = engine.displayState(s, now: now)
         // The icon carries the state (spinner / amber dot / caret); the row text is just the project,
         // plus a live timer while working since the spinner can't convey elapsed. Same name length
         // as the drawn row (nameMax) so the accessible title and the pixels agree.

@@ -45,19 +45,26 @@ struct PanelSessionsTab: View {
     }
 
     private var liveSessions: some View {
-        VStack(spacing: 0) {
-            // Above the list, not below it: it explains what the list is missing, and an empty tab
-            // is short enough that a line under "No session running" reads as an afterthought.
+        let search = store.liveSearch
+        return VStack(spacing: 0) {
             if let hooks = store.snapshot.hooks { hooksBlock(hooks) }
             if let error = store.snapshot.sessionDismissalError {
                 PanelNotice(glyph: "exclamationmark.triangle", text: error)
                     .padding(.bottom, 8)
             }
-            if store.snapshot.sessions.isEmpty {
-                emptyState
+            if store.snapshot.sessions.isEmpty && store.liveQuery.isEmpty {
+                if store.snapshot.hooks == nil && !store.snapshot.codexHooksBlocked {
+                    emptyState
+                } else if store.snapshot.offerOpenClaude {
+                    openClaudeButton
+                }
             } else {
+                liveSearchBar(search)
+                if search.rows.isEmpty {
+                    PanelHistoryMessage(text: "No matching live sessions.")
+                }
                 ForEach(SessionActivityGroup.allCases, id: \.self) { group in
-                    let rows = store.snapshot.sessions.filter { $0.activityGroup == group }
+                    let rows = search.rows.filter { $0.activityGroup == group }
                     if !rows.isEmpty {
                         sessionGroup(group, rows: rows)
                     }
@@ -65,6 +72,48 @@ struct PanelSessionsTab: View {
             }
             if store.snapshot.codexHooksBlocked { codexHooksBlock }
         }
+    }
+
+    private func liveSearchBar(_ search: LiveSessionSearch) -> some View {
+        VStack(spacing: 6) {
+            PanelSearchField(prompt: "Find a project, branch or agent", query: $store.liveQuery) {
+                if let target = search.target {
+                    Button { store.openSession(target) } label: {
+                        Label("Open", systemImage: "return")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+                    .fixedSize()
+                    .accessibilityLabel("Open \(target.name)")
+                } else if store.liveQuery.isEmpty {
+                    Text("⌘F").foregroundStyle(.secondary).accessibilityHidden(true)
+                } else {
+                    Text("\(search.rows.count) / \(store.snapshot.sessions.count)")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                }
+            }
+            .onSubmit {
+                if let target = store.liveSearch.target { store.openSession(target) }
+            }
+            if search.hiddenAttention > 0 {
+                Button { store.liveQuery = "" } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(PanelTheme.limitFigure(.warning))
+                        Text("\(search.hiddenAttention) waiting outside results")
+                        Spacer(minLength: 4)
+                        Text("Show all").foregroundStyle(Color.accentColor)
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show all sessions. \(search.hiddenAttention) waiting outside the results.")
+            }
+        }
+        .padding(.top, 8)
     }
 
     private func sessionGroup(_ group: SessionActivityGroup, rows: [PanelSession]) -> some View {
@@ -81,6 +130,7 @@ struct PanelSessionsTab: View {
                         PanelSessionRow(session: session, store: store).panelEntrance(i)
                     }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: PanelTheme.cardCorner, style: .continuous))
             }
         }
     }
@@ -109,11 +159,9 @@ struct PanelSessionsTab: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
             HStack(spacing: 6) {
-                Button("What gets approved") { store.revealCodexHooks() }
+                Button("Show file") { store.revealCodexHooks() }
                     .buttonStyle(PanelButtonStyle())
-                    .help("Opens ~/.codex/hooks.json in the Finder — the exact file Codex is "
-                          + "asking about. Every entry runs one script this app installed, and "
-                          + "that script writes one small file per session and reads nothing else.")
+                    .help(CodexHookTrust.fileHelp)
                 Button(store.snapshot.codexHooksChecking ? "Approving…" : "Approve") {
                     store.approveCodexHooks()
                 }
@@ -139,11 +187,8 @@ struct PanelSessionsTab: View {
     /// on screen — so the two can be checked against each other.
     private static func codexHooksReason(_ untrusted: Int) -> String {
         let n = untrusted == 1 ? "1 hook" : "\(untrusted) hooks"
-        let head: String = "Codex skips any hook it has not been told to trust, and \(n) of this "
-            + "app's are still waiting — so it writes down no session at all.\n"
-        let tail: String = "Approve has Codex record the same approval its own review screen "
-            + "would, for these entries only. Read them first with What gets approved."
-        return head + tail
+        return "Review \(n) in ~/.codex/hooks.json. They read session details, token counts and Git status. "
+            + "Then send a prompt in a new Codex session."
     }
 
     /// This app's own hooks are not installed, or the node they call does not start — the cause
@@ -174,20 +219,30 @@ struct PanelSessionsTab: View {
         .padding(.bottom, 10)
     }
 
-    @ViewBuilder
     private var emptyState: some View {
-        VStack(spacing: 8) {
-            Text(store.snapshot.offerOpenClaude ? "No session running" : "Nothing running")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-            // No live session to pin, but the desktop app is up — give a way back in.
-            if store.snapshot.offerOpenClaude {
-                Button("Open Claude") { store.openClaude() }
-                    .buttonStyle(PanelButtonStyle())
+        PanelCard {
+            VStack(alignment: .leading, spacing: 7) {
+                Label("No live sessions", systemImage: "terminal")
+                    .font(.system(size: 13, weight: .semibold))
+                Text("Send a prompt in a new chat. If it doesn’t appear here, check which agents are connected in Settings.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 6) {
+                    Button("Set up agents…") { store.setUpAgents() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    if store.snapshot.offerOpenClaude { openClaudeButton }
+                }
             }
+            .padding(12)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
+        .padding(.top, 10)
+    }
+
+    private var openClaudeButton: some View {
+        Button("Open Claude") { store.openClaude() }
+            .buttonStyle(PanelButtonStyle())
     }
 }
 
@@ -195,21 +250,11 @@ struct PanelSessionRow: View {
     let session: PanelSession
     @ObservedObject var store: PanelStore
 
-    @Environment(\.colorScheme) private var scheme
-    /// Cursor and Antigravity have no pet and no limit bars in the menu bar, so their rows name the
-    /// agent instead.
+    /// Cursor and Antigravity also spell out the agent next to the client tag.
     private var sessionOnly: Bool { !Provider.all.contains { $0.id == session.provider } }
     private var agentTitle: String { Provider.named(session.provider).title }
 
     private var open: Bool { store.expanded.contains(session.id) }
-
-    /// The dot's colour is the state: the app's own amber when the session is waiting on YOU —
-    /// the same hue the menu bar badge uses, so one colour means one thing — and a quiet grey once
-    /// it is resting. A working session draws a spinner instead of a dot.
-    private var tint: Color {
-        session.eff == "permission" ? Color(nsColor: StatusController.amber)
-                                    : .secondary.opacity(0.45)
-    }
 
     /// The name is cut in the middle at this width ("tef-trigg…-frontend"), so the hover carries
     /// it whole, with the folder that tells two worktrees of one project apart.
@@ -218,15 +263,15 @@ struct PanelSessionRow: View {
             : session.canOpen ? "Bring this session’s app to the front"
             : "No window recorded for this session"
         let path = (session.detail.cwd as NSString).abbreviatingWithTildeInPath
-        return [session.name, path, action].filter { !$0.isEmpty }.joined(separator: "\n")
+        return [agentTitle + " · " + session.name, path, action].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Button { store.openSession(session) } label: {
-                    HStack(alignment: .top, spacing: 8) {
-                        marker
+                    HStack(spacing: 8) {
+                        marker.frame(width: 26, height: 32)
                         // The figure and the badge sit beside the NAME, not beside the pair of
                         // lines. Centred across both they took their width out of the subtitle
                         // too, and the clock at the end of it was the first thing to go:
@@ -264,7 +309,8 @@ struct PanelSessionRow: View {
             ? Color(nsColor: StatusController.amber).opacity(0.16) : .clear)
         .overlay(alignment: .leading) {
             if session.eff == "permission" {
-                Rectangle().fill(Color(nsColor: StatusController.amber)).frame(width: 3)
+                Capsule().fill(Color(nsColor: StatusController.amber))
+                    .frame(width: 3).padding(.vertical, 9)
             }
         }
         .accessibilityElement(children: .contain)
@@ -273,15 +319,6 @@ struct PanelSessionRow: View {
 
     private var titleLine: some View {
         HStack(spacing: 6) {
-            // Claude rows keep the original uncluttered label. Other agents get a
-            // compact glyph so the project and surface can still fit on this line.
-            if session.provider == Provider.codex.id {
-                let provider = Provider.named(session.provider)
-                Image(systemName: provider.glyph)
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .help(provider.title + " session")
-            }
             Text(session.name)
                 .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
@@ -363,44 +400,28 @@ struct PanelSessionRow: View {
     }
 
     private var rowAccessibilityLabel: String {
-        (sessionOnly ? agentTitle + " " + session.tag + ", " : "") + "\(session.name), \(session.subtitle)"
+        [agentTitle, session.tag, session.name, session.subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
             + (session.pct.map { ", context \($0)%" } ?? "")
     }
 
-    /// What stands at the head of the row. A pet says more than the dot and the spinner together —
-    /// it animates the session's own state, so a row that needs you and a row that is working look
-    /// different at a glance rather than differing by the colour of a 7pt circle. The dot and the
-    /// spinner stay as the fallback for when there is no pet to draw at all.
-    /// Each variant places itself on the name's line: a 7pt dot needs lifting, a pet carries its
-    /// own margin inside its cell. The row asks for "the marker" and does not learn how any of
-    /// them is padded, or a third kind would add a third branch out here as well as in here.
+    /// A chosen pet shows the session's state. Otherwise use the same mark as in Limits.
     @ViewBuilder
     private var marker: some View {
-        if sessionOnly {
-            Group {
-                switch session.activityGroup {
-                case .working:
-                    Circle()
-                        .stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2.4, 2.6]))
-                        .foregroundStyle(Color(nsColor: .systemBlue))
-                        .frame(width: 11, height: 11)
-                case .needsYou:
-                    Image(systemName: "exclamationmark.shield")
-                        .foregroundStyle(scheme == .dark ? tint : Color(red: 0.62, green: 0.31, blue: 0.03))
-                case .idle:
-                    Image(systemName: "circle")
-                        .foregroundStyle(.primary.opacity(0.72))
-                }
-            }
-            .font(.system(size: 11, weight: .semibold))
-            .frame(width: 14, height: 16)
-            .accessibilityHidden(true)
-        } else if let atlas = store.petAtlas(of: session.provider) {
+        if let atlas = store.petAtlas(of: session.provider) {
             PetView(atlas: atlas, state: session.eff, provider: session.provider)
-        } else if session.working {
-            PanelSpinner().padding(.top, 4)
+                .overlay(alignment: .bottomTrailing) {
+                    // The same pet can be chosen for both Claude and Codex.
+                    if session.provider == Provider.codex.id {
+                        ProviderHeaderMark(provider: session.provider, size: 11)
+                    }
+                }
         } else {
-            Circle().fill(tint).frame(width: 7, height: 7).padding(.top, 4)
+            ProviderHeaderMark(provider: session.provider, size: 18)
+                .overlay(alignment: .bottomTrailing) {
+                    if session.working {
+                        PanelSpinner().offset(x: 5, y: 5).accessibilityHidden(true)
+                    }
+                }
         }
     }
 }

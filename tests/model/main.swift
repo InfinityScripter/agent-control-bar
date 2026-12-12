@@ -616,6 +616,61 @@ check(SessionActivityGroup(state: "permission", asyncQuestion: false) == .needsY
       && SessionActivityGroup(state: "idle", asyncQuestion: false) == .idle,
       "the async question stays visible without claiming the agent is blocked")
 
+// Live uses only the rows that passed the panel's visibility rules.
+do {
+    func liveRow(_ id: String, _ agent: Provider, _ name: String, _ state: String,
+                 model: String = "model-123", question: Bool = false, canOpen: Bool = true) -> PanelSession {
+        PanelSession(id: agent.id + ":" + id, sessionID: id, version: "v1", provider: agent.id,
+                     name: name, branch: "fix/notifications", status: state, eff: state,
+                     asyncQuestion: question, elapsed: nil, pct: nil, assumed: false, tag: "CLI",
+                     canOpen: canOpen, threadURL: nil, resumeCommand: nil,
+                     detail: PanelSessionDetail(model: model, cwd: "/Projects/panel"),
+                     modelService: .native(for: agent.id))
+    }
+    let question = liveRow("q1", .codex, "Café Checkout", "tool", question: true)
+    let opus = "claude-opus-4-8-20260101"
+    let waiting = liveRow("a2", .claude, "Release notes", "permission", model: opus)
+    let working = liveRow("b3", .cursor, "Checkout tests", "thinking")
+    let unknown = liveRow("c4", .antigravity, "Design", "permission", canOpen: false)
+    let rows = [question, working, waiting]
+    let all = LiveSessionSearch(rows, query: " \n  ")
+    check(all.rows == rows && all.hiddenAttention == 0 && all.target == nil,
+          "an empty filter keeps every visible row in order and never opens anything")
+    let one = LiveSessionSearch(rows, query: "  CODEX  cafe  NOTIF  CLI  ")
+    check(one.rows == [question] && one.target == question && one.hiddenAttention == 1,
+          "search words can span agent, name, branch and surface without case or accent differences")
+    check(LiveSessionSearch(rows, query: "q1 model-123 /projects/panel openai").target == question,
+          "a session ID, model, directory and service can identify the same chat")
+    check(LiveSessionSearch(rows, query: opus).target == waiting,
+          "the full model identifier still finds a live session")
+    check(LiveSessionSearch(rows, query: "Opus 4.8").target == waiting,
+          "the model name shown in session details finds the same chat")
+    let other = liveRow("d5", .claude, "Docs", "idle", model: "claude-opus-4-8")
+    let sameModel = LiveSessionSearch(rows + [other], query: "Opus 4.8")
+    check(sameModel.rows == [waiting, other] && sameModel.target == nil,
+          "sessions sharing a displayed model name stay distinct and Return cannot pick one")
+    let many = LiveSessionSearch(rows, query: "checkout")
+    check(many.rows == [question, working] && many.target == nil && many.hiddenAttention == 1,
+          "Return never guesses between two results")
+    let none = LiveSessionSearch(rows, query: "not-in-the-list")
+    check(none.rows.isEmpty && none.target == nil && none.hiddenAttention == 2,
+          "a search with no results still reports each session waiting for the user")
+    check(LiveSessionSearch(rows, query: "needs you").rows == [question, waiting]
+          && LiveSessionSearch(rows, query: "working").rows == [working],
+          "search follows the visible group even while Codex continues to work")
+    check(LiveSessionSearch([working], query: "").target == nil
+          && LiveSessionSearch([unknown], query: "design").target == nil,
+          "Return needs both a nonempty query and a window to open")
+    check(LiveSessionSearch.attentionTarget(in: [working, question]) == question
+          && LiveSessionSearch.attentionTarget(in: [working, waiting]) == waiting,
+          "Option-click finds a single question or permission request")
+    check(LiveSessionSearch.attentionTarget(in: rows) == nil
+          && LiveSessionSearch.attentionTarget(in: [unknown, waiting]) == nil
+          && LiveSessionSearch.attentionTarget(in: [unknown]) == nil
+          && LiveSessionSearch.attentionTarget(in: [working]) == nil,
+          "if the choice is missing, ambiguous or unavailable, Option-click shows the list")
+}
+
 // Which sessions the panel lists. Each rule answers a reported bug, and until now all of them
 // lived in the controller where nothing checked them.
 do {
@@ -5421,6 +5476,21 @@ if case .unchanged = StateFileLook.at(gateFile, gate: &gate) {
 
 // When the app may quit on its own.
 let quitT0 = Date(timeIntervalSince1970: 1_785_000_000)
+var setup = IdleQuit(launchedAt: quitT0, firstLaunch: true)
+check(setup.step(now: quitT0 + 10, inUse: false, needed: false) == .stay
+      && setup.step(now: quitT0 + 299, inUse: false, needed: false) == .stay
+      && setup.notNeededSince == nil,
+      "the first launch leaves five minutes to find the menu bar and connect an agent")
+check(setup.step(now: quitT0 + 300, inUse: false, needed: false) == .stay
+      && setup.step(now: quitT0 + 303, inUse: false, needed: false) == .confirm,
+      "the normal idle delay applies after setup")
+setup.keepInMenuBar = true
+check(setup.step(now: quitT0 + 400, inUse: false, needed: false) == .stay
+      && setup.notNeededSince == nil, "keeping the icon in the menu bar cancels a pending idle quit")
+setup.keepInMenuBar = false
+check(setup.step(now: quitT0 + 401, inUse: false, needed: false) == .stay
+      && setup.step(now: quitT0 + 404, inUse: false, needed: false) == .confirm,
+      "turning off the idle preference starts a fresh delay")
 var idle = IdleQuit(launchedAt: quitT0)
 check(idle.step(now: quitT0 + 1, inUse: false, needed: false) == .stay && idle.notNeededSince == nil,
       "nothing is decided inside the launch grace")
@@ -5746,6 +5816,63 @@ let afterValidBaseline = futureFirstTracker.consume(resetAnswer(["claude": [rese
 let repeatFuture = futureFirstTracker.consume(resetAnswer(["claude": [resetEvent("future-first", resetEventNow + 20)]]), now: resetEventNow + 30)
 check(historyAfterFutureOnly.isEmpty && afterValidBaseline.map(\.id) == ["future-first"] && repeatFuture.isEmpty,
       "future-only first response defers baseline; historical recovery is silent and the future event later emits exactly once")
+
+do {
+    var settings = SettingsNavigation()
+    func results(_ query: String, codex: Bool = true, analytics: Bool = true) -> [SettingsTopic] {
+        settings.query = query
+        return settings.topics(codexPresent: codex, analyticsConfigured: analytics)
+    }
+
+    check(settings.page == .agents && results(" \n ").contains(.cursor)
+          && !settings.isSearching, "a blank Settings search starts on agent setup")
+    check(results("  CURSOR   api KeY ") == [.accounts]
+          && SettingsTopic.accounts.services(matching: settings.query) == [.cursor],
+          "typing Cursor API key shows the one relevant Keychain row, not session hooks")
+    check(results("cursor deepseek").isEmpty,
+          "two different accounts cannot each satisfy half a search")
+    check(results("Z.ai").contains(.services)
+          && SettingsTopic.services.services(matching: settings.query) == [.zai],
+          "visibility search keeps just the matching service")
+    check(results("codex approve").contains(.codex) && results("iTerm").contains(.terminal)
+          && results("звук").contains(.attention) && results("таймер").contains(.activity),
+          "Settings accepts task words and Russian shortcuts across pages")
+    check(results("reset odds").contains(.resetOdds) && results("reset odds").contains(.blocks),
+          "reset odds finds both the data source and the panel visibility control")
+    check(results("Codex pet", codex: false).isEmpty && results("Codex pet") == [.codexPet]
+          && results("anonymous", analytics: false).isEmpty && results("anonymous") == [.analytics],
+          "search does not offer unavailable controls")
+    check(results("not-a-setting").isEmpty, "an unknown query produces an empty Settings result")
+    let visibleLabels: [(String, SettingsTopic)] = [
+        ("Show elapsed time", .activity), ("Panel animations", .motion),
+        ("Send an anonymous daily report", .analytics), ("Open the exact terminal tab", .terminal),
+        ("Include Codex servers", .servers), ("Reinstall hooks and approve in Codex", .repair),
+        ("Sessions in local T3 Code", .cursor), ("Fetch predictions from whenreset.app", .resetOdds),
+        ("Rotate thinking words", .activity), ("Show all sections", .blocks),
+        ("Open notification settings", .notifications), ("Set key", .accounts),
+        ("Check limits with Anthropic", .claudeLimits), ("Check limits with agy", .antigravityLimits)
+    ]
+    for (label, topic) in visibleLabels {
+        check(results(label).contains(topic), "Settings finds the visible label \(label)")
+    }
+    settings.select(.panel)
+    check(settings.query.isEmpty && settings.page == .panel && results("").contains(.blocks),
+          "selecting a page clears the filter and shows that page")
+    _ = results("timer")
+    settings.select(.agents)
+    check(!settings.isSearching && settings.page == .agents && results("").contains(.claude),
+          "Set up agents leaves filtered results even when Settings is already open")
+    for page in SettingsPage.allCases {
+        settings.select(page)
+        let visible = results("", codex: false, analytics: false)
+        check(!visible.isEmpty && visible.allSatisfy { $0.page == page },
+              "\(page.rawValue) has settings even without Codex or analytics")
+        let byName = results("  " + page.rawValue.lowercased() + " ", codex: false, analytics: false)
+        check(visible.allSatisfy(byName.contains), "searching by the page name finds all of \(page.rawValue)")
+    }
+    check(SettingsTopic.accounts.services(matching: "Limits & Keys") == ServiceUsageBoard.services,
+          "page name search keeps every applicable account row")
+}
 
 let visibilitySuite = "panel-visibility-check-" + UUID().uuidString
 let visibilityDefaults = UserDefaults(suiteName: visibilitySuite)!
@@ -9732,6 +9859,20 @@ do {
     let blocked = try T3RunSnapshot.read(directory: dir, development: true, drivers: T3RunSnapshot.drivers)
     check(blocked.sessions[key]?.state == "permission" && blocked.links[key]?.scheme == "t3code-dev",
           "a current blocking request is actionable in the matching development environment")
+    let board = SessionBoard(engine: SessionEngine())
+    func tickT3() -> Bool {
+        let rules = SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 900, thinkingWords: [], needsYou: true)
+        return board.tick(now: nowTs, rules: rules, pidAlive: { _ in true }, frontmost: { nil }).needsYou
+    }
+    board.reloadExternal(live.sessions)
+    _ = tickT3()
+    board.reloadExternal(blocked.sessions)
+    check(board.sessions[key].map { board.engine.displayState($0, now: nowTs) } == "permission",
+          "a new T3 question is actionable before the next tick")
+    check(tickT3() && !tickT3(), "reading the T3 question before a tick preserves exactly one sound cue")
+    board.reloadExternal(live.sessions)
+    check(board.sessions[key].map { board.engine.displayState($0, now: nowTs) } == "thinking",
+          "an answered T3 question stops being a quick-open target before the next tick")
     sqlite3_exec(db, "INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt2','a','codex','{}','codex')", nil, nil, nil)
     sqlite3_exec(db, "INSERT INTO orchestration_v2_projection_runs VALUES('new','a',3,'pt2','codex','running','2026-12-01T11:00:00Z',NULL,'{}')", nil, nil, nil)
     let switched = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)

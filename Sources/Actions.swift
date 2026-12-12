@@ -137,10 +137,16 @@ extension StatusController {
         NSApp.terminate(nil)
     }
 
-    @objc func openClaude() {
+    func openClaude(onFailure: (() -> Void)? = nil) {
         let ws = NSWorkspace.shared
-        if let url = ws.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") {
-            ws.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        guard let url = ws.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") else {
+            onFailure?()
+            return
+        }
+        ws.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { app, error in
+            if app == nil || error != nil {
+                DispatchQueue.main.async { onFailure?() }
+            }
         }
     }
 
@@ -161,10 +167,13 @@ extension StatusController {
     // Takes the row's key and reads the session here. Where a session runs is this controller's
     // knowledge, and the next host's extra field should not have to ride through the snapshot the
     // panel draws only to be handed straight back.
-    func openSession(_ key: String) {
-        guard let s = sessions[key] else { return }
+    func openSession(_ key: String, onFailure: (() -> Void)? = nil) {
+        guard let s = sessions[key] else { onFailure?(); return }
         if s.isT3Run {
-            if let url = t3Snapshot.links[key] { NSWorkspace.shared.open(url) }
+            guard let url = t3Snapshot.links[key], NSWorkspace.shared.open(url) else {
+                onFailure?()
+                return
+            }
             return
         }
         // T3 Code session: open ITS thread. The recorded bundle id names the app at best — and a
@@ -186,23 +195,21 @@ extension StatusController {
         // letting LaunchServices pick among whatever else claims `codex://` — the same precaution
         // the editor branch below takes, and for the same reason.
         //
-        // The app has to actually be installed, checked here rather than left to `open` — a
-        // failed `open` reports into a stderr nobody reads, and because this branch returns, a
-        // click that quietly went nowhere would have replaced one that used to raise a terminal.
+        // Check for the app first so the terminal fallback still works without Codex installed.
         if let threadURL = SessionFormat.codexThreadURL(s), NSWorkspace.shared
             .urlForApplication(withBundleIdentifier: Self.codexBundleID) != nil {
-            openTool(["-b", Self.codexBundleID, threadURL.absoluteString])
+            openTool(["-b", Self.codexBundleID, threadURL.absoluteString], onFailure: onFailure)
             return
         }
         if s.provider == "cursor", s.surface == "ide" {
-            openTool(["-b", s.termBundle.isEmpty ? Session.cursorEditorBundleID : s.termBundle])
+            openTool(["-b", s.termBundle.isEmpty ? Session.cursorEditorBundleID : s.termBundle], onFailure: onFailure)
             return
         }
         if s.entrypoint == "claude-desktop" {
             guard let local = DesktopSessions.sessionID(forCLI: s.id),
                   let url = DesktopSessions.focusURL(sessionID: local)
-            else { openClaude(); return }
-            NSWorkspace.shared.open(url)
+            else { openClaude(onFailure: onFailure); return }
+            if !NSWorkspace.shared.open(url) { onFailure?() }
             return
         }
         // Extension-panel session: jump to the CONVERSATION, not just the editor. The Claude
@@ -212,7 +219,8 @@ extension StatusController {
         // VS Code "vscode" — so no fork catalog; `open -b` pins the receiving app in case two
         // forks claim one scheme. An editor without the handler still comes to the front.
         if s.entrypoint == "claude-vscode", !s.termBundle.isEmpty, let scheme = urlScheme(ofBundle: s.termBundle) {
-            openTool(["-b", s.termBundle, "\(scheme)://anthropic.claude-code/open?session=\(s.id)"])
+            openTool(["-b", s.termBundle, "\(scheme)://anthropic.claude-code/open?session=\(s.id)"],
+                     onFailure: onFailure)
             return
         }
         // Everything past here is a session living in a terminal, and the two steps are "which
@@ -241,7 +249,7 @@ extension StatusController {
         // (so the click opened the wrong editor), and the IDE extension panel sets no
         // TERM_PROGRAM at all (so the click did nothing). `open -b` takes the id verbatim.
         if !s.termBundle.isEmpty {
-            openTool(["-b", s.termBundle])
+            openTool(["-b", s.termBundle], onFailure: onFailure)
             return
         }
         // Map TERM_PROGRAM to a name `open -a` understands; most terminals match verbatim.
@@ -251,10 +259,10 @@ extension StatusController {
         case "iTerm.app":      app = "iTerm"
         case "vscode":         app = "Visual Studio Code"
         case "WarpTerminal":   app = "Warp"
-        case "":               return  // unknown surface, nothing to focus
+        case "":               onFailure?(); return  // unknown surface, nothing to focus
         default:               app = s.termProgram  // Ghostty, WezTerm, Tabby, Hyper, kitty, …
         }
-        openTool(["-a", app])
+        openTool(["-a", app], onFailure: onFailure)
     }
 
     /// The bundle id of Codex's desktop app, which is what registers the `codex://` scheme.
@@ -344,14 +352,19 @@ extension StatusController {
         try? p.run()
     }
 
-    /// One spelling of "hand this to /usr/bin/open" for the four branches above. They differed
-    /// only in their arguments, and four copies of a five-line launch is four places to forget
-    /// when the launch itself ever needs to change.
-    private func openTool(_ arguments: [String]) {
+    /// LaunchServices can refuse a request after /usr/bin/open starts. Check its exit
+    /// status without blocking the menu bar while the destination opens.
+    private func openTool(_ arguments: [String], onFailure: (() -> Void)?) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         p.arguments = arguments
-        try? p.run()
+        if let onFailure {
+            p.terminationHandler = { process in
+                guard process.terminationReason != .exit || process.terminationStatus != 0 else { return }
+                DispatchQueue.main.async { onFailure() }
+            }
+        }
+        do { try p.run() } catch { onFailure?() }
     }
 
 

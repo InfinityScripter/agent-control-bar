@@ -38,11 +38,11 @@ extension StatusController {
 
     private func makeSettingsWindow() -> NSWindow {
         // .miniaturizable so the Window menu's Minimize is not a dead row.
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 470),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 610),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: true)
         window.title = "Settings"
-        window.contentMinSize = NSSize(width: 620, height: 420)
+        window.contentMinSize = NSSize(width: 660, height: 500)
         // Kept and reopened rather than rebuilt: without this the window is deallocated on close
         // and the next open lands on a dangling reference.
         window.isReleasedWhenClosed = false
@@ -93,6 +93,16 @@ extension StatusController {
         appItem.submenu = appMenu
         main.addItem(appItem)
 
+        // Let the first responder handle editing, including the secure API key dialog.
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        main.addItem(editItem)
+
         let windowItem = NSMenuItem()
         let windowMenu = NSMenu(title: "Window")
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)),
@@ -130,9 +140,10 @@ extension StatusController {
             // Emptying the caches is half of giving them back: the pickers hold what they were last
             // handed, a closed window never asks again, and so the pages went on keeping a decoded
             // sheet for every pet in the library. Only the pages going away lets go of those — the
-            // window stays, with its place on screen, and opens on General again next time.
+            // window stays, with its place on screen. Keep the last page, never a stale search.
             releasePetPreviews()
             settingsWindow?.contentViewController = nil
+            settingsStore.navigation.query = ""
         } else {
             usageWindowClosed()
         }

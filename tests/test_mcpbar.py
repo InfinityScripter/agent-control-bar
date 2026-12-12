@@ -3013,7 +3013,7 @@ print(json.dumps({"id": 2, "result": {"args": sys.argv[1:]}}), flush=True)
 '''
         for read_only, method in ((True, "account/rateLimits/read"), (False, "config/batchWrite")):
             with self.subTest(method=method):
-                result, error = self.run_server(body, method, timeout=1, read_only=read_only)
+                result, error = self.run_server(body, method, timeout=5, read_only=read_only)
                 self.assertIsNone(error)
                 self.assertEqual(result["args"], ["-c", 'approval_policy="never"', "-c",
                                                   "features.plugins=false", "-s", "read-only",
@@ -3063,10 +3063,12 @@ time.sleep(10)
         for body, expected in cases:
             with self.subTest(expected=expected), mock.patch.object(subprocess, "Popen", side_effect=start):
                 started = time.monotonic()
-                result, error = self.run_server(body, timeout=1, read_only=True)
+                # Only the timeout case should race the fixture's Python startup.
+                wait = 1 if expected == "timeout" else 5
+                result, error = self.run_server(body, timeout=wait, read_only=True)
                 self.assertIsNone(result)
                 self.assertEqual(error, expected)
-                self.assertLess(time.monotonic() - started, 3)
+                self.assertLess(time.monotonic() - started, wait + 2)
                 self.assertIsNotNone(processes[-1].poll())
         with mock.patch.object(mcpbar_codex, "find_codex", return_value=""):
             self.assertEqual(mcpbar_codex.codex_rpc("account/rateLimits/read", read_only=True),
@@ -3086,7 +3088,7 @@ if notification.get("method") != "initialized" or "id" in notification:
 else:
     print(json.dumps({"method": "notice", "params": {}}), flush=True)
     print(json.dumps({"id": 2, "result": {"method": request["method"], "args": sys.argv[1:]}}), flush=True)
-''', timeout=1)
+''', timeout=5)
         self.assertIsNone(error)
         self.assertEqual(result, {"method": "account/rateLimits/read", "args": ["app-server"]})
 

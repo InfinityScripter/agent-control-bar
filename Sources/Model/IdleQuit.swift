@@ -8,8 +8,8 @@ import Foundation
 /// live LaunchServices query — are slow, so the caller runs them only once this says the grace
 /// has run out, and resets the debounce if either finds something.
 struct IdleQuit {
-    /// Settle time after launch before the app may quit at all.
-    static let launchGrace: TimeInterval = 5
+    private let launchGrace: TimeInterval
+    var keepInMenuBar = false
     /// "Not needed" must persist this long before quitting.
     static let delay: TimeInterval = 3
 
@@ -23,17 +23,21 @@ struct IdleQuit {
     let launchedAt: Date
     private(set) var notNeededSince: Date?
 
-    init(launchedAt: Date) { self.launchedAt = launchedAt }
+    init(launchedAt: Date, firstLaunch: Bool = false) {
+        self.launchedAt = launchedAt
+        // A new user needs time to find the icon and connect an agent.
+        launchGrace = firstLaunch ? 5 * 60 : 5
+    }
 
     /// One look. `inUse` is an open Settings window, Usage window or panel; `needed` is a session
     /// file on disk or the desktop app running.
     mutating func step(now: Date, inUse: Bool, needed: Bool) -> Verdict {
-        if now.timeIntervalSince(launchedAt) < Self.launchGrace { return .stay }
+        if now.timeIntervalSince(launchedAt) < launchGrace { return .stay }
         // An open window or panel is someone using the app right now. Without this the
         // idle quit fires three seconds after the last session ends and closes what they are
         // looking at under their hands — which the panel made reachable in a way the menu did not:
         // a menu ran a modal tracking loop that the timer could not interrupt, a window does not.
-        if inUse || needed {
+        if keepInMenuBar || inUse || needed {
             notNeededSince = nil
             return .stay
         }

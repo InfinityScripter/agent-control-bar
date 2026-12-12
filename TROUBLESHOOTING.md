@@ -1,27 +1,29 @@
 # Troubleshooting
 
-**Icon nowhere to be seen, but the app is running?** Your menu bar is full. An item that does not
-fit is not clipped — macOS parks it off-screen and puts it behind the `›` overflow chevron, and
-from the outside that is indistinguishable from an app that failed to start. Measure instead of
-guessing:
+**No icon by the clock?** Run `pgrep -x ClaudeControlBar` in Terminal before changing any settings.
+
+- **No output.** Open the copy in Applications. An idle app can quit when it has no sessions or accounts to monitor. A new session hook can launch it again.
+- **A process ID.** The app is running. Check your menu bar manager, then make room by the clock. The icon can be off-screen even when the process is healthy.
+- **The panel opens but a project is missing.** Check [the agent’s setup](README.md#connect-an-agent), **Settings › Panel › Sessions** and the subscriptions you selected in **Services**. Clear any Live search, start a new session and send a prompt.
+
+On first launch the app stays open for at least five minutes. To keep it running between sessions, enable **Settings › Menu Bar › Keep in menu bar when idle**. In either case, [background checks](PRIVACY.md#network) can contact your account providers and start configured MCP servers. Choose **Quit** in the panel to stop checks.
+
+To measure the icon’s position, quit the running copy first and run the installed binary in diagnostic mode.
 
 ```bash
 CONTROL_BAR_DIAGNOSE=1 "/Applications/Agent Control Bar.app/Contents/MacOS/ClaudeControlBar"
 ```
 
-It prints the item's window frame against the screen and says which of the two it is. A real
-reading from a full menu bar looks like `item window=(-1110.0, 1410.0, …) screen=(0, 0, 2560, 1440)` —
+It compares the icon’s position with the screen bounds. One example from a full menu bar is `item window=(-1110.0, 1410.0, …) screen=(0, 0, 2560, 1440)` —
 the item exists, is visible, and sits at x = −1110.
 
-Quit any running copy first, or you are measuring a second instance that never got a slot. The
-bars cost about 35pt on top of the plain icon, so freeing one text-bearing item (anything showing
-a clock or a percentage) is usually enough. Cmd-drag rearranges menu bar items.
+A percentage or clock can take as much space as a pair of limit bars. Try hiding one of them or Command-dragging menu bar items to rearrange them.
 
-**You don't open this app, it opens itself.** The only time you launch it by hand is once, right after install, so it can wire up the Claude Code hooks. After that it starts itself whenever a Claude Code session is running and quits when none is. So opening it from Finder or Spotlight with no session active can look like it launches and immediately quits. That is expected, not a crash: just start a Claude Code session and the icon appears on its own. Upgrades self-heal: drop the new version into Applications and it refreshes its own hooks the next time it starts up. (It relaunches itself when your next session begins, and on a version change it re-runs its installer automatically, so you never run anything by hand.)
+**Installing from the disk image?** Move the app to `/Applications` or `~/Applications` and open that copy once. Running directly from the DMG or a build directory skips automatic hook installation. On later launches the installed app checks its hooks and repairs them if needed.
 
-**Updated (or just installed) while Claude Code sessions were already running?** Sessions already open appear the next time they do something (a prompt or a tool call), so the panel can look empty until then. Starting a new `claude` session also works. (On 0.4.0 and earlier, a new session was the only way; update if you're seeing that.)
+**Was Claude Code already running when you installed the app?** Send a prompt or wait for the next tool call. If the session still does not appear, start a new `claude` session.
 
-**Using Chat or Cowork in the desktop app?** Those don't move the icon. Claude Code Chat and Cowork don't fire the same hooks this app runs on, so there's no live signal to drive the timer or the animation. Only Claude Code sessions move it: the desktop app's Code mode, or `claude` in a terminal. You'll still see the resting spark while the desktop app is open.
+**Using Chat or Cowork in the Claude desktop app?** These modes do not send Claude Code hooks. To see the Claude icon react to a prompt, use **Code** in the desktop app or run `claude` in a terminal. The other agents report their own activity.
 
 **Icon stuck on "thinking" in the terminal after you interrupted?** If you press Esc or Ctrl+C during the early thinking phase, before any output has streamed, Claude Code doesn't emit a signal for the app to catch, so the icon can sit on thinking until it times out (about 15 minutes). Sending any new prompt clears it right away. This one is terminal only, and it's an upstream Claude Code quirk, covered under [Known issues](#known-issues) below.
 
@@ -52,41 +54,26 @@ endpoint wants — the poll gets nothing, and the panel says so in a block above
 instead of letting yesterday's numbers look fresh. Sign in again in a terminal (`claude auth
 login`) and the block clears on the next poll: within five minutes, or when you open the panel
 after a minute. *Limits poll failed: HTTPError* (or `URLError`, `timeout`) is the network or the
-endpoint, not the login; it retries on the same schedule. Settings → General → Limits shows the
+endpoint, not the login; it retries on the same schedule. Settings → Limits & Keys → Claude limits shows the
 same outcome as a **Last poll** line. The raw record is
 `~/.claude/control-bar/limits-status.json`; no line there at all means the backend predates it.
 
 **Icon stuck on "thinking" in the desktop app?** If a session hits your usage limit mid-turn, Claude Code fires no hook to close it out, so the icon keeps thinking until it times out (about 15 minutes). To clear it right away, click the icon in the menu bar and press **Quit**.
-
-**The icon doesn't appear at all?**
-- Make sure a Claude session is actually running, not just a terminal window open. Start a new session (or restart Claude Code) and the bar appears automatically.
-- A session that was already running *before* you installed won't show up until you start a fresh session.
-- Confirm it's running with `pgrep -x ClaudeControlBar`: a number means it's running (it may just be hidden), no output means it exited because no Claude session is active.
-- If first-launch setup never took, run the installer manually: `node "/Applications/Agent Control Bar.app/Contents/Resources/install.js"`. Installed as a plugin, the app lives in `~/Applications` instead.
 
 **Sessions tab says *Session hooks aren't installed* or *Session hooks can't run*?** Every row comes from files the hooks write, so the app checks them itself: at launch, every few minutes while something is wrong, and when you open the panel on an empty Sessions tab. The line under the warning is the cause, taken from whatever failed:
 - `… does not start: Library not loaded: libllhttp.9.3.dylib` (or another library): Homebrew upgraded something node was built against. `brew upgrade node` fixes it; the warning clears on the app's next look, or press **Try again**.
 - `install.js failed: settings.json does not parse …`: fix the JSON in `~/.claude/settings.json`.
 - *can't run* means the hooks are written, but the node their commands call is broken. They put `/opt/homebrew/bin` and `/usr/local/bin` first on their PATH, so a broken node there fails every hook even when another node on the machine works.
 
-The same status, with the cause selectable for copying, is in Settings → About → Hooks. Installed as a plugin, the session-start script also skips a node that does not start when it removes the app's duplicate hooks, and writes which one and why to `~/.claude/control-bar/problems.log` (`skipped node that does not start: …`).
+The same status, with the cause selectable for copying, is in Settings → Agents → Claude Code. Installed as a plugin, the session-start script also skips a node that does not start when it removes the app's duplicate hooks, and writes which one and why to `~/.claude/control-bar/problems.log` (`skipped node that does not start: …`).
 
-**Codex sessions don't show up?** Codex reviews hooks it has not seen before and asks you to
-trust them, once, on its own screen — and it runs none of them until you do. So: start `codex`
-in a terminal, confirm the hooks named `.claude/control-bar/update.js` and `lifecycle.js`, and
-the sessions appear from that moment. Two things follow from it:
+**Codex sessions don’t show up?** Open **Settings › Agents › Codex** and check the hook status. If the app hasn’t detected Codex, start Codex once and reopen Settings.
 
-- The screen comes back after an app update that changes a hook's command. Codex identifies a
-  hook by a hash of the command, so a new command is a new hook to it. Confirming again is all
-  it takes.
-- If you declined, nothing is broken and nothing retries silently — the hooks sit in
-  `~/.codex/hooks.json` unused. `codex mcp list` still works, so Codex's MCP servers show up in
-  the panel either way; only its sessions depend on the hooks.
+1. Choose **Show file** and inspect the entries for `~/.claude/control-bar/update.js` and `lifecycle.js` in `~/.codex/hooks.json`. These scripts read session metadata, token counts and the number of uncommitted changes. [What the hooks do](README.md#connect-an-agent).
+2. If you trust those commands, choose **Approve** in the app or review them in Codex. Start a new Codex session and send a prompt.
+3. If the hooks are missing, the reinstall button in **Settings › Agents › Repair session hooks** installs them and also requests approval in Codex. An automatic check at launch never grants approval.
 
-The panel says so itself: while Codex is skipping hooks of ours AND no Codex session is known,
-the Sessions tab carries the line *Codex sessions hidden — approve its hooks* instead of simply
-showing nothing. An empty tab and an unapproved hook look identical otherwise, which is what
-sent people looking for a fault that was not there.
+Changing a hook command can require a new approval. Codex MCP servers can appear even before you grant it.
 
 Check what the app sees with `/usr/bin/python3 "/Applications/Agent Control Bar.app/Contents/Resources/scripts/mcpbar.py" doctor` — it prints the newest Codex session file it found, how many Codex MCP servers it knows about, and how many of our hooks Codex has not been told to trust.
 
@@ -124,9 +111,9 @@ None of these have a UI; they exist for someone who wants a different number.
 - Interrupting *after* answer text starts streaming recovers normally, within a poll.
 - The desktop app is unaffected. Root cause is upstream in Claude Code, not fixable from here.
 
-**Clicking a session brings the app forward, not the exact session.** Desktop sessions raise the Claude app rather than that specific conversation; terminal sessions raise your terminal app rather than that window or tab. Exact terminal focus needs a one-time Automation permission grant; the original project has it in a test build, this fork does not yet.
+**Clicking a session raises the app but leaves the wrong tab selected.** For Terminal and iTerm, enable **Settings › Agents › Open the exact terminal tab** and allow Automation when macOS asks. Other terminals can only be brought to the front. Desktop and T3 Code sessions can open a specific chat when the app has a supported link.
 
-**The app launches and tracks sessions inside Cursor.** Cursor's Third-party skills feature reads the same `~/.claude/settings.json` and runs your hooks against its own agent, so Cursor sessions show up here too. Most things work (spark, timer, rows); the amber permission dot, the CLI/APP pill and click-to-focus don't, because Cursor doesn't pass those events. To turn it off, disable **Third-party skills** in Cursor's Settings → Features. Your Claude Code usage is unaffected.
+**Cursor sessions are missing or unexpected.** Check **Settings › Agents › Cursor › Editor and terminal sessions** for local Cursor hooks. **Sessions in local T3 Code** is a separate switch. A local editor row brings Cursor forward. A T3 Code row can open the corresponding thread. Tracking sessions does not require the API key used for Cursor subscription limits.
 
 ---
 Back to the [README](README.md).

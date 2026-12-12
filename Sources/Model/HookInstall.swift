@@ -278,6 +278,9 @@ enum HookInstall {
 
 /// What Codex said about this app's hooks, as the row in Settings words it.
 enum CodexHookTrust: Equatable {
+    static let fileHelp: String = "Show ~/.codex/hooks.json in Finder. This app’s hooks read session "
+        + "metadata, token counts and Git status. They save the session status on this Mac."
+
     /// Codex has not answered yet — a fresh launch, or a Codex that did not answer.
     case notAsked
     /// Codex lists none of this app's hooks, so there is nothing for it to trust or to run.

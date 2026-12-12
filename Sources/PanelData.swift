@@ -18,7 +18,7 @@ extension StatusController {
         // the effective state off the session, so one read since the last tick gets its state here.
         let known = sessions.mapValues { session -> Session in
             var s = session
-            s.eff = effState(s, now: now)
+            s.eff = engine.displayState(s, now: now)
             return s
         }
         return SessionRows.visible(Array(known.values), now: now, agents: agentDisplay,
@@ -28,7 +28,7 @@ extension StatusController {
     }
 
     private func panelSession(_ s: Session, now: Double) -> PanelSession {
-        let eff = effState(s, now: now)
+        let eff = s.eff
         let working = isWorkingState(eff) && s.startedAt > 0
         return PanelSession(
             id: s.key,

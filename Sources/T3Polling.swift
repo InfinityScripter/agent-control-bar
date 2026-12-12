@@ -42,6 +42,8 @@ extension StatusController {
                 self.t3PollID = nil
                 // A switch turned off while this read ran must not bring its agent's rows back.
                 self.t3Snapshot = result.restricted(to: self.t3Drivers)
+                // Option-click can arrive before the next tick. Its rows and links must agree.
+                self.board.reloadExternal(self.t3Sessions, nativeIDs: self.t3NativeIDs)
             }
         }
     }

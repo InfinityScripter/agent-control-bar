@@ -1,7 +1,7 @@
 import SwiftUI
 
 
-private struct ProviderHeaderMark: View {
+struct ProviderHeaderMark: View {
     let provider: String
     let size: CGFloat
 
@@ -92,16 +92,20 @@ struct PanelView: View {
                 // The height is read back through onAppear/onChange rather than a PreferenceKey: a
                 // preference published from inside a ScrollView's content arrived here as its default
                 // 0 and never moved, which is the same collapse by another route.
-                ScrollView(.vertical) {
-                    content
-                        .fixedSize(horizontal: false, vertical: true)
-                        .overlay(GeometryReader { geo in
-                            Color.clear
-                                .onAppear { contentHeight = geo.size.height }
-                                .onChange(of: geo.size.height) { contentHeight = $0 }
-                        })
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        content
+                            .environment(\.panelScroll, proxy)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .overlay(GeometryReader { geo in
+                                Color.clear
+                                    .onAppear { contentHeight = geo.size.height }
+                                    .onChange(of: geo.size.height) { contentHeight = $0 }
+                            })
+                    }
+                    .scrollIndicators(.never)
                 }
-                .scrollIndicators(.never)
+                .id(store.liveRequest)
                 .frame(height: min(max(contentHeight, 1), store.snapshot.contentCap))
                 .clipped()
             }
@@ -248,8 +252,8 @@ struct PanelView: View {
                         if tab == .sessions, attentionCount > 0 {
                             Label("\(attentionCount)", systemImage: "exclamationmark.circle.fill")
                                 .font(.system(size: 10).monospacedDigit())
-                                .foregroundStyle(Color(nsColor: StatusController.amber))
-                                .accessibilityLabel("\(attentionCount) sessions need you")
+                                .foregroundStyle(PanelTheme.limitFigure(.warning))
+                                .accessibilityLabel(attentionCount == 1 ? "1 session needs you" : "\(attentionCount) sessions need you")
                         } else if let count = badge(for: tab) {
                             Text(count)
                                 .font(.system(size: 10).monospacedDigit())

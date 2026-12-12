@@ -101,6 +101,8 @@ final class StatusController: NSObject, NSWindowDelegate {
     /// When the panel last closed, so the click that closed it cannot also reopen it. See
     /// togglePanel().
     var panelClosedAt: Double = 0
+    /// Only the latest Option-click may reopen Live if its launch fails.
+    var quickOpenID: UUID?
     /// The app the panel was opened over, for handing the keyboard back. See
     /// handPanelFocusBack().
     var panelOpenedOver: NSRunningApplication?
@@ -127,7 +129,8 @@ final class StatusController: NSObject, NSWindowDelegate {
     var barImageKey = ""
 
     /// Whether the app may quit on its own yet; see checkLifecycle().
-    var idleQuit = IdleQuit(launchedAt: Date())
+    var idleQuit = IdleQuit(launchedAt: Date(),
+                            firstLaunch: UserDefaults.standard.string(forKey: "lastRunVersion") == nil)
     // "Hide idle after" setting (seconds): hide a resting session's ROW once it's been quiet this long.
     // Render-only — it never deletes the file or affects liveness (that's pid-driven now), and the
     // most-recent session is always kept visible (floor at one). 0 = Never. Defaults to 15 min.
@@ -165,7 +168,7 @@ final class StatusController: NSObject, NSWindowDelegate {
     var whatsNewWindow: NSWindow?
     let logoSet: [NSImage] = Data(base64Encoded: claudeLogoPNG).flatMap(NSImage.init(data:)).map { [$0] } ?? []
     var lastLifecycleCheck: Double = 0  // the quit decision is sampled far slower than the UI
-    var notificationsDenied = false     // the one macOS permission this app has; see notify()
+    var notificationAuthorization: UNAuthorizationStatus?  // nil until the first system reply
     var lastNotifiedChangeAt: Date?     // dedupe: notifyMCPChange runs on every reload, the change lives 45 s
     var limitsMTime: Date?              // limits.json parse gate; nil forces a re-read (see loadLimits)
     /// How the last Claude poll ended, from limits-status.json; nil until the backend writes one.
@@ -409,6 +412,7 @@ final class StatusController: NSObject, NSWindowDelegate {
         super.init()
         let d = UserDefaults.standard
         panelVisibility = PanelVisibility(defaults: d)
+        idleQuit.keepInMenuBar = d.bool(forKey: "keepInMenuBar")
         if d.object(forKey: "showTimer") != nil { showTimer = d.bool(forKey: "showTimer") }
         if d.object(forKey: "iconSystem") != nil { iconSystem = d.bool(forKey: "iconSystem") }
         if d.object(forKey: "thinkingWords") != nil { useThinkingWords = d.bool(forKey: "thinkingWords") }

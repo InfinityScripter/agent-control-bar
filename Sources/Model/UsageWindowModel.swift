@@ -234,7 +234,7 @@ struct UsageSnapshot: Equatable {
     /// refreshes, as in T3: it moves on opening, a tab switch, a finished refresh and — while
     /// the window is visible — when the wall-clock minute changes. Never read the clock in a view.
     var now: Double = 0
-    /// The providers Cost and Tokens list (Settings → agents), Claude first.
+    /// The providers Cost and Tokens list (Settings → Services), Claude first.
     var providers: [String] = []
     /// The providers the Limits tab lists, in `Provider.limitsOrder`.
     var limitProviders: [String] = []
