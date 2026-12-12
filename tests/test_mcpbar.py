@@ -3068,7 +3068,7 @@ time.sleep(10)
                 result, error = self.run_server(body, timeout=wait, read_only=True)
                 self.assertIsNone(result)
                 self.assertEqual(error, expected)
-                self.assertLess(time.monotonic() - started, 3)
+                self.assertLess(time.monotonic() - started, wait + 2)
                 self.assertIsNotNone(processes[-1].poll())
         with mock.patch.object(mcpbar_codex, "find_codex", return_value=""):
             self.assertEqual(mcpbar_codex.codex_rpc("account/rateLimits/read", read_only=True),
