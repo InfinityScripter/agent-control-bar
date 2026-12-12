@@ -24,6 +24,7 @@ def generate(name):
             "ShowStatusBar": False, "ShowToolbar": False, "ShowTabView": False,
             "ContainerShowSidebar": False, "ShowSidebar": False,
         }
+        store["."]["icvl"] = (b"type", b"icnv")
         store["."]["icvp"] = {
             "arrangeBy": "none", "iconSize": 100.0, "textSize": 12.0,
             "gridSpacing": 100.0, "gridOffsetX": 0.0, "gridOffsetY": 0.0,

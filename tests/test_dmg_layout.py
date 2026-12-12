@@ -28,6 +28,13 @@ class DMGLayout(unittest.TestCase):
         return subprocess.run([sys.executable, "-I", "-S", str(self.tool / "layout.py"),
                                name, str(self.target)], capture_output=True, text=True, timeout=10)
 
+    def test_opens_in_icon_view(self):
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # The root folder needs an explicit view, even when Finder defaults to a list.
+        record = struct.pack(">I", 1) + ".".encode("utf-16be") + b"icvltypeicnv"
+        self.assertEqual(self.target.read_bytes().count(record), 1, "Missing or duplicate icon view record")
+
     def test_positions_for_both_items(self):
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
