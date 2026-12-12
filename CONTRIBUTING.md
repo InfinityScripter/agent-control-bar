@@ -84,14 +84,26 @@ version in both manifests and the Unreleased section named for it; merging that 
 the release (`release.yml` tags it, builds the DMG and publishes it). The same bump runs locally
 as `node tools/release/bump.js <patch|minor|major>`.
 
-The Release workflow publishes only after the DMG passes verification and uploads.
-If an upload stops midway, check **Releases** first. If the release is already public,
-verify its download. If the failed run left an incomplete draft, discard only that draft
-and keep the tag.
+### Recover a failed release
 
-To retry a failed build or upload, re-run the failed jobs. You can also run **Actions →
-Release** with the existing tag. The workflow builds the tagged commit even if `main`
-has moved. A normal push skips an existing tag.
+The Release workflow uploads the verified DMG before publishing. Check **Releases** for
+the tag first. A normal push skips an existing tag.
+
+- **Tag only or incomplete draft.** Discard only the incomplete draft from the failed run.
+  Keep the tag. Re-run the failed jobs, or start **Actions → Release** with that tag to
+  rebuild after the artifact expires. The workflow uses the tagged commit even if `main` moved.
+- **Public release missing its installer.** Older runs published before uploading. If both
+  the DMG and its signature are absent and the original `release-dmg` artifact is still
+  available, re-run the failed `attach` job in that original run. A new Release run
+  cannot create a second release for the same tag.
+- **Expired artifact, partial upload or broken public DMG.** Fix the cause on `main`,
+  describe the repair under `## [Unreleased]` and run **Actions → Release bump → patch**.
+  Merge the resulting PR once CI passes. Keep published files intact. The app caches the
+  SHA-256 digest and only offers a newer version to people who already installed that release.
+
+For the latest release, download the DMG from the README and compare its SHA-256 digest
+with the one on the release page. Then check **Settings → About & Updates → Check now**
+on an older DMG install.
 
 ## License
 
