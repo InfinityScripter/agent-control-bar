@@ -286,9 +286,15 @@ Everything of its own lives under `~/.claude/control-bar/`. The complete list:
 - **Per session:** one small JSON file in `state.d/` (state, working directory, transcript path,
   pid, context figures), and the context percentage the session's status line reported in
   `context.d/`. The SessionEnd hook removes them. A Codex session's file is the same shape, in
-  `codex/state.d/`, plus which surface it runs on. If the client exits without a hook, the app
-  ignores the closed status but leaves its small JSON file in place so cleanup cannot delete a
-  concurrent hook event. Conversation history is never deleted by this cleanup.
+  `codex/state.d/`, plus which surface it runs on. The file holds no copy of the transcript.
+- **If SessionEnd never arrives**, hiding the row leaves the working directory and transcript
+  path on disk. A later SessionStart for the same agent checks the recorded process. If it has
+  exited and the app is closed, the hook can remove the file immediately. While the app is
+  running, the file must also have been unchanged for at least one hour, or 24 hours for a
+  Codex terminal session. This protects resumed sessions and applies during the first five
+  minutes on first launch and with **Keep in menu bar when idle** on. Reaching the age limit
+  alone triggers no cleanup. Without another start the file can remain indefinitely.
+  Cleanup never deletes conversation history.
 - **Removed session statuses:** `dismissed-sessions.json` stores provider/session ids and hashes
   of the exact state-file versions removed automatically or with **Remove from list**. It is readable only by
   your account and contains no conversation text. A new hook event is a different version and
