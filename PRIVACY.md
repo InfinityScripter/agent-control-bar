@@ -7,6 +7,11 @@ the switch that stops it.
 
 ## Network
 
+Background checks can run without an active session. On first launch the app stays open
+for at least five minutes. **Settings → Menu Bar → Keep in menu bar when idle** keeps it
+running between sessions. In both cases, enabled account checks continue and MCP checks
+can start configured servers. Choose **Quit** in the panel to stop checks until the next launch.
+
 - **A usage poll to `api.anthropic.com` every five minutes**, authenticated with the OAuth token
   Claude Code keeps in your Keychain. It is one request (`/api/oauth/usage?cedar_ember=1`) and
   returns your limit percentages — the same numbers `/usage` shows — together with the weekly

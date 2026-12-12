@@ -240,7 +240,9 @@ Run `pgrep -x ClaudeControlBar` in Terminal.
 - **No output.** Open the installed app again. It can quit when there are no active sessions or accounts to monitor. A new session hook can start it again.
 - **The panel opens but a project is missing.** Check [the agent’s setup](#connect-an-agent), then send a new prompt. Check the message in Live and **Settings › Agents**.
 
-The app gives you five minutes to find the icon on first launch. To keep it visible between sessions, enable **Settings › Menu Bar › Keep in menu bar when idle**. You can still quit manually.
+On first launch, the app stays open for at least five minutes so you can find the icon. To keep it running between sessions, turn on **Settings › Menu Bar › Keep in menu bar when idle**.
+
+The app can check account limits without an active session, even during those first five minutes. Claude and Codex limit checks are on by default. Turn them off in **Settings › Limits & Keys**. MCP checks can start configured servers. Choose **Quit** in the panel to stop checks until the next launch.
 
 [More fixes, logs and diagnostics](TROUBLESHOOTING.md)
 

@@ -19,9 +19,10 @@ from, and are kept so the history reads continuously.
   any sessions waiting for you outside the results. **⌘F** also focuses history search.
 - **Option-click** the menu bar icon to jump to the only session that needs you.
   If there is no single destination, the panel opens on Live. Requires the Sessions tab.
-- The first launch leaves five minutes to find the icon. An empty Live list offers
-  **Set up agents**. Turn on **Keep in menu bar when idle** in **Settings › Menu Bar** to keep the icon
-  after the last session ends.
+- On first launch, the app stays open for at least five minutes. An empty Live list offers
+  **Set up agents**. Turn on **Settings › Menu Bar › Keep in menu bar when idle** to keep the app
+  running between sessions. While it runs, enabled account checks continue and MCP checks
+  can start configured servers.
 
 ### Changed
 - In Settings, connect apps in **Agents**, choose subscriptions in **Services** and

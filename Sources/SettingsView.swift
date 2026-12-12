@@ -547,7 +547,7 @@ private struct SettingsSection: View {
         case .activity:
             return "Elapsed time appears next to agent icons. Thinking words change while an agent works."
         case .idle:
-            return "Keep the app open after your last session ends. You can still quit from the panel."
+            return "Keep the app running between sessions. Enabled account checks continue, and MCP checks can start configured servers. Choose Quit in the panel to stop checks."
         case .blocks:
             return "Hiding a section leaves its data sources and alerts on. To stop checks, open Limits & Keys."
         case .layout:
