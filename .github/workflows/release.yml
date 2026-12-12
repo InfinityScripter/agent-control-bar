@@ -7,21 +7,20 @@ name: Release
 # Two ways in. A push to main that changes the plugin manifest's version releases that version
 # by itself: the tag is `v<version>`, and when it already exists the push is not a release (a
 # manifest edit that left the number alone, or a re-run of history) and the workflow stops. A
-# manual dispatch names the tag and the commit explicitly, for re-cutting a release by hand.
+# manual dispatch can retry a tagged build that failed before publication.
 #
 # The tag is created here when it does not exist yet — annotated, like every tag this
 # repository has carried so far — and reused as-is when it does. The notes are the tagged
 # commit's own CHANGELOG.md section: the same text the in-app "What's new" window shows,
 # extracted with the same boundaries Sources/Changelog.swift uses (from the version's
-# `## [x.y.z] - date` heading to the next `## [`). A version bump without its CHANGELOG
-# section fails here, before anything is tagged.
+# `## [x.y.z] - date` heading to the next `## [`). The tag alone never advertises an update.
 #
 # The DMG is built by a second job on a macOS runner, from the tag's own checkout, with the
 # same `./build.sh --dmg` a maintainer would run by hand. It is signed with a self-signed
 # release certificate (the ACB_SIGNING_PEM_B64 secret) and not notarized: the runner has no
-# Developer ID certificate (README, "Gatekeeper"). Uploaded with --clobber so re-running
-# the workflow for an existing release replaces the asset instead of failing on it. The app's
-# one-click update installs exactly this file, checked against the size and sha256 the
+# Developer ID certificate (README, "Gatekeeper"). The last job creates the release with its
+# assets in one CLI call. GitHub CLI uploads to a draft before publishing, so a failed build
+# or upload leaves the previous release available. The app checks the size and sha256 the
 # releases API reports for it — and against `<dmg>.sig`, an Ed25519 signature made here with
 # the UPDATE_SIGNING_KEY secret (tools/update-signing/sign.js), once the app carries the
 # public key (UpdateFeed.signingKey). With the key in the app, a release without a valid
@@ -49,14 +48,13 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
-      released: ${{ steps.tag.outputs.released }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -64,83 +62,46 @@ jobs:
 
       # Inputs go through env, not ${{ }}-interpolation inside the scripts: an input is
       # attacker-shaped text as far as the shell is concerned, and env keeps it data.
-      - name: Resolve the tag — from the input, or from the manifest on a push
+      - name: Resolve or create the release tag
         id: tag
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
-          if [ -n "$INPUT_TAG" ]; then
-            TAG="$INPUT_TAG"
-          else
-            TAG="v$(python3 -c "import json;print(json.load(open('.claude-plugin/plugin.json'))['version'])")"
-            if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+          version_tag="v$(python3 -c "import json;print(json.load(open('.claude-plugin/plugin.json'))['version'])")"
+          TAG="${INPUT_TAG:-$version_tag}"
+          git check-ref-format "refs/tags/$TAG"
+          existing="$(git ls-remote --tags origin "refs/tags/$TAG")"
+          if [ -n "$existing" ]; then
+            if [ -z "$INPUT_TAG" ]; then
               echo "tag $TAG already exists — this push is not a release"
-              echo "released=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "released=true" >> "$GITHUB_OUTPUT"
-
-      - name: Create the tag if it does not exist, else check it out
-        if: steps.tag.outputs.released == 'true'
-        env:
-          TAG: ${{ steps.tag.outputs.tag }}
-        run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
             echo "tag $TAG already exists — releasing the commit it marks"
-            git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
-            git checkout --quiet "$TAG"
           else
+            if [ "$TAG" != "$version_tag" ]; then
+              echo "Cannot tag $version_tag as $TAG" >&2
+              exit 1
+            fi
             echo "creating annotated tag $TAG at $(git rev-parse HEAD)"
             git -c user.name=github-actions -c user.email=github-actions@github.com \
               tag -a "$TAG" -m "$TAG"
             git push origin "refs/tags/$TAG"
           fi
-
-      - name: Extract this version's CHANGELOG section
-        if: steps.tag.outputs.released == 'true'
-        env:
-          TAG: ${{ steps.tag.outputs.tag }}
-        run: |
-          python3 - "$TAG" <<'PY'
-          import re
-          import sys
-
-          version = sys.argv[1].lstrip("v")
-          text = open("CHANGELOG.md").read()
-          match = re.search(
-              rf"^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}\n(.*?)(?=^## \[|\Z)",
-              text, re.M | re.S)
-          if not match:
-              sys.exit(f"CHANGELOG.md carries no section for {version} — release aborted")
-          with open("release-notes.md", "w") as fh:
-              fh.write(match.group(1).strip() + "\n")
-          print(f"notes for {version}: {len(match.group(1))} characters")
-          PY
-
-      - name: Publish the release
-        if: steps.tag.outputs.released == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.tag.outputs.tag }}
-        run: |
-          gh release create "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Agent Control Bar ${TAG#v}" \
-            --notes-file release-notes.md \
-            --verify-tag
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   dmg:
-    needs: publish
-    if: needs.publish.outputs.released == 'true'
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
     runs-on: macos-15-intel
     timeout-minutes: 30
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
     steps:
       # The tag, not `target`: `target` may be a branch that moved on since the tag was cut.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        id: source
         with:
-          ref: refs/tags/${{ needs.publish.outputs.tag }}
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
           persist-credentials: false
           # Full history for the main-ancestry check below.
           fetch-depth: 0
@@ -184,25 +145,55 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  attach:
-    needs: [publish, dmg]
-    if: needs.publish.outputs.released == 'true'
+  publish:
+    needs: [prepare, dmg]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      # The tag's checkout for two files only: the signing tool, and the public key the app of
-      # this very release was built with. Nothing from it is built or run besides sign.js.
+      # Read the notes, identity and signing key from the same tag the macOS job built.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: refs/tags/${{ needs.publish.outputs.tag }}
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
           persist-credentials: false
+
+      - name: Check that the release tag still points to the built commit
+        env:
+          DMG_COMMIT: ${{ needs.dmg.outputs.commit }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$DMG_COMMIT" ]; then
+            echo "Release tag changed after the DMG checkout" >&2
+            exit 1
+          fi
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-dmg
           path: dist
+
+      - name: Extract this version's CHANGELOG section
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          python3 - "$TAG" <<'PY'
+          import json
+          import re
+          import sys
+
+          version = json.load(open(".claude-plugin/plugin.json"))["version"]
+          if sys.argv[1] != "v" + version:
+              sys.exit(f"Release tag {sys.argv[1]} disagrees with the app version {version}")
+          text = open("CHANGELOG.md").read()
+          match = re.search(
+              rf"^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}\n(.*?)(?=^## \[|\Z)",
+              text, re.M | re.S)
+          if not match or not match.group(1).strip():
+              sys.exit(f"CHANGELOG.md carries no notes for {version} — release aborted")
+          with open("release-notes.md", "w") as fh:
+              fh.write(match.group(1).strip() + "\n")
+          print(f"notes for {version}: {len(match.group(1))} characters")
+          PY
 
       # The key the app will check against, read from the tagged source — so a key rotated in
       # the app and not in the secret (or the other way round) fails here, not on users' Macs.
@@ -227,11 +218,19 @@ jobs:
             echo "Signed, but UpdateFeed.signingKey is empty: this release's app does not check it yet."
           fi
 
-      - name: Attach the DMG to the release
+      - name: Publish the release with its installer
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.publish.outputs.tag }}
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
+          app_name="$(sed -nE 's/^APP_NAME="([^"]+)"$/\1/p' identity.env)"
           files=(dist/claude-control-bar.dmg)
           if [ -f dist/claude-control-bar.dmg.sig ]; then files+=(dist/claude-control-bar.dmg.sig); fi
-          gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          for file in "${files[@]}"; do
+            test -s "$file" || { echo "Missing or empty release asset: $file" >&2; exit 1; }
+          done
+          gh release create "$TAG" "${files[@]}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "${app_name:?Missing APP_NAME in identity.env} ${TAG#v}" \
+            --notes-file release-notes.md \
+            --verify-tag

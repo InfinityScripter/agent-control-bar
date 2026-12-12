@@ -120,7 +120,6 @@ jobs:
           "$RUNNER_TEMP/service-usage"
 
       # Exercise headless packaging and the mounted image checks on every push.
-      # Discovering a broken DMG in the Release workflow would leave a release without its asset.
       - name: Build the app and the DMG
         run: CONTROL_BAR_APP="$RUNNER_TEMP/Agent Control Bar.app" bash build.sh --dmg
 

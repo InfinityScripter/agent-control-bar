@@ -8,8 +8,7 @@
 // Merging the commit is what releases: release.yml sees the manifest's version change on main.
 //
 // Refuses — exit 1, files untouched — when there is no Unreleased section, or it is empty.
-// release.yml would publish an empty section as the release notes, and the in-app "What's new"
-// window would show the same nothing; a release worth cutting has something to say.
+// The Release workflow and the in-app "What's new" window use the same notes.
 //
 // The manifests are edited as text, not re-serialised: JSON.stringify would reflow the files and
 // turn a one-line version bump into a diff nobody can review at a glance.
