@@ -33,7 +33,6 @@ struct SettingsView: View {
                         Text("⌘F").foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                 }
-                .onExitCommand { store.navigation.query = "" }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 List(selection: selection) {
@@ -48,6 +47,7 @@ struct SettingsView: View {
             Divider()
             detail
         }
+        .onExitCommand(perform: store.navigation.query.isEmpty ? nil : { store.navigation.query = "" })
     }
 
     private func pages(_ items: [SettingsPage]) -> some View {
