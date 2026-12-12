@@ -86,15 +86,18 @@ as `node tools/release/bump.js <patch|minor|major>`.
 
 ### Recover a failed release
 
-Check the failed step and look up the tag in **Releases**. Keep the tag and any public files.
-If the failed upload left an incomplete draft, discard only that draft.
+Check the failed step, **Tags** and **Releases** separately. A tag can exist without a release.
+Keep existing tags and public files. Discard only an incomplete draft left by the failed upload.
 
-- **Temporary failure before publication.** If the tagged source is correct and a runner
-  or upload failed, re-run the failed jobs. If the artifact expired, start **Actions →
-  Release** with the existing tag to rebuild it. A normal push skips existing tags.
+- **Temporary failure in `prepare`.** If the tag is missing, re-run the failed job. If it
+  exists and points to a valid commit on `main`, start a new **Actions → Release** run
+  from `main` with that exact tag. Re-running the original push skips an existing tag,
+  even if the first run failed just after pushing it.
+- **Temporary failure after `prepare`.** Re-run the failed jobs. If the artifact expired,
+  start **Actions → Release** with the existing tag to rebuild it.
 - **Error in the tagged source.** A retry checks out the same commit, even after a fix on
-  `main`. For empty release notes, a version mismatch or a build error in that commit,
-  cut a new patch as described below, even if the failed version never went public.
+  `main`. For empty notes, a version mismatch, a build error or a tag outside the history
+  of `main`, cut a corrected patch as described below.
 - **Public release missing its installer.** Older runs published before uploading. If both
   the DMG and its signature are absent and the original `release-dmg` artifact is still
   available, re-run the failed `attach` job in that original run. Otherwise cut a new patch.
@@ -102,9 +105,17 @@ If the failed upload left an incomplete draft, discard only that draft.
   only offers a newer version to people who already installed that release.
 
 **To cut a corrected patch**, fix the cause on `main` and add a nonempty `## [Unreleased]`
-section to `CHANGELOG.md`. Include all changes since the last public version so users
-also see the notes for any skipped version. Run **Actions → Release bump → patch** and
-merge the resulting PR once CI passes.
+section to `CHANGELOG.md`. Include all changes since the last public version, including
+any skipped release. Check the next patch number against **Tags**.
+
+- If it is free, run **Actions → Release bump → patch**.
+- If an earlier run took that number, prepare a branch from `main` and run
+  `node tools/release/bump.js patch` once. Before committing, change the generated version
+  in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and the new changelog
+  heading to the next unused patch above the skipped tags. For example, with `1.2.0` on
+  `main` and `v1.2.1` taken, use `1.2.2` if free. Open a PR with those three files.
+
+Merge the PR once CI passes.
 
 For the latest release, download the DMG from the README and compare its SHA-256 digest
 with the one on the release page. Then check **Settings → About & Updates → Check now**

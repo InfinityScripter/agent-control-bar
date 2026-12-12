@@ -40,7 +40,7 @@ on:
         description: "Tag to publish (e.g. v0.7.12); created at `target` if it does not exist"
         required: true
       target:
-        description: "Commit SHA or branch the tag marks when it has to be created"
+        description: "Commit or branch already merged into main (only for a new tag)"
         required: false
         default: "main"
 
@@ -59,6 +59,8 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.event.inputs.target || github.sha }}
+          # Check ancestry before reserving a version, including for a manual target.
+          fetch-depth: 0
 
       # Inputs go through env, not ${{ }}-interpolation inside the scripts: an input is
       # attacker-shaped text as far as the shell is concerned, and env keeps it data.
@@ -80,6 +82,10 @@ jobs:
           else
             if [ "$TAG" != "$version_tag" ]; then
               echo "Cannot tag $version_tag as $TAG" >&2
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+              echo "Cannot create $TAG until the target commit is on main" >&2
               exit 1
             fi
             echo "creating annotated tag $TAG at $(git rev-parse HEAD)"
