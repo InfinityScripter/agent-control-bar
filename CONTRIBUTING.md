@@ -86,20 +86,25 @@ as `node tools/release/bump.js <patch|minor|major>`.
 
 ### Recover a failed release
 
-The Release workflow uploads the verified DMG before publishing. Check **Releases** for
-the tag first. A normal push skips an existing tag.
+Check the failed step and look up the tag in **Releases**. Keep the tag and any public files.
+If the failed upload left an incomplete draft, discard only that draft.
 
-- **Tag only or incomplete draft.** Discard only the incomplete draft from the failed run.
-  Keep the tag. Re-run the failed jobs, or start **Actions → Release** with that tag to
-  rebuild after the artifact expires. The workflow uses the tagged commit even if `main` moved.
+- **Temporary failure before publication.** If the tagged source is correct and a runner
+  or upload failed, re-run the failed jobs. If the artifact expired, start **Actions →
+  Release** with the existing tag to rebuild it. A normal push skips existing tags.
+- **Error in the tagged source.** A retry checks out the same commit, even after a fix on
+  `main`. For empty release notes, a version mismatch or a build error in that commit,
+  cut a new patch as described below, even if the failed version never went public.
 - **Public release missing its installer.** Older runs published before uploading. If both
   the DMG and its signature are absent and the original `release-dmg` artifact is still
-  available, re-run the failed `attach` job in that original run. A new Release run
-  cannot create a second release for the same tag.
-- **Expired artifact, partial upload or broken public DMG.** Fix the cause on `main`,
-  describe the repair under `## [Unreleased]` and run **Actions → Release bump → patch**.
-  Merge the resulting PR once CI passes. Keep published files intact. The app caches the
-  SHA-256 digest and only offers a newer version to people who already installed that release.
+  available, re-run the failed `attach` job in that original run. Otherwise cut a new patch.
+- **Broken public installer.** Cut a new patch. The app caches the SHA-256 digest and
+  only offers a newer version to people who already installed that release.
+
+**To cut a corrected patch**, fix the cause on `main` and add a nonempty `## [Unreleased]`
+section to `CHANGELOG.md`. Include all changes since the last public version so users
+also see the notes for any skipped version. Run **Actions → Release bump → patch** and
+merge the resulting PR once CI passes.
 
 For the latest release, download the DMG from the README and compare its SHA-256 digest
 with the one on the release page. Then check **Settings → About & Updates → Check now**
