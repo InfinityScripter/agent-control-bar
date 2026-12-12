@@ -619,16 +619,17 @@ check(SessionActivityGroup(state: "permission", asyncQuestion: false) == .needsY
 // Live uses only the rows that passed the panel's visibility rules.
 do {
     func liveRow(_ id: String, _ agent: Provider, _ name: String, _ state: String,
-                 question: Bool = false, canOpen: Bool = true) -> PanelSession {
+                 model: String = "model-123", question: Bool = false, canOpen: Bool = true) -> PanelSession {
         PanelSession(id: agent.id + ":" + id, sessionID: id, version: "v1", provider: agent.id,
                      name: name, branch: "fix/notifications", status: state, eff: state,
                      asyncQuestion: question, elapsed: nil, pct: nil, assumed: false, tag: "CLI",
                      canOpen: canOpen, threadURL: nil, resumeCommand: nil,
-                     detail: PanelSessionDetail(model: "model-123", cwd: "/Projects/panel"),
+                     detail: PanelSessionDetail(model: model, cwd: "/Projects/panel"),
                      modelService: .native(for: agent.id))
     }
     let question = liveRow("q1", .codex, "Café Checkout", "tool", question: true)
-    let waiting = liveRow("a2", .claude, "Release notes", "permission")
+    let opus = "claude-opus-4-8-20260101"
+    let waiting = liveRow("a2", .claude, "Release notes", "permission", model: opus)
     let working = liveRow("b3", .cursor, "Checkout tests", "thinking")
     let unknown = liveRow("c4", .antigravity, "Design", "permission", canOpen: false)
     let rows = [question, working, waiting]
@@ -640,6 +641,14 @@ do {
           "search words can span agent, name, branch and surface without case or accent differences")
     check(LiveSessionSearch(rows, query: "q1 model-123 /projects/panel openai").target == question,
           "a session ID, model, directory and service can identify the same chat")
+    check(LiveSessionSearch(rows, query: opus).target == waiting,
+          "the full model identifier still finds a live session")
+    check(LiveSessionSearch(rows, query: "Opus 4.8").target == waiting,
+          "the model name shown in session details finds the same chat")
+    let other = liveRow("d5", .claude, "Docs", "idle", model: "claude-opus-4-8")
+    let sameModel = LiveSessionSearch(rows + [other], query: "Opus 4.8")
+    check(sameModel.rows == [waiting, other] && sameModel.target == nil,
+          "sessions sharing a displayed model name stay distinct and Return cannot pick one")
     let many = LiveSessionSearch(rows, query: "checkout")
     check(many.rows == [question, working] && many.target == nil && many.hiddenAttention == 1,
           "Return never guesses between two results")

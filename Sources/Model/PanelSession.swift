@@ -77,7 +77,8 @@ struct LiveSessionSearch {
         }
         rows = sessions.filter { row in
             HistorySearch.matches(query, in: [
-                row.name, row.branch, row.detail.cwd, row.detail.model, row.sessionID,
+                row.name, row.branch, row.detail.cwd, row.sessionID,
+                row.detail.model, SessionFormat.prettyModel(row.detail.model),
                 Provider.named(row.provider).title, row.modelService?.selectionTitle ?? "",
                 row.tag, row.activityGroup.rawValue, row.status, row.questionLabel ?? ""
             ])
