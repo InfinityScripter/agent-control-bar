@@ -53,7 +53,12 @@ extension StatusController {
         if showLive {
             let rows = panelSessions(now: Date().timeIntervalSince1970)
             if let target = LiveSessionSearch.attentionTarget(in: rows) {
-                openSession(target.id)
+                let request = UUID()
+                quickOpenID = request
+                openSession(target.id) { [weak self] in
+                    guard let self, self.quickOpenID == request, !self.panelIsOpen else { return }
+                    self.openPanel(showLive: true)
+                }
                 return
             }
         }
@@ -61,6 +66,7 @@ extension StatusController {
     }
 
     func openPanel(showLive: Bool = false) {
+        quickOpenID = nil
         // Opening the panel is the moment the picture gets looked at, so it is the moment to
         // notice it has gone stale. Not on EVERY open, though: a check costs about 34 seconds and
         // nearly all of it is `claude mcp list` starting every configured server and waiting for
@@ -118,6 +124,7 @@ extension StatusController {
     }
 
     func closePanel() {
+        quickOpenID = nil
         stopPanelDismissWatch()
         panelClosedAt = Date().timeIntervalSince1970
         mcpSwitchRefusal = nil    // it explained a click made in the panel that is now gone

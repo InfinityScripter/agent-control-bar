@@ -101,6 +101,8 @@ final class StatusController: NSObject, NSWindowDelegate {
     /// When the panel last closed, so the click that closed it cannot also reopen it. See
     /// togglePanel().
     var panelClosedAt: Double = 0
+    /// Only the latest Option-click may reopen Live if its launch fails.
+    var quickOpenID: UUID?
     /// The app the panel was opened over, for handing the keyboard back. See
     /// handPanelFocusBack().
     var panelOpenedOver: NSRunningApplication?
