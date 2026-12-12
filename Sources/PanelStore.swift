@@ -19,6 +19,9 @@ final class PanelStore: ObservableObject {
     /// Which tab is showing. Held here rather than in the view so it survives the panel closing:
     /// someone who went to MCP to switch a server off expects to still be there next time.
     @Published var tab: PanelTab = .sessions
+    @Published var liveQuery = ""
+    /// An explicit request for Live also resets the history picker and scroll position.
+    @Published private(set) var liveRequest = 0
     /// The rows whose detail is expanded, by row id. Cleared when the panel closes.
     @Published var expanded: Set<String> = []
 
@@ -110,9 +113,16 @@ final class PanelStore: ObservableObject {
         if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
     }
 
-    /// Every open starts collapsed. Here rather than at the call site so the store owns what is
-    /// open, and the window does not reach in to reset it.
-    func collapseAll() { expanded.removeAll() }
+    func prepareToOpen(showLive: Bool) {
+        expanded.removeAll()
+        liveQuery = ""
+        if showLive {
+            tab = .sessions
+            liveRequest += 1
+        }
+    }
+
+    var liveSearch: LiveSessionSearch { LiveSessionSearch(snapshot.sessions, query: liveQuery) }
 
     /// The waiting-for-authorisation list is expandable like any row, so it uses the same set
     /// rather than a second piece of state with its own animation gate. No server can collide
@@ -183,6 +193,10 @@ final class PanelStore: ObservableObject {
     func openSettingsJSON() { controller?.closePanel(); controller?.openSettingsJSON() }
     func openConfig(of provider: String) { controller?.closePanel(); controller?.openConfig(of: provider) }
     func openSettings() { controller?.closePanel(); controller?.openSettingsWindow() }
+    func setUpAgents() {
+        controller?.settingsStore.navigation.select(.agents)
+        openSettings()
+    }
     func openUsage() { controller?.closePanel(); controller?.openUsageWindow() }
     func openFilesPrivacySettings() { controller?.closePanel(); controller?.openFilesPrivacySettings() }
     func showWhatsNew() { controller?.closePanel(); controller?.showWhatsNewLatest() }
@@ -328,61 +342,6 @@ struct PanelResetOddsRow: Equatable, Identifiable {
     var id: String { provider }
 }
 
-struct PanelSession: Equatable, Identifiable {
-    /// "<provider>:<id>" — unique across agents, which is what a list identity has to be.
-    let id: String
-    /// The agent's own session id, which is what its own app answers to on a click.
-    let sessionID: String
-    let version: String
-    /// "claude" or "codex". Only the rows of a second agent carry a visible pill: with Codex
-    /// absent there is nothing to tell apart, and a "CLAUDE" pill on every row of a
-    /// Claude-only panel is noise that pushes the branch name out of the line.
-    let provider: String
-    let name: String
-    let branch: String
-    /// "Thinking…", "Working…", "Needs you", or "Idle" — the row's own words for its state.
-    let status: String
-    let eff: String
-    let asyncQuestion: Bool
-    /// The live clock, present only while the session is working.
-    let elapsed: String?
-    let pct: Int?
-    let assumed: Bool
-    let tag: String
-    /// Whether a click has a window to bring forward (SessionFormat.canOpen). Where exactly it
-    /// lands is the controller's to work out from the session itself, by this row's `id`.
-    let canOpen: Bool
-    /// Where a click should land when the session's own agent can open the conversation itself:
-    /// only Codex's desktop app has such a link, and only for sessions it is the right place for.
-    /// Nil means the ordinary rules apply — raise the terminal or the editor it runs in.
-    let threadURL: URL?
-    let resumeCommand: String?
-    let detail: PanelSessionDetail
-    var modelService: ModelService? = nil
-
-    var working: Bool { isWorkingState(eff) }
-    var activityGroup: SessionActivityGroup { SessionActivityGroup(state: eff, asyncQuestion: asyncQuestion) }
-    var serviceLabel: String? {
-        guard let modelService, modelService != .native(for: provider) else { return nil }
-        return modelService.title
-    }
-    var questionLabel: String? { asyncQuestion && eff != "permission" ? "Вопрос" : nil }
-
-    /// The row draws activity and Question separately; diagnostics combine those same values.
-    var subtitle: String {
-        [activityText, questionLabel].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    var activityText: String {
-        [branch, progressText].filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    /// What the session is doing and for how long: the half of the line a row keeps whole.
-    var progressText: String {
-        [status, elapsed].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-}
-
 /// The hooks warning: what is wrong, why, and what usually fixes it.
 struct PanelHooks: Equatable {
     let title: String
@@ -401,19 +360,6 @@ struct PanelLimitsNotice: Equatable, Identifiable {
     let offerSignIn: Bool
 
     var id: String { provider }
-}
-
-/// What the row cannot carry, shown when the row is expanded: the same blocks the hover card drew.
-struct PanelSessionDetail: Equatable {
-    var model = ""
-    var dirty: Int?
-    var tokens: Int?
-    var window: Int?
-    var cost: Double?
-    var duration: Int?
-    var linesAdded: Int?
-    var linesRemoved: Int?
-    var cwd = ""
 }
 
 struct PanelMCP: Equatable {

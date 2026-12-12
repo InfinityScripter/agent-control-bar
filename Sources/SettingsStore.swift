@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import UserNotifications
 
 /// What the Settings window edits, exposed as bindings straight into the object that already owns
 /// every one of these values.
@@ -11,6 +12,7 @@ import SwiftUI
 /// this window stays open while the menu, the poll timer and the hooks all keep running.
 final class SettingsStore: ObservableObject {
     private weak var controller: StatusController?
+    @Published var navigation = SettingsNavigation()
 
     init(controller: StatusController) { self.controller = controller }
 
@@ -31,6 +33,7 @@ final class SettingsStore: ObservableObject {
         let antigravityHookError: String?
         let codexPresent: Bool
         let codexHooks: CodexHookTrust
+        let codexHooksChecking: Bool
         let codexApproveFailed: Bool
         let updateChecking: Bool
         let updateCheckedAt: Date?
@@ -43,7 +46,7 @@ final class SettingsStore: ObservableObject {
         let slowInstalled: [Bool]
         let serviceAccounts: [ServiceUsageBoard.Account]
         let hiddenServices: Set<ModelService>
-        let notificationsDenied: Bool
+        let notificationAuthorization: UNAuthorizationStatus?
     }
     private var live: Live?
 
@@ -53,7 +56,7 @@ final class SettingsStore: ObservableObject {
                         cursorHookError: cursorHookError,
                         antigravityHooksEnabled: antigravityHooksEnabled, antigravityHooksBusy: antigravityHooksBusy,
                         antigravityHookError: antigravityHookError, codexPresent: codexPresent, codexHooks: codexHooks,
-                        codexApproveFailed: codexApproveFailed,
+                        codexHooksChecking: codexHooksChecking, codexApproveFailed: codexApproveFailed,
                         updateChecking: updateChecking, updateCheckedAt: updateCheckedAt,
                         updateProblem: updateProblem, newerVersion: newerVersion,
                         updateOffer: updateOffer, limitsPollStatus: limitsPollStatus,
@@ -61,7 +64,7 @@ final class SettingsStore: ObservableObject {
                         slowPollStatus: Provider.limitsOnly.map { pollStatus($0.id) },
                         slowInstalled: [grokInstalled, opencodeInstalled],
                         serviceAccounts: ServiceUsageBoard.services.map { serviceAccount($0) },
-                        hiddenServices: controller?.hiddenModelServices ?? [], notificationsDenied: notificationsDenied)
+                        hiddenServices: controller?.hiddenModelServices ?? [], notificationAuthorization: notificationAuthorization)
         guard next != live else { return }
         live = next
         objectWillChange.send()
@@ -105,6 +108,9 @@ final class SettingsStore: ObservableObject {
     }
     var showTimer: Binding<Bool> {
         bind({ $0.showTimer }, { $0.applyShowTimer($1) }, or: false)
+    }
+    var keepInMenuBar: Binding<Bool> {
+        bind({ $0.idleQuit.keepInMenuBar }, { $0.applyKeepInMenuBar($1) }, or: false)
     }
     var thinkingWords: Binding<Bool> {
         bind({ $0.useThinkingWords }, { $0.applyThinkingWords($1) }, or: true)
@@ -206,6 +212,7 @@ final class SettingsStore: ObservableObject {
                            ? controller?.codexHooksUntrusted : nil,
                        listed: controller?.codexHooksListed)
     }
+    var codexHooksChecking: Bool { controller?.codexHooksChecking ?? false }
     var codexApproveFailed: Bool { controller?.codexApproveFailed ?? false }
     var cursorHooksEnabled: Bool? { controller?.cursorHooksEnabled }
     var cursorHooksBusy: Bool { controller?.cursorHooksBusy ?? false }
@@ -317,9 +324,7 @@ final class SettingsStore: ObservableObject {
 
     // MARK: Notifications
 
-    /// macOS has a stored refusal for this app. Said here and not on the panel: declining alerts
-    /// is a choice, and a banner about it on every open treated the choice as a fault.
-    var notificationsDenied: Bool { controller?.notificationsDenied ?? false }
+    var notificationAuthorization: UNAuthorizationStatus? { controller?.notificationAuthorization }
     func openNotificationSettings() { controller?.openNotificationSettings() }
 
     // MARK: Hooks
@@ -357,6 +362,11 @@ extension StatusController {
         showTimer = on
         UserDefaults.standard.set(on, forKey: "showTimer")
         renderMenuBar(now: Date().timeIntervalSince1970)
+    }
+
+    func applyKeepInMenuBar(_ on: Bool) {
+        idleQuit.keepInMenuBar = on
+        UserDefaults.standard.set(on, forKey: "keepInMenuBar")
     }
 
     func applyThinkingWords(_ on: Bool) {
@@ -452,7 +462,7 @@ extension StatusController {
     /// and where to take it back — the three things the system prompt does not say.
     func explainExactTerminalFocus() {
         let alert = NSAlert()
-        alert.messageText = "Exact terminal focus"
+        alert.messageText = "Open the exact terminal tab"
         alert.informativeText = Self.exactFocusExplanation
         alert.addButton(withTitle: "OK")
         NSApp.activate(ignoringOtherApps: true)

@@ -145,9 +145,7 @@ jobs:
           # Full history for the main-ancestry check below.
           fetch-depth: 0
 
-      # The Finder window layout inside build.sh needs a Finder that accepts Apple events; on a
-      # runner that step reports itself skipped and the image still carries the app and the
-      # Applications shortcut. The job timeout is the guard against it hanging instead.
+      # build.sh verifies the app, Applications shortcut and Finder layout in the final image.
       # The app is signed with the self-signed ACB_SIGNING_PEM_B64 certificate (see build.sh);
       # the key goes only to commits already on main, never to a dispatch naming another commit.
       - name: Build the DMG

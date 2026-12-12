@@ -70,7 +70,7 @@ cat > "$STAGE_APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSUIElement</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>NSAppleEventsUsageDescription</key><string>$APP_NAME focuses the terminal window and tab a session runs in when you click it in the panel. It is used for nothing else, and only while "Exact terminal focus" is switched on.</string>
+  <key>NSAppleEventsUsageDescription</key><string>$APP_NAME uses Automation only to select the terminal tab of a session you click. You can turn off "Open the exact terminal tab" in Settings → Agents.</string>
 </dict>
 </plist>
 PLIST
@@ -123,7 +123,7 @@ fi
 # carry — codesign rejects them ("resource fork, Finder information, ... not allowed").
 xattr -cr "$STAGE_APP"
 
-# Signed into BOTH paths. The entitlement is what lets "Exact terminal focus" reach the macOS
+# Signed into BOTH paths. The entitlement is what lets "Open the exact terminal tab" reach the macOS
 # Automation prompt at all under the hardened runtime (see app.entitlements) — and a local dev
 # build that silently could not do the one thing being worked on is how that gets debugged for an
 # afternoon in the wrong place.
@@ -184,6 +184,7 @@ mv "$STAGE_APP" "$APP"
 echo "Built $APP"
 
 if [[ "${1:-}" == "--dmg" ]]; then
+  mkdir -p build
   # Notarize + staple the APP first, so a copied-out .app is independently notarized.
   # The DMG itself is notarized + stapled later (below) — that's the check a downloader
   # actually hits, so the image must carry its own ticket to open without a warning.
@@ -199,88 +200,35 @@ if [[ "${1:-}" == "--dmg" ]]; then
 
   echo "Packaging DMG…"
   DMG="build/$CASK_TOKEN.dmg"
-  STAGE="build/dmg-stage"
-  rm -rf "$STAGE" "$DMG" build/rw.dmg
-  mkdir -p "$STAGE"
-  cp -R "$APP" "$STAGE/"
+  STAGE="$STAGE_DIR/dmg-stage"
+  mkdir "$STAGE"
+  cp -R "$APP" "$STAGE/$APP_NAME.app"
   ln -s /Applications "$STAGE/Applications"
 
-  # Eject any stale "$APP_NAME" volumes from earlier builds first. Otherwise a name
-  # collision mounts this one as "$APP_NAME 2", the hardcoded /Volumes path below points
-  # at the wrong volume (layout capture silently fails), and the stale mounts pile up in Finder.
-  for d in $(hdiutil info | awk -v name="$APP_NAME" 'index($0, name) {print $1}'); do hdiutil detach "$d" >/dev/null 2>&1 || true; done
-
-  # Lay out the window on a read-write image to capture its .DS_Store, then build the final
-  # image from the folder (see below).
-  hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -ov -format UDRW build/rw.dmg >/dev/null
-  device="$(hdiutil attach -readwrite -noverify -noautoopen build/rw.dmg | grep -E '^/dev/' | head -1 | awk '{print $1}')"
-  sleep 1
-  # Passed as an argument, not interpolated: this heredoc is quoted (AppleScript is full of $
-  # and backticks), so a shell variable written inside it would reach Finder as the literal
-  # text "$APP_NAME" and the layout step would silently do nothing.
-  osascript - "$APP_NAME" <<'OSA' || echo "(Finder layout skipped — DMG still has the app + Applications shortcut)"
-on run argv
-set volName to item 1 of argv
-tell application "Finder"
-  tell disk volName
-    open
-    set current view of container window to icon view
-    set toolbar visible of container window to false
-    set statusbar visible of container window to false
-    set the bounds of container window to {400, 200, 880, 540}
-    set vo to the icon view options of container window
-    set arrangement of vo to not arranged
-    set icon size of vo to 100
-    set text size of vo to 12
-    set position of item (volName & ".app") of container window to {130, 150}
-    set position of item "Applications" of container window to {350, 150}
-    update without registering applications
-    delay 1
-    close
-  end tell
-end tell
-end run
-OSA
-  # Capture the layout Finder just wrote (.DS_Store), then discard the writable image and build
-  # the final compressed image straight from the folder. Building from a folder never mounts a
-  # writable volume, so macOS's fseventsd never creates a hidden .fseventsd in the shipped DMG.
-  # (Removing .fseventsd from a mounted volume does not stick: the removal is itself an event
-  # fseventsd logs, which recreates the folder.)
-  cp "/Volumes/$APP_NAME/.DS_Store" "$STAGE/.DS_Store" 2>/dev/null || true
-  hdiutil detach "$device" >/dev/null || true
-  rm -f build/rw.dmg
-  # Scrub any hidden folder that may have accrued (.fseventsd, .Trashes, .Spotlight-V100, …),
-  # keeping only the intentional .DS_Store that carries the window layout.
-  find "$STAGE" -maxdepth 1 -name ".*" ! -name ".DS_Store" -exec rm -rf {} + 2>/dev/null || true
+  # Finder may be unavailable on a runner or waiting for Apple Events permission.
+  # Build from a clean directory, without mounting a writable volume or opening Finder.
+  /usr/bin/python3 tools/dmg-layout/layout.py "$APP_NAME" "$STAGE/.DS_Store"
   hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
-  rm -rf "$STAGE"
 
-  # Guard: the shipped image must hold nothing but the app, the Applications symlink, and the
-  # .DS_Store layout file. Mount read-only and abort before notarizing if any stray hidden entry
-  # slipped in (the recurring .fseventsd/.Trashes problem).
-  # Mount point taken from hdiutil's own answer, not assembled from the volume name: a leftover
-  # mount of the same name (a failed detach on the previous run) makes macOS mount this one as
-  # "…  1", and the guard would then inspect the OLD image and pass an image it never looked at.
-  # The line taken is the last one that actually NAMES a mount point, not simply the last
-  # /dev/ line: an APFS-formatted image answers with four of them — the synthesized volume,
-  # which is the mounted one, comes first, and the physical store comes last with an empty
-  # mount column. `tail -1` therefore read "no mount point" and aborted a clean image.
-  attached="$(hdiutil attach -nobrowse -noautoopen -readonly "$DMG" \
-    | awk -F'\t' '$1 ~ /^\/dev\// && $3 != "" { last = $0 } END { print last }')"
-  vdev="$(printf '%s' "$attached" | awk '{print $1}')"
-  vmount="$(printf '%s' "$attached" | awk '{ $1=""; $2=""; sub(/^[ \t]+/, ""); print }')"
-  stray=""
-  if [[ -n "$vmount" ]]; then
-    stray="$(find "$vmount" -maxdepth 1 -name ".*" ! -name ".DS_Store" 2>/dev/null || true)"
-  fi
-  hdiutil detach "$vdev" >/dev/null 2>&1 || true
-  if [[ -z "$vmount" ]]; then
-    echo "ERROR: could not tell where the DMG mounted, refusing to ship it unchecked"; exit 1
-  fi
-  if [[ -n "$stray" ]]; then
-    echo "ERROR: DMG has stray hidden entries, aborting before notarize:"; echo "$stray"; exit 1
-  fi
-  echo "DMG verified clean (no stray hidden folders)."
+  # Verify the finished image before signing. An older copy may already be open,
+  # so only ever inspect and eject the volume at our own private mount point.
+  (
+    vmount="$(mktemp -d "${TMPDIR:-/tmp}/$CASK_TOKEN-check.XXXXXX")"
+    trap 'rmdir "$vmount"' EXIT
+    hdiutil attach -nobrowse -noautoopen -readonly -mountpoint "$vmount" "$DMG" >/dev/null
+    trap 'hdiutil detach "$vmount" >/dev/null || exit 1; rmdir "$vmount"' EXIT
+    stray="$(find "$vmount" -mindepth 1 -maxdepth 1 \
+      ! -name "$APP_NAME.app" ! -name Applications ! -name .DS_Store)"
+    if [[ -n "$stray" || ! -d "$vmount/$APP_NAME.app" || -L "$vmount/$APP_NAME.app" ||
+          ! -L "$vmount/Applications" || "$(readlink "$vmount/Applications")" != /Applications ||
+          ! -f "$vmount/.DS_Store" || -L "$vmount/.DS_Store" ]] ||
+       ! cmp -s "$STAGE/.DS_Store" "$vmount/.DS_Store"; then
+      echo "ERROR: expected only the app, the Applications shortcut and the verified DMG layout." >&2
+      ls -la "$vmount" >&2
+      exit 1
+    fi
+  )
+  echo "DMG verified: app, Applications shortcut and Finder layout."
 
   # Sign, then notarize + staple the DMG so the downloaded image opens with no Gatekeeper
   # warning. Stapling writes the ticket into the read-only image's metadata; it does not

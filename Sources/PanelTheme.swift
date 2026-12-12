@@ -132,7 +132,7 @@ struct PanelNotice: View {
                 .font(.system(size: 11))
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(Color(nsColor: .systemOrange))
+        .foregroundStyle(PanelTheme.limitFigure(.warning))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8)
         .padding(.vertical, 6)

@@ -119,10 +119,8 @@ jobs:
             Sources/ServiceUsage.swift tests/service-usage/main.swift -o "$RUNNER_TEMP/service-usage"
           "$RUNNER_TEMP/service-usage"
 
-      # --dmg on every push, not just in the Release workflow: the image is packaged on a runner
-      # nobody sits at (hdiutil, a Finder that may refuse Apple events), and a release is the
-      # wrong place to learn that the runner cannot do it — by then the release already exists
-      # without its asset.
+      # Exercise headless packaging and the mounted image checks on every push.
+      # Discovering a broken DMG in the Release workflow would leave a release without its asset.
       - name: Build the app and the DMG
         run: CONTROL_BAR_APP="$RUNNER_TEMP/Agent Control Bar.app" bash build.sh --dmg
 

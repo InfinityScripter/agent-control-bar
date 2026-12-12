@@ -198,6 +198,9 @@ function run() {
   const statePath = path.join(stateDir, id + ".json");
 
   if (event === "start") {
+    // A worker belongs to the existing session. It cannot undo Quit or start a new row.
+    const meta = codex ? codexMeta(transcript) : { surface: "", worker: false };
+    if (meta.worker) process.exit(0);
     // SessionStart fires for brand-new sessions AND for resumes (--resume/--continue, wake
     // after sleep, compaction). Only a genuinely new session voids a prior explicit Quit (see
     // update.js's self-relaunch suppress) — a resume honors it, or the app "comes back on its
@@ -216,11 +219,6 @@ function run() {
     // closed session and never deletes its file, and SessionEnd does not always come, so nothing
     // else would ever empty this directory while the app stays running.
     reapDeadSessions(running());
-    // A Codex worker thread gets no file of its own: it is part of the user's session, not a
-    // session of its own, and four of them at once turned one prompt into five rows. Its own
-    // SessionEnd still runs harmlessly — forget() on a file that was never written is a no-op.
-    const meta = codex ? codexMeta(transcript) : { surface: "", worker: false };
-    if (meta.worker) process.exit(0);
     // Seed an idle file: counts the session immediately, and clears any frozen state from a
     // resume (SessionStart fires on resume with no active turn).
     try {

@@ -18,7 +18,7 @@ the switch that stops it.
   beside one that is already on its way. The token is sent to
   Anthropic and to no other host: the request refuses redirects outright, so a `30x` answer from
   the endpoint, a proxy or a future move of the API cannot carry the token to another origin —
-  it is reported as a failed poll instead. Switch **Limits via Anthropic API** off in Settings → General and
+  it is reported as a failed poll instead. Switch **Check limits with Anthropic** off in Settings → Limits & Keys and
   this request never happens.
 - **Current Codex limits every five minutes and on panel opens**, with at least a minute between
   requests: the app calls `account/rateLimits/read` through a read-only `codex app-server` process.
@@ -27,8 +27,8 @@ the switch that stops it.
   monthly credit limit percentage and the number and earliest expiry of banked reset credits.
   At most once every 24 hours the app also starts a second read-only `codex app-server` and
   calls `account/read` to learn the e-mail address of the signed-in ChatGPT account. Credit ids,
-  the account id and the workspace name are not stored. Switch **Codex limits** off in
-  Settings → General to stop these requests and the session-snapshot fallback.
+  the account id and the workspace name are not stored. Switch **Check limits with Codex** off in
+  Settings → Limits & Keys to stop these requests and the session-snapshot fallback.
 - **Antigravity limits every 15 minutes, and on panel opens at most once every five minutes**
   (every six hours instead of 15 minutes while agy gives a lasting refusal, such as region),
   only while the Antigravity CLI (`agy`) is installed and Antigravity is shown: the app runs
@@ -39,7 +39,7 @@ the switch that stops it.
   quota's name and id, its percentage, window length and reset time in `antigravity/limits.json`,
   and how the run ended, as a fixed category, in `antigravity/limits-status.json`. Nothing else
   agy prints is saved, and a quota name containing `@` is replaced, so an account e-mail never
-  reaches disk. Switch **Antigravity limits** off in Settings → General → Antigravity and the
+  reaches disk. Switch **Check limits with agy** off in Settings → Limits & Keys and the
   app never starts agy for this.
 - **Grok's plan limit every 15 minutes, and on panel opens at most once every five minutes**
   (every six hours instead while grok reports no plan limit for this sign-in, or is too old to
@@ -61,7 +61,7 @@ the switch that stops it.
   the two pools' percentages, and the reset time and length of the billing cycle in
   `grok/limits.json`, and how the run ended, as a fixed category, in `grok/limits-status.json`.
   Nothing else grok or Cursor returns is saved, and a plan name containing `@` is left out, so an
-  account e-mail never reaches disk. Switch **Grok limits** off in Settings → General → Grok and
+  account e-mail never reaches disk. Switch **Check Grok limits** off in Settings → Limits & Keys and
   the app neither starts grok nor asks Cursor for this.
 - **OpenCode Go limits every 15 minutes, and on panel opens at most once every five minutes**
   (every six hours instead while no key is found or the account has no Go subscription), only
@@ -75,8 +75,8 @@ the switch that stops it.
   are refused outright, and the request names this app, not OpenCode, in its `User-Agent`. From
   the answer the app keeps three percentages (session, weekly, monthly) with their reset times
   in `opencode/limits.json`, and how the run ended, as a fixed category, in
-  `opencode/limits-status.json`. Nothing else from the answer is saved. Switch **OpenCode Go
-  limits** off in Settings → General → OpenCode Go and the key is never read or sent.
+  `opencode/limits-status.json`. Nothing else from the answer is saved. Switch **Check OpenCode Go
+  limits** off in Settings → Limits & Keys and the key is never read or sent.
 - **Redeeming a banked reset credit — only when you press Use / Use reset in the Usage window
   and confirm.** It spends one credit on your account and cannot be undone; the app never
   redeems anything on its own. For Claude the app sends one
@@ -102,13 +102,12 @@ the switch that stops it.
   fetch it again, at most once a minute. The table is cached in `usage/model-rates.json`;
   without network and without a cache every cost reads as unpriced. Costs are computed on your
   Mac from that table and are an estimate at API prices, not your bill.
-- **DeepSeek balance and Z.ai Personal Coding Plan quotas**, if you add a key in **Connected
-  accounts**. The app reads `https://api.deepseek.com/user/balance` or
+- **DeepSeek balance and Z.ai Personal Coding Plan quotas**, if you add a key in **Limits & Keys**. The app reads `https://api.deepseek.com/user/balance` or
   `https://api.z.ai/api/monitor/usage/quota/limit` every five minutes and on panel opens, with
   at least a minute between automatic requests. Each key is sent only to its own service,
-  and redirects are refused. Account figures are held in memory. Hide a service in **Model
-  services** to pause checks or use **Remove key** to disconnect it.
-- **Cursor subscription usage**, after you add your own Cursor API key in **Connected accounts**.
+  and redirects are refused. Account figures are held in memory. Hide a service in **Settings →
+  Services** to pause checks or use **Remove key** to disconnect it.
+- **Cursor subscription usage**, after you add your own Cursor API key in **Limits & Keys**.
   The key stays in macOS Keychain. The app exchanges it for a temporary access token at
   `https://api2.cursor.sh/auth/exchange_user_api_key` and sends that token to the same host's
   `DashboardService/GetCurrentPeriodUsage` method. The response supplies usage percentages
@@ -124,8 +123,8 @@ the switch that stops it.
   `https://whenreset.app/api/v1/resets.json`, the site's public estimate of an early Claude or
   Codex limit reset and its count of past resets. No key, no cookie, no parameters and nothing
   about you or your usage; the request refuses redirects. The last answer is kept in the app's
-  own preferences so the panel can show it at launch. Switch **Limit reset odds** off in
-  Settings → General and this request never happens, and the kept answer is deleted.
+  own preferences so the panel can show it at launch. Switch **Fetch predictions from whenreset.app** off in
+  Settings → Limits & Keys and this request never happens, and the kept answer is deleted.
 
 GitHub, Homebrew, Anthropic, OpenAI, Google (through agy), xAI (through grok), OpenCode (opencode.ai), DeepSeek, Z.ai,
 Cursor and whenreset.app see requests sent to their services. Only the anonymous ping described below goes to the developer. There is no crash reporting
@@ -158,7 +157,7 @@ this". That is the entire purpose, and the ping is shaped so it can answer nothi
 - **When.** Not on first launch: the first launch posts a notification saying the ping exists,
   and the first ping is a full day later, so there is time to switch it off before anything is
   sent. After that, at most one a day, counted from the last attempt.
-- **Off.** Settings → General → *Anonymous usage ping*. Or set `CONTROL_BAR_NO_ANALYTICS` in
+- **Off.** Settings → Privacy → *Send an anonymous daily report*. Or set `CONTROL_BAR_NO_ANALYTICS` in
   the app's environment (any value), which wins over the setting, the way `HOMEBREW_NO_ANALYTICS`
   does for brew. Either way the request never happens. A build whose endpoint constant is empty
   sends nothing and shows no switch.
@@ -221,13 +220,13 @@ Mac, and all of it is listed here rather than left to be discovered.
 - **Claude desktop's session cache** (`~/Library/Application Support/Claude/claude-code-sessions`),
   for the tool list of your claude.ai connectors: they report nothing at startup, so this is the
   only place their schemas exist locally.
-- **Your Claude Code OAuth token**, if the Anthropic limits poll is switched on (Settings → General → "Limits
-  via Anthropic API"). Read from the login Keychain entry, or from `~/.claude/.credentials.json`
+- **Your Claude Code OAuth token**, if the Anthropic limits poll is switched on (Settings → Limits & Keys → "Check
+  limits with Anthropic"). Read from the login Keychain entry, or from `~/.claude/.credentials.json`
   where there is no Keychain. From the same Keychain entry the app keeps two non-secret fields,
   `subscriptionType` and `rateLimitTier` (your plan), in `account.json`. The token itself is
   sent to `api.anthropic.com` and nowhere else, is never written to disk by this app, and never
   appears in a log. With the option off it is read only when you redeem a reset credit.
-- **The API key OpenCode stores**, only while **OpenCode Go limits** is on, when the check
+- **The API key OpenCode stores**, only while **Check OpenCode Go limits** is on, when the check
   described under Network runs. It is read from `auth.json` (the `opencode-go` entry) and from the `credential`
   table of `opencode.db`, both in OpenCode's data folder (`~/.local/share/opencode`, or
   `$XDG_DATA_HOME/opencode`). The database is opened read-only and waited on for at most a tenth
@@ -265,7 +264,7 @@ Mac, and all of it is listed here rather than left to be discovered.
   whether the thread is yours or one of its workers. The rest of the file is read only from its
   end, and only for numbers (the token counts and the limit snapshot). The conversation is never
   parsed, nothing is copied out, and nothing is sent anywhere.
-- **Codex's MCP configuration**, if that option is on (Settings → General → "Codex MCP
+- **Codex's MCP configuration**, if that option is on (Settings → Panel → "Include Codex
   servers"): the server list comes from `codex mcp list --json` and `codex mcp get --json`, and
   the tool names from Codex's own app-server — which starts each configured server to ask it, the
   way Codex does itself. Nothing leaves the machine, and `~/.codex/config.toml` is never parsed
@@ -378,7 +377,7 @@ forever, and it is worth deleting when you are done debugging.
 ## What that means for trust
 
 The DeepSeek and Z.ai keys you add are separate entries in macOS Keychain. Use **Remove key**
-in **Connected accounts** to delete an entry, including before uninstalling the app.
+in **Limits & Keys** to delete an entry, including before uninstalling the app.
 
 Once installed, the hook scripts in `~/.claude/control-bar/` run on every Claude Code event. That
 is how the app knows anything at all, and it makes those files trusted local code — worth keeping

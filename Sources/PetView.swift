@@ -145,6 +145,7 @@ private let pickerColumns = [GridItem(.adaptive(minimum: pickerCellWidth), spaci
 /// and every one of them is animating while you decide.
 struct PetPicker: View {
     @ObservedObject var store: SettingsStore
+    let provider: Provider
     /// Which rows this picker is choosing for — the binding, and the words the tooltip uses.
     let selection: Binding<String>
     let role: String
@@ -153,11 +154,9 @@ struct PetPicker: View {
         LazyVGrid(columns: pickerColumns, alignment: .leading, spacing: 6) {
             // The pets are shown at work rather than at rest: it is the liveliest thing each one
             // does, so it is what tells them apart at a glance.
-            PickerCell(name: "None", picked: selection.wrappedValue.isEmpty, role: role,
+            PickerCell(name: "Default", picked: selection.wrappedValue.isEmpty, role: role,
                        choose: { selection.wrappedValue = "" }) {
-                // What a row falls back to without a pet, drawn at the size it really appears, so
-                // "None" shows its outcome instead of describing it.
-                Circle().fill(.secondary.opacity(0.45)).frame(width: 7, height: 7)
+                ProviderHeaderMark(provider: provider.id, size: 18)
             }
             ForEach(store.petChoices, id: \.pet.id) { entry in
                 PickerCell(name: entry.pet.displayName,

@@ -1,28 +1,20 @@
 # Contributing
 
-This is a fork of [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar) merged with
-[claude-mcp-bar](https://github.com/InfinityScripter/claude-mcp-bar), and its scope is wider
-than upstream's: it shows Claude Code's live status **and** controls what Claude has to work
-with. The upstream contract ("display only, one network request") does not describe this
-project — this file does.
+Agent Control Bar grew out of [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar)
+and [claude-mcp-bar](https://github.com/InfinityScripter/claude-mcp-bar). It shows live coding
+sessions, checks usage limits and lets users manage MCP tools from the macOS menu bar.
 
 ## What this app is
 
-Three parts, deliberately separated:
+- **Sessions** come from local hooks and supported T3 Code integrations. See the [setup guide](README.md#connect-an-agent)
+  for Claude Code, Codex, Cursor and Antigravity.
+- **MCP** health checks can start configured servers. Switching servers or tools changes
+  the corresponding agent's configuration.
+- **Limits** come from provider-specific checks. For example, the app requests current
+  Codex limits through `codex app-server` and falls back to local session files.
 
-- **Sessions** — hooks write one small state file per event; the app draws them. Context usage
-  is computed from the transcript.
-- **MCP** — a Python backend runs `claude mcp list` and a `tools/list` round trip on a slow
-  timer, and switches servers/tools by editing `~/.claude/settings.json`.
-- **Limits** — a five-minute poll of Anthropic's usage endpoint, plus an optional `statusLine`
-  capture. OpenAI Codex's own windows are read on the same timer from the session file Codex
-  writes in `~/.codex/sessions` — a local read, with no token and no request of its own.
-
-So yes: this app *does* change machine state (settings.json, the statusLine wrapper) and *does*
-make network requests (Anthropic usage endpoint, a daily update check, and it starts the user's
-own MCP servers when health-checking). Every one of those is documented in
-[PRIVACY.md](PRIVACY.md), reversible, and has an off switch or an uninstall path. Keep it that
-way — a change that breaks any of those three properties won't be merged.
+Document network requests and changes to user files in [PRIVACY.md](PRIVACY.md). Keep
+configuration changes reversible and provide a way to turn integrations off or remove them.
 
 ## What's welcome
 
@@ -39,19 +31,32 @@ Visual polish and new animations too.
   file and exit. (The slow-timer backend is where expensive work lives.)
 - Undisclosed state changes: if it edits a file the user owns or opens a network connection,
   PRIVACY.md and the README must say so in the same PR.
-- Support for other agents or platforms. Claude Code on macOS.
+- Support for additional platforms or agents beyond the [current integrations](README.md#connect-an-agent).
 
 ## Building
 
-macOS 12+, Swift toolchain (Command Line Tools), Node.js, and the system `/usr/bin/python3`.
+Use macOS 13 or later, the Swift toolchain (Xcode Command Line Tools), Node.js and the system
+`/usr/bin/python3`. Run these commands from the repository root.
 
 ```bash
 ./build.sh          # -> "build/Agent Control Bar.app"
 ./build.sh --dmg    # also builds a .dmg
 ```
 
-The build stages into a temporary bundle and swaps only on success, so a failed compile never
-destroys an installed copy.
+The default output stays in `build/`. Running that copy can show existing session data,
+but it skips automatic hook installation. To connect new sessions, move the app to
+`/Applications` or `~/Applications`, open the installed copy and follow the
+[agent setup steps](README.md#connect-an-agent). The build uses a temporary bundle and
+swaps it in only after a successful compile.
+
+The DMG uses a checked-in Finder layout. Ordinary builds need no GUI or extra packages.
+After changing `APP_NAME` in `identity.env` or the icon positions, regenerate the layout
+from the repository root and include both `layout.dsstore` and `layout.sha256` in the change.
+
+```bash
+. ./identity.env
+uv run --no-project --with ds-store==1.3.1 python tools/dmg-layout/layout.py "$APP_NAME" --generate
+```
 
 ## Testing
 

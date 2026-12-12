@@ -1,7 +1,6 @@
 import Foundation
 
-/// What the Claude and Codex history lists share: how a query matches a chat, and how a path
-/// goes into a resume command the user pastes into a shell.
+/// Live and history share the same search rules. History also builds shell commands.
 enum HistorySearch {
     /// Every word of the query has to appear in one of the fields; an empty query matches all.
     static func matches(_ query: String, in fields: [String]) -> Bool {

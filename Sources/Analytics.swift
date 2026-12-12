@@ -28,7 +28,7 @@ extension StatusController {
     /// notice posts it and starts the clock; nothing is sent on that launch. The notice goes
     /// through the same notify() the update banner uses, so a machine that declined
     /// notifications is still told the other way: the switch and its footer in Settings →
-    /// General, and the What's new of the version that introduced the ping.
+    /// Privacy, and the What's new of the version that introduced the ping.
     func sendAnalyticsPingIfDue() {
         guard analyticsAllowed else { return }
         let d = UserDefaults.standard
@@ -36,8 +36,8 @@ extension StatusController {
         if d.object(forKey: "analyticsNoticedAt") == nil {
             d.set(now, forKey: "analyticsNoticedAt")
             notify(title: "Anonymous usage ping is on",
-                   body: "Once a day: app version, macOS version, chip, install channel. "
-                       + "No identifier. Settings \u{2192} General turns it off before the first one is sent.")
+                   body: "The daily report includes app version, macOS version, chip and install channel. "
+                       + "It has no identifier. Turn it off in Settings › Privacy before the first report tomorrow.")
             return
         }
         let last = d.object(forKey: "lastAnalyticsPing") == nil ? nil : d.double(forKey: "lastAnalyticsPing")

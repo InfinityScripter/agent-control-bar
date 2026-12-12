@@ -221,14 +221,7 @@ test("a codex worker's start launches nothing", (t) => {
   assert.deepEqual(spawnLog(home), []);
 });
 
-// Known bug, recorded rather than fixed here: lifecycle.js deletes quit-intent for any start
-// that is not a resume BEFORE it looks at whether the thread is a Codex worker. A subagent
-// spawned with source "startup" therefore voids the user's explicit Quit, and the parent
-// session's next update.js event self-heals the app back up. The fix is to move the worker
-// check above the marker removal; until then this runs as a todo and does not fail the suite.
-test("a codex worker's start does not void an explicit Quit", {
-  todo: "worker SessionStart removes quit-intent before the worker check",
-}, (t) => {
+test("a codex worker's start does not void an explicit Quit", (t) => {
   const home = sandbox(t);
   fs.mkdirSync(barDir(home), { recursive: true });
   const marker = path.join(barDir(home), "quit-intent");
@@ -239,4 +232,7 @@ test("a codex worker's start does not void an explicit Quit", {
   lifecycle(home, ["start", "--provider", "codex"],
     { session_id: "w1", cwd: home, transcript_path: transcript, source: "startup" });
   assert.ok(fs.existsSync(marker), "the worker took the user's Quit away");
+  lifecycle(home, ["start", "--provider", "codex"],
+    { session_id: "c2", cwd: home, source: "startup" });
+  assert.ok(!fs.existsSync(marker), "a new user session can start the app again");
 });

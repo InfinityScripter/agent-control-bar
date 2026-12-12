@@ -4,14 +4,14 @@
   "owner": {
     "name": "Talalaev M"
   },
-  "description": "Claude Code, Codex, and Cursor in the macOS menu bar: sessions, context usage, account limits and MCP servers and tools.",
+  "description": "Track Claude Code, Codex, Cursor and Antigravity sessions from the macOS menu bar.",
   "plugins": [
     {
       "name": "claude-control-bar",
       "displayName": "Agent Control Bar",
       "source": "./",
-      "version": "0.33.1",
-      "description": "Claude Code, Codex, and Cursor sessions, context usage, account limits and MCP server and tool switches in the macOS menu bar.",
+      "version": "0.34.0",
+      "description": "See which Claude Code, Codex, Cursor or Antigravity session needs you. Jump back from the macOS menu bar, check usage limits and manage MCP tools.",
       "license": "MIT",
       "homepage": "https://github.com/InfinityScripter/agent-control-bar"
     }

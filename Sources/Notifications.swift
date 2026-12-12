@@ -42,8 +42,8 @@ extension StatusController {
     /// A refusal is remembered, not retried: macOS shows the system dialog once per app, ever —
     /// no later version, reinstall or second `requestAuthorization` brings it back, only the user
     /// in System Settings. So a denial used to be swallowed whole, and someone who declined a year
-    /// ago could never learn why alerts stopped. It now sets `notificationsDenied`, which Settings
-    /// answers with a row that opens the right System Settings pane.
+    /// ago could never learn why alerts stopped. Settings distinguishes a refusal from an app
+    /// that has yet to ask, which has no entry in System Settings.
     func notify(title: String, body: String) {
         // UNUserNotificationCenter.current() traps (NSInternalInconsistencyException,
         // "bundleProxyForCurrentProcess is nil") when the process runs outside an .app bundle —
@@ -71,11 +71,9 @@ extension StatusController {
                 }
                 return
             }
-            let denied = settings.authorizationStatus == .denied
-            // Written on the allowed path too: flipping the switch back on in System Settings
-            // must clear the Settings row on the next event, not only when that window is next key.
-            DispatchQueue.main.async { self?.notificationsDenied = denied }
-            if !denied { deliver() }
+            let status = settings.authorizationStatus
+            DispatchQueue.main.async { self?.notificationAuthorization = status }
+            if status != .denied { deliver() }
         }
     }
 
@@ -85,7 +83,7 @@ extension StatusController {
         guard Bundle.main.bundleIdentifier != nil else { return }  // see notify(): traps bundle-less
         UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
             DispatchQueue.main.async {
-                self?.notificationsDenied = settings.authorizationStatus == .denied
+                self?.notificationAuthorization = settings.authorizationStatus
             }
         }
     }

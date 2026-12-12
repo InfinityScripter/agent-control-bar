@@ -7,7 +7,36 @@ Entries up to and including 0.4.3 belong to
 [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar), the project this was forked
 from, and are kept so the history reads continuously.
 
-## [Unreleased]
+## [0.34.0] - 2026-12-12
+
+### Added
+- Open **Settings** and press **⌘F** to find a setting by name or task. Try `cursor key`,
+  `timer` or `sound`. Edit the result in place. **Esc** clears the search.
+- **Settings › Menu Bar** now previews agent icons, the working count and the single icon
+  before you choose a layout. Your existing preferences carry over.
+- Press **⌘F** in **Sessions › Live** to find a project, branch, agent or model.
+  Return opens a single matching session when it has a window. **Show all** brings back
+  any sessions waiting for you outside the results. **⌘F** also focuses history search.
+- **Option-click** the menu bar icon to jump to the only session that needs you.
+  If there is no single destination, the panel opens on Live. Requires the Sessions tab.
+- The first launch leaves five minutes to find the icon. An empty Live list offers
+  **Set up agents**. Turn on **Keep in menu bar when idle** in **Settings › Menu Bar** to keep the icon
+  after the last session ends.
+
+### Changed
+- In Settings, connect apps in **Agents**, choose subscriptions in **Services** and
+  manage account checks in **Limits & Keys**. **Privacy** holds the daily report switch.
+- Removing a saved API key now asks for confirmation. Hide the service to pause
+  account checks without deleting its key.
+- Session rows without a pet use the same agent logos as the limits panel. A Codex badge
+  distinguishes matching pets. The Codex setup prompt explains what the hooks read.
+  The reinstall button now says when it also approves hooks in Codex.
+
+### Fixed
+- Starting a Codex worker no longer cancels an explicit **Quit**. A new user session
+  can still bring the app back.
+- DMG builds keep the app and Applications icons in place even when Finder is unavailable.
+  Packaging no longer ejects other copies of the installer you have open.
 
 ## [0.33.1] - 2026-12-10
 

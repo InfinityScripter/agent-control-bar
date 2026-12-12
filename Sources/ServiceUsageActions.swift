@@ -41,7 +41,12 @@ extension StatusController {
     func editServiceKey(_ service: ModelService) {
         let alert = NSAlert()
         alert.messageText = "\(service.title) API key"
-        alert.informativeText = "Enter the API key for \(service.accountTitle). It will be stored in macOS Keychain."
+        alert.informativeText = "The app stores this key in macOS Keychain and sends it only to \(service.title) to check usage."
+        if subscriptionSelection.hidden.contains(service) {
+            alert.informativeText += service == .cursor
+                ? " Saving a key also shows Cursor in Services and resumes checks."
+                : " Checks stay paused until you turn on \(service.title) in Services."
+        }
         let input = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
         input.placeholderString = "API key"
         alert.accessoryView = input
@@ -55,7 +60,7 @@ extension StatusController {
             // Typing a Cursor key is a decision about Cursor newer than an old hide. Whether a key
             // was there before cannot decide it: a hidden Cursor is never checked, so the button
             // reads "Set key…" either way. Other services stay paused while hidden, as the
-            // Connected accounts footer says.
+            // key dialog says.
             if service == .cursor { subscriptionSelection.clearHide(.cursor, defaults: .standard) }
             refreshServiceUsage(service)
             settingsStore.refresh()
@@ -66,6 +71,12 @@ extension StatusController {
     }
 
     func removeServiceKey(_ service: ModelService) {
+        let alert = NSAlert()
+        alert.messageText = "Remove the \(service.title) API key?"
+        alert.informativeText = "This deletes the saved key from macOS Keychain. You’ll need to enter a key to check this account again. To pause checks without deleting the key, hide \(service.title) in Services."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Remove key").hasDestructiveAction = true
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
         do {
             try ServiceUsage.removeKey(for: service)
             serviceUsage.reset(service, to: .notConfigured)

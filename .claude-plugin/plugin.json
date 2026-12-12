@@ -2,13 +2,17 @@
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "claude-control-bar",
   "displayName": "Agent Control Bar",
-  "version": "0.33.1",
-  "description": "macOS menu bar app for Claude Code, Codex, and Cursor: session status, context usage, account limits and MCP server and tool switches. Fork of m1ckc3s/claude-status-bar merged with InfinityScripter/claude-mcp-bar.",
+  "version": "0.34.0",
+  "description": "See which Claude Code, Codex, Cursor or Antigravity session needs you. Jump back from the macOS menu bar, check usage limits and manage MCP tools.",
   "author": {
     "name": "Talalaev M"
   },
   "license": "MIT",
   "keywords": [
+    "claude-code",
+    "codex",
+    "cursor",
+    "antigravity",
     "mcp",
     "statusbar",
     "menubar",
