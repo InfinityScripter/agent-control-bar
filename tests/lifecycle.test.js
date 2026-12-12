@@ -210,20 +210,27 @@ test("a codex start writes no context directory and never touches Claude's", (t)
   assert.deepEqual(fs.readdirSync(path.join(barDir(home), "context.d")), ["orphan.json"]);
 });
 
-test("a codex worker's start launches nothing", (t) => {
-  // It is part of the user's session, which already launched the app.
+test("a codex worker's start reaps stale sessions without seeding a row or launching the app", (t) => {
   const home = sandbox(t);
+  const dir = codexStateDir(home);
+  fs.mkdirSync(dir, { recursive: true });
+  writeAged(dir, "dead", { pid: 999999, surface: "app" }, 2);
+  writeAged(dir, "terminal", { pid: 999999, surface: "cli" }, 2);
+  writeAged(dir, "live", { pid: process.pid, surface: "app" }, 2);
   const transcript = path.join(home, "worker.jsonl");
   fs.writeFileSync(transcript, JSON.stringify({ type: "session_meta",
     payload: { originator: "codex-tui", thread_source: "subagent" } }) + "\n");
   lifecycle(home, ["start", "--provider", "codex"],
-    { session_id: "w1", cwd: home, transcript_path: transcript, source: "startup" });
+    { session_id: "w1", cwd: home, transcript_path: transcript, source: "startup" },
+    { env: { APP_RUNNING: "1" } });
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["live.json", "terminal.json"]);
   assert.deepEqual(spawnLog(home), []);
 });
 
 test("a codex worker's start does not void an explicit Quit", (t) => {
   const home = sandbox(t);
-  fs.mkdirSync(barDir(home), { recursive: true });
+  fs.mkdirSync(codexStateDir(home), { recursive: true });
+  writeAged(codexStateDir(home), "dead", { pid: 999999 }, 0);
   const marker = path.join(barDir(home), "quit-intent");
   fs.writeFileSync(marker, "");
   const transcript = path.join(home, "worker.jsonl");
@@ -232,6 +239,8 @@ test("a codex worker's start does not void an explicit Quit", (t) => {
   lifecycle(home, ["start", "--provider", "codex"],
     { session_id: "w1", cwd: home, transcript_path: transcript, source: "startup" });
   assert.ok(fs.existsSync(marker), "the worker took the user's Quit away");
+  assert.deepEqual(fs.readdirSync(codexStateDir(home)), []);
+  assert.deepEqual(spawnLog(home), []);
   lifecycle(home, ["start", "--provider", "codex"],
     { session_id: "c2", cwd: home, source: "startup" });
   assert.ok(!fs.existsSync(marker), "a new user session can start the app again");

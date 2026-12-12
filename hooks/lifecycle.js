@@ -198,9 +198,7 @@ function run() {
   const statePath = path.join(stateDir, id + ".json");
 
   if (event === "start") {
-    // A worker belongs to the existing session. It cannot undo Quit or start a new row.
     const meta = codex ? codexMeta(transcript) : { surface: "", worker: false };
-    if (meta.worker) process.exit(0);
     // SessionStart fires for brand-new sessions AND for resumes (--resume/--continue, wake
     // after sleep, compaction). Only a genuinely new session voids a prior explicit Quit (see
     // update.js's self-relaunch suppress) — a resume honors it, or the app "comes back on its
@@ -208,7 +206,7 @@ function run() {
     // pre-source behavior, else one Quit would leave the app permanently down there.
     // bootstrap.py's may_launch() applies this same list in parallel — keep the two in step.
     const resumed = ["resume", "compact", "fork"].includes(source);
-    if (!resumed) {
+    if (!resumed && !meta.worker) {
       try { fs.rmSync(path.join(dir, "quit-intent"), { force: true }); } catch {}
     }
     // Leftovers from a crash would inflate the count, so they go — but only the ones whose
@@ -219,6 +217,8 @@ function run() {
     // closed session and never deletes its file, and SessionEnd does not always come, so nothing
     // else would ever empty this directory while the app stays running.
     reapDeadSessions(running());
+    // A worker can reap stale files, but belongs to its parent's row and must not launch the app.
+    if (meta.worker) process.exit(0);
     // Seed an idle file: counts the session immediately, and clears any frozen state from a
     // resume (SessionStart fires on resume with no active turn).
     try {
