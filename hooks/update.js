@@ -483,8 +483,10 @@ process.stdin.on("end", () => {
       pct: prev.pct, tokens: prev.tokens, window: prev.window, model: prev.model, assumed: prev.assumed,
     };
   // Carried over rather than re-measured: a session's controlling terminal does not change, and
-  // this is the one field here that costs a process to find out.
-  const tty = typeof prev.tty === "string" && prev.tty ? prev.tty : ttyDev();
+  // this is the one field here that costs a process to find out. "No terminal" is carried over
+  // too: an app or IDE session has none for its whole life, and asking again walked six
+  // ancestors with `ps` on every event (22 ms measured) only to arrive at the same empty answer.
+  const tty = typeof prev.tty === "string" ? prev.tty : ttyDev();
   const out = { state, label, tool: p.tool_name || "", project, cwd, sessionId: p.session_id || "", transcript, entrypoint, term_program: termProgram, term_bundle: termBundle, t3_thread: t3Thread, tty, pid: process.ppid, started: true, startedAt, ts, ...ctx,
     ...costFromStatusLine(sid, prev), dirty: dirtyCount(cwd, event, prev) };
   if (codex) {

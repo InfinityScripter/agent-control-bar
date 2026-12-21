@@ -45,7 +45,7 @@ struct CodexAttention {
         case .changed(let object): return CodexAttention(json: object)
         case .unchanged:
             guard previous != nil else { return nil }
-            let stamp = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date
+            let stamp = FileStamp(path)?.modified
             // The shared gate keeps its last parse on corrupt JSON; approval must fall back instead.
             return stamp == gate ? previous : nil
         }

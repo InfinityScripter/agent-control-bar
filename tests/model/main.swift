@@ -3620,6 +3620,27 @@ if let barFrames {
     check(running.count == ticks(.running), "and so does a working one")
     check(idle.count != running.count, "which are not the same length, or the check proves nothing")
 
+    // Session.version hashes a state file's mtime, and the hashes of dismissed sessions are on
+    // disk from before the gate read it with stat(): the two readings must be the same Date.
+    let stampDir = NSTemporaryDirectory() + "ccb-stamp-test-\(getpid())/"
+    try? FileManager.default.createDirectory(atPath: stampDir, withIntermediateDirectories: true)
+    let stamped = (0..<40).map { stampDir + "\($0).json" }
+    for path in stamped { FileManager.default.createFile(atPath: path, contents: Data("{}".utf8)) }
+    check(stamped.allSatisfy {
+        let known = (try? FileManager.default.attributesOfItem(atPath: $0)[.modificationDate]) as? Date
+        return known != nil && FileStamp($0)?.modified == known && FileStamp($0)?.size == 2
+    }, "one stat() dates a file exactly as FileManager does")
+    check(FileStamp(stampDir + "no-such-file") == nil, "and a missing file has no stamp")
+    try? FileManager.default.removeItem(atPath: stampDir)
+
+    // Every tick of one hold is the same picture, and the bar writes a picture once.
+    let held = (0..<idle.count).map { PetIconFrames.holdStart($0, in: idle) }
+    check(Set(held).count == PetFormat.v2.frames(for: .idle).count && Set(held).count < idle.count,
+          "a held frame is one frame to the bar, however many ticks it lasts")
+    check(held.enumerated().allSatisfy { idle[$0.element] === idle[$0.offset] } && held[0] == 0
+          && PetIconFrames.holdStart(idle.count, in: idle) == 0 && PetIconFrames.holdStart(3, in: []) == 0,
+          "and it is the picture that tick shows; past the end wraps, an empty loop is frame 0")
+
     // A trim is two numbers — where the art starts and how tall it is — and getting the first one
     // upside down still produces a picture of the right size, with the animal half out of frame.
     // The marks were placed so each edge of the shared box belongs to a known animation: the tall

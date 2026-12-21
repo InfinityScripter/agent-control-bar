@@ -10,8 +10,7 @@ extension StatusController {
         // lifetime, and the file changes every few minutes at most. Writes are atomic renames,
         // so a changed mtime always means a whole new file. The oauth toggle nils limitsMTime
         // so its source-drop decision below re-runs without waiting for a rewrite.
-        let stamp = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate])
-            as? Date
+        let stamp = FileStamp(path)?.modified
         if let stamp, stamp == limitsMTime { return }
         guard let data = FileManager.default.contents(atPath: path),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
@@ -221,8 +220,7 @@ extension StatusController {
             (try? fm.contentsOfDirectory(atPath: dir)) ?? []
         }
         let files = listed.compactMap { f -> SessionBoard.File? in
-            guard let m = (try? fm.attributesOfItem(atPath: f.path))?[.modificationDate] as? Date
-            else { return nil }
+            guard let m = FileStamp(f.path)?.modified else { return nil }
             return SessionBoard.File(key: f.key, path: f.path, provider: f.provider, id: f.id, mtime: m)
         }
         board.reload(files, read: { path in
