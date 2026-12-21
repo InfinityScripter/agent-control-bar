@@ -120,7 +120,7 @@ struct PanelClaudeHistory: View {
 
     private func subtitle(_ thread: ClaudeHistory.Thread, live: Bool) -> String {
         let date = Date(timeIntervalSince1970: thread.updatedAt)
-        return [live ? "Live" : "", thread.workspace, thread.branch, date.formatted(.relative(presentation: .named))]
+        return [live ? "Live" : "", thread.workspace, thread.branch, SessionFormat.touched(date)]
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
     }

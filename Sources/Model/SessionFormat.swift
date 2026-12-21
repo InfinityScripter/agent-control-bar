@@ -158,4 +158,17 @@ enum SessionFormat {
         return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
     }
 
+    /// When a past chat was last touched. Relative for a week ("yesterday", "3 days ago"), the
+    /// date itself after that: "5 months ago" names no day, and a history list is where someone
+    /// looks for the chat from one particular day.
+    static func touched(_ date: Date) -> String {
+        let now = Date()
+        if now.timeIntervalSince(date) < 7 * 86_400 {
+            return date.formatted(.relative(presentation: .named))
+        }
+        let sameYear = Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
+        return date.formatted(sameYear ? .dateTime.day().month(.abbreviated)
+                                       : .dateTime.day().month(.abbreviated).year())
+    }
+
 }

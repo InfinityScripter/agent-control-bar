@@ -7,6 +7,18 @@ Entries up to and including 0.4.3 belong to
 [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar), the project this was forked
 from, and are kept so the history reads continuously.
 
+## [Unreleased]
+
+### Changed
+- Panel and Usage animations start faster: one stronger ease-out curve replaces the
+  system one, and the Usage dialogs no longer ease in.
+- Buttons in the panel shrink by 3% while pressed, like the buttons in **Usage**.
+- **History** dates a chat older than a week by its day (`Nov 3`) instead of
+  “2 months ago”.
+
+### Fixed
+- The **MCP** header counts in the singular and plural: `1/1 tool`, `+2 servers`.
+
 ## [0.34.0] - 2026-12-12
 
 ### Added

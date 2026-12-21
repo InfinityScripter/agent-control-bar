@@ -96,7 +96,7 @@ struct UsagePopoverLayer: View {
                 .transition(.opacity)
             }
         }
-        .animation(Motion.enabled ? .easeOut(duration: Motion.time(0.15)) : nil, value: store.popover)
+        .animation(Motion.enabled ? Motion.easeOut(0.15) : nil, value: store.popover)
     }
 }
 

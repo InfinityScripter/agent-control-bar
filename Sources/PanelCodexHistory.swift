@@ -128,7 +128,7 @@ struct PanelCodexHistory: View {
     private func subtitle(_ thread: CodexHistory.Thread, live: Bool) -> String {
         let date = Date(timeIntervalSince1970: thread.updatedAt)
         let source = thread.service == .openai ? "" : thread.sourceLabel
-        return [live ? "Live" : "", thread.workspace, thread.branch, source, date.formatted(.relative(presentation: .named))]
+        return [live ? "Live" : "", thread.workspace, thread.branch, source, SessionFormat.touched(date)]
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
     }

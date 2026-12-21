@@ -330,5 +330,8 @@ struct PanelButtonStyle: ButtonStyle {
                     .opacity(configuration.isPressed ? 0.5 : 1))
             .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             .opacity(configuration.isPressed ? 0.6 : 1)
+            // The same 3% the Usage window's buttons give way by, so a press feels alike in both.
+            .scaleEffect(configuration.isPressed && Motion.moves ? 0.97 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
     }
 }
