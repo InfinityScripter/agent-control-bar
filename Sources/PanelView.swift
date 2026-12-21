@@ -122,8 +122,8 @@ struct PanelView: View {
                 .strokeBorder(PanelTheme.cardBorder(scheme), lineWidth: 0.5))
         // Motion asks for the level at the moment the animation is committed rather than baking it
         // into a view; Reduce Motion is handled inside Motion itself.
-        .animation(Motion.moves ? .easeOut(duration: Motion.time(0.18)) : nil, value: store.tab)
-        .animation(Motion.moves ? .easeOut(duration: Motion.time(0.18)) : nil, value: store.expanded)
+        .animation(Motion.moves ? Motion.easeOut(0.18) : nil, value: store.tab)
+        .animation(Motion.moves ? Motion.easeOut(0.18) : nil, value: store.expanded)
     }
 
     // MARK: limits

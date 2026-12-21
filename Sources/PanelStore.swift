@@ -514,7 +514,7 @@ extension PanelMCP {
         // and "440 of 440 tools on" wrapped the title onto a second line.
         let on = shown.reduce(0) { $0 + $1.liveTools }
         let total = shown.reduce(0) { $0 + max($1.tools.count, $1.reportedTools ?? 0) }
-        toolsLine = "\(on)/\(total) tools"
+        toolsLine = "\(on)/\(total) \(total == 1 ? "tool" : "tools")"
         if claudeShown, let moved = c.mcp.freshChange() {
             change = Self.wording(moved)
             changeIsBad = !moved.down.isEmpty
@@ -550,10 +550,11 @@ extension PanelMCP {
         var parts: [String] = []
         if !change.down.isEmpty { parts.append("↓ " + change.down.map(mcpShortName).joined(separator: ", ")) }
         if !change.up.isEmpty { parts.append("↑ " + change.up.map(mcpShortName).joined(separator: ", ")) }
-        if !change.appeared.isEmpty { parts.append("+\(change.appeared.count) server") }
-        if !change.vanished.isEmpty { parts.append("−\(change.vanished.count) server") }
+        let counted = { (n: Int, word: String) in "\(n) \(n == 1 ? word : word + "s")" }
+        if !change.appeared.isEmpty { parts.append("+" + counted(change.appeared.count, "server")) }
+        if !change.vanished.isEmpty { parts.append("−" + counted(change.vanished.count, "server")) }
         if change.toolDelta != 0 {
-            parts.append("\(change.toolDelta > 0 ? "+" : "−")\(abs(change.toolDelta)) tools")
+            parts.append((change.toolDelta > 0 ? "+" : "−") + counted(abs(change.toolDelta), "tool"))
         }
         return parts.joined(separator: "   ")
     }

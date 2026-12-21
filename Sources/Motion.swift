@@ -69,15 +69,35 @@ enum Motion {
 
     static func time(_ base: Double) -> Double { base * rate }
 
+    // MARK: curve
+
+    /// The one ease-out everything here enters and leaves on: cubic-bezier(0.23, 1, 0.32, 1).
+    /// The system's own easeOut is too gentle at these lengths — it spends the first frames
+    /// barely moving, and those are the frames right after the click. This one covers most of
+    /// the distance in the first third and spends the rest settling.
+    private static let out: [Float] = [0.23, 1, 0.32, 1]
+
+    static var outFunction: CAMediaTimingFunction {
+        CAMediaTimingFunction(controlPoints: out[0], out[1], out[2], out[3])
+    }
+
+    static func easeOut(_ seconds: Double) -> Animation {
+        .timingCurve(Double(out[0]), Double(out[1]), Double(out[2]), Double(out[3]),
+                     duration: time(seconds))
+    }
+
+    /// A button answering the press: the 3% shrink and the dimming take 160 ms instead of
+    /// switching, so a click reads as something being pushed.
+    static var press: Animation? { enabled ? easeOut(0.16) : nil }
+
     // MARK: builders
 
-    static func fade(from: Float, to: Float, seconds: Double,
-                     curve: CAMediaTimingFunctionName = .easeOut) -> CABasicAnimation {
+    static func fade(from: Float, to: Float, seconds: Double) -> CABasicAnimation {
         let a = CABasicAnimation(keyPath: "opacity")
         a.fromValue = from
         a.toValue = to
         a.duration = time(seconds)
-        a.timingFunction = CAMediaTimingFunction(name: curve)
+        a.timingFunction = outFunction
         return a
     }
 
@@ -98,7 +118,7 @@ enum Motion {
             CATransform3DMakeTranslation(origin.x, origin.y, 0)))
         grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
         grow.duration = time(seconds)
-        grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        grow.timingFunction = outFunction
         layer.add(grow, forKey: "grow")
     }
 }
@@ -124,7 +144,7 @@ struct PanelEntrance: ViewModifier {
             .offset(y: shown ? 0 : -5)
             .onAppear {
                 guard Motion.staggers else { shown = true; return }
-                withAnimation(.easeOut(duration: Motion.time(0.23))
+                withAnimation(Motion.easeOut(0.23)
                     .delay(min(Double(index) * 0.016, 0.18))) { shown = true }
             }
     }

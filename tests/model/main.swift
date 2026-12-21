@@ -294,6 +294,15 @@ check(SessionFormat.compact(87_956) == "88k" && SessionFormat.compact(1_000_000)
       "token counts compact to a glanceable figure")
 check(SessionFormat.elapsed(4500) == "1h 15m" && SessionFormat.elapsed(59) == "0m"
       && SessionFormat.elapsed(720) == "12m", "session wall time reads in minutes and hours")
+do {
+    let now = Date()
+    let recent = now.addingTimeInterval(-2 * 86_400), old = now.addingTimeInterval(-30 * 86_400)
+    check(SessionFormat.touched(recent) == recent.formatted(.relative(presentation: .named)),
+          "a chat from this week is dated relative to today")
+    check(SessionFormat.touched(old) != old.formatted(.relative(presentation: .named))
+          && SessionFormat.touched(old).contains(old.formatted(.dateTime.day())),
+          "an older chat is dated by its day, not by how long ago it was")
+}
 
 // The session state machine — the logic behind every serious bug of the 0.7.x review, and
 // untestable until it moved out of main.swift into SessionEngine.

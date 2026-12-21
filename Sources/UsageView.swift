@@ -46,7 +46,7 @@ struct UsageView: View {
         .font(UsageTheme.font(14))
         // A cross-fade only, at every motion level that moves at all: a dialog that slid in over
         // figures would be movement for its own sake.
-        .animation(Motion.enabled ? .easeInOut(duration: Motion.time(0.2)) : nil, value: store.surface)
+        .animation(Motion.enabled ? Motion.easeOut(0.2) : nil, value: store.surface)
     }
 
     @ViewBuilder

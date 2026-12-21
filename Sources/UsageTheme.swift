@@ -222,6 +222,7 @@ struct UsagePressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && Motion.moves ? 0.97 : 1)
+            .animation(Motion.press, value: configuration.isPressed)
             .opacity(enabled ? 1 : 0.64)
     }
 }
@@ -252,6 +253,7 @@ struct UsageButtonStyle: ButtonStyle {
                 .background(surface(hovered: hovered || pressed))
                 .contentShape(Rectangle())
                 .scaleEffect(scale)
+                .animation(Motion.press, value: pressed)
                 .opacity(enabled ? 1 : 0.64)
         }
     }
