@@ -99,7 +99,8 @@ extension StatusController {
         var keys: [String] = [], frames: [String] = [], descriptions: [String] = []
         for provider in barOrder {
             guard var render = barRenders[provider] else { continue }
-            let frame = render.animate ? render.motion.frame(at: now, count: render.frameCount) : 0
+            var frame = render.animate ? render.motion.frame(at: now, count: render.frameCount) : 0
+            if let ticks = render.ticks { frame = PetIconFrames.holdStart(frame, in: ticks) }
             let image: NSImage
             if let cached = render.frames[frame] { image = cached }
             else {

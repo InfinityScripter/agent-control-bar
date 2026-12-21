@@ -215,8 +215,7 @@ final class MCPModel {
     /// always means a whole new file — never a torn read.
     @discardableResult
     func reloadIfChanged(force: Bool = false) -> Bool {
-        let stamp = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate])
-            as? Date
+        let stamp = FileStamp(path)?.modified
         guard force || stamp != mtime else { return false }
         mtime = stamp
         guard let data = FileManager.default.contents(atPath: path),
@@ -297,8 +296,7 @@ final class MCPModel {
     /// writes nothing, and the file left is the picture from before them.
     @discardableResult
     func checkLanded(startedAt start: Double, wallStart: Date) -> Bool {
-        let stamp = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate])
-            as? Date
+        let stamp = FileStamp(path)?.modified
         guard let stamp, stamp >= wallStart else { return false }
         return forgetClicks(readStartedAt: start)
     }

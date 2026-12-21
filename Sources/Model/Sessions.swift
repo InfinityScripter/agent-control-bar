@@ -283,9 +283,9 @@ final class SessionEngine {
             return TurnFacts(turnOver: questions.turnOver, turnStart: questions.turnStart,
                              inputPending: pending, mtime: questions.mtime)
         }
-        let attrs = try? FileManager.default.attributesOfItem(atPath: path)
-        let size = (attrs?[.size] as? NSNumber)?.uint64Value ?? 0
-        let mtime = attrs?[.modificationDate] as? Date ?? .distantPast
+        let stamp = FileStamp(path)
+        let size = stamp?.size ?? 0
+        let mtime = stamp?.modified ?? .distantPast
         if let hit = turnLineCache[path], hit.size == size, hit.mtime == mtime {
             var facts = hit.facts
             facts.mtime = mtime

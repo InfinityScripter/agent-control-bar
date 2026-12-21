@@ -20,6 +20,8 @@ final class PanelHostWindow: NSWindow {
     override var canBecomeMain: Bool { false }
 
     var onCancel: (() -> Void)?
+    /// The panel's content while the panel is closed (see closePanel).
+    var parkedContent: NSViewController?
 
     /// Escape, and anything else AppKit routes to cancelOperation. A panel that cannot be
     /// dismissed from the keyboard is a trap for whoever opened it from the keyboard.
@@ -101,6 +103,10 @@ extension StatusController {
 
         let window = panelWindow ?? makePanelWindow()
         panelWindow = window
+        if let content = window.parkedContent {
+            window.contentViewController = content
+            window.parkedContent = nil
+        }
         // Inherit the appearance of the menu bar, not of the app: a window of its own resolves
         // labelColor against NSApp.effectiveAppearance, and the menu bar is not obliged to agree
         // with it — a dark wallpaper turns the bar dark while the system stays light.
@@ -128,7 +134,23 @@ extension StatusController {
         stopPanelDismissWatch()
         panelClosedAt = Date().timeIntervalSince1970
         mcpSwitchRefusal = nil    // it explained a click made in the panel that is now gone
-        panelWindow?.orderOut(nil)
+        guard let window = panelWindow else { return }
+        window.orderOut(nil)
+        // A closed panel is taken out of its window, not just hidden. An ordered-out window still
+        // runs its SwiftUI graph: a pet row's 10 Hz TimelineView goes on rebuilding its body with
+        // nothing on screen (measured in isolation: five such rows hidden for 6 s ran their bodies
+        // 315 times; the real panel was sampled at 40–80 % of a core for hours, NSHostingView.layout
+        // under the display cycle). A hosting view with no window does none of that — 0 body runs
+        // in the same test — and keeps its state, so the panel reopens on the history list and the
+        // search it was closed on.
+        // On the next turn: closePanel runs from the window's own callbacks (Esc, resigning key),
+        // and the view handling that event must not leave the window under its own stack frame.
+        // A reopen in between keeps its content.
+        DispatchQueue.main.async {
+            guard !window.isVisible, let content = window.contentViewController else { return }
+            window.parkedContent = content
+            window.contentViewController = nil
+        }
     }
 
     /// Esc and a second click on the icon close the panel without choosing another app, and an

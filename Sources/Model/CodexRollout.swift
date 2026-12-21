@@ -115,13 +115,11 @@ enum CodexRollout {
         }
 
         mutating func pending(in path: String) -> Bool {
-            guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
-                  let currentSize = (attrs[.size] as? NSNumber)?.uint64Value else {
+            guard let stamp = FileStamp(path) else {
                 self = Questions()
                 return false
             }
-            let currentMtime = attrs[.modificationDate] as? Date ?? .distantPast
-            let currentInode = (attrs[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
+            let currentSize = stamp.size, currentMtime = stamp.modified, currentInode = stamp.inode
             if currentSize < size || (inode != 0 && currentInode != inode)
                 || (currentSize == size && currentMtime != mtime) {
                 self = Questions()

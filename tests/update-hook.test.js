@@ -32,6 +32,16 @@ test("each Claude tool reads as its activity, and an unknown tool as plain tool 
   }
 });
 
+test("a session without a terminal looks for one once, not on every event", (t) => {
+  // The stubbed `ps` throws, which is what an app or IDE session sees: no terminal, tty "".
+  const home = sandbox(t);
+  event(home, "pre", { session_id: "s1", cwd: home, tool_name: "Bash" });
+  assert.equal(state(home, "s1").tty, "");
+  event(home, "post", { session_id: "s1", cwd: home, tool_name: "Bash" });
+  event(home, "pre", { session_id: "s1", cwd: home, tool_name: "Read" });
+  assert.equal(execLog(home).filter((cmd) => cmd.startsWith("ps ")).length, 1);
+});
+
 test("codex tools get codex's labels, never Claude's", (t) => {
   // "Read" is a Claude tool name; were the tables crossed, a Codex tool that happened to share
   // a name would read as the wrong activity. apply_patch is Codex's only editor.

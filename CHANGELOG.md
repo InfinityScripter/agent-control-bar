@@ -18,6 +18,14 @@ from, and are kept so the history reads continuously.
 
 ### Fixed
 - The **MCP** header counts in the singular and plural: `1/1 tool`, `+2 servers`.
+- A closed panel no longer keeps working in the background. With a pet shown in a session
+  row, the hidden panel went on redrawing ten times a second and could hold a CPU core at
+  40–80% for hours.
+- A resting pet in the menu bar redraws only when its picture changes, about four times
+  less often.
+- Sessions without a terminal (desktop apps, IDEs, T3 Code) no longer pay about 20 ms on
+  every tool call for a terminal lookup that always came back empty.
+- The app's 2.5 Hz check of its state files costs about a third of what it did.
 
 ## [0.34.0] - 2026-12-12
 
