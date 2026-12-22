@@ -289,6 +289,27 @@ test("the uncommitted count is measured at turn boundaries and carried through t
   assert.equal(turnEnd.dirty, 2, "the turn's end re-measures");
 });
 
+test("the new state is on disk before git status runs, and the count joins a newer event's state", () => {
+  const home = sandbox();
+  const bin = path.join(home, "bin");
+  const state = path.join(stateDir(home), "g4.json");
+  const seen = path.join(home, "seen.json");
+  fs.mkdirSync(bin);
+  // Stands in for git: keeps what the state file says at that moment, then plays the next event.
+  fs.writeFileSync(path.join(bin, "git"),
+    `#!/bin/sh\ncp "${state}" "${seen}"\nprintf '{"state":"newer"}' > "${state}"\necho " M a.txt"\n`, { mode: 0o755 });
+  const PATH = process.env.PATH;
+  process.env.PATH = bin + ":" + PATH;
+  try {
+    run(updatePath, home, ["prompt"], JSON.stringify({ session_id: "g4", cwd: home }));
+  } finally {
+    process.env.PATH = PATH;
+  }
+
+  assert.equal(JSON.parse(fs.readFileSync(seen, "utf8")).state, "thinking");
+  assert.deepEqual(JSON.parse(fs.readFileSync(state, "utf8")), { state: "newer", dirty: 1 });
+});
+
 test("the count of uncommitted files comes from git status; outside a repo it is null", () => {
   const home = sandbox();
   const repo = path.join(home, "repo");

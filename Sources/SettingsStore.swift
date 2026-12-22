@@ -261,7 +261,7 @@ final class SettingsStore: ObservableObject {
     /// What the pet picker shows: each pet with its frames, so the choice is the animal itself
     /// rather than its name. The pictures are the controller's and are given back when the
     /// Settings window closes — see petPreviews() there.
-    var petChoices: [(pet: Pet, atlas: PetAtlas?)] {
+    var petChoices: [PetPreview] {
         controller?.petPreviews() ?? []
     }
     /// The same for the menu bar, where the choice includes the three styles the app draws itself
@@ -524,6 +524,7 @@ extension StatusController {
     func applyIconSystem(_ system: Bool) {
         iconSystem = system
         UserDefaults.standard.set(system, forKey: "iconSystem")
+        iconPreviewCache = []   // the picker shows the drawn styles in the chosen colour
         renderMenuBar(now: Date().timeIntervalSince1970)   // re-render the current state in the new colour
     }
 

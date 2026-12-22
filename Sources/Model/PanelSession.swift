@@ -13,8 +13,10 @@ struct PanelSession: Equatable, Identifiable {
     let status: String
     let eff: String
     let asyncQuestion: Bool
-    /// The live clock, present only while the session is working.
-    let elapsed: String?
+    /// When the turn started, present only while the session is working. The row draws its clock
+    /// from this once a second; a finished "43s" would change the whole snapshot every second,
+    /// and at the pace of the 0.4 s poll, so the seconds came out uneven.
+    let startedAt: Double?
     let pct: Int?
     let assumed: Bool
     let tag: String
@@ -32,7 +34,7 @@ struct PanelSession: Equatable, Identifiable {
         guard let modelService, modelService != .native(for: provider) else { return nil }
         return modelService.title
     }
-    var questionLabel: String? { asyncQuestion && eff != "permission" ? "Вопрос" : nil }
+    var questionLabel: String? { asyncQuestion && eff != "permission" ? "Question" : nil }
 
     /// The row draws activity and Question separately; diagnostics combine those same values.
     var subtitle: String {
@@ -40,12 +42,13 @@ struct PanelSession: Equatable, Identifiable {
     }
 
     var activityText: String {
-        [branch, progressText].filter { !$0.isEmpty }.joined(separator: " · ")
+        [branch, progressText()].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// What the session is doing and for how long: the half of the line a row keeps whole.
-    var progressText: String {
-        [status, elapsed].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    func progressText(at now: Date = Date()) -> String {
+        [status, startedAt.map { SessionFormat.clock(since: $0, now: now.timeIntervalSince1970) } ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

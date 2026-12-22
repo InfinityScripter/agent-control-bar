@@ -154,18 +154,6 @@ struct PetIconFrames {
     /// The pictures for one animation, one per tick, in order.
     func frames(for row: PetRow) -> [NSImage] { ticks[row] ?? [] }
 
-    /// The first tick of the hold `tick` falls in. A frame held for four tenths of a second is
-    /// the same picture four ticks running, and the bar must treat those as one frame: writing
-    /// a status item's image costs the same 6–11 ms whether or not the picture changed
-    /// (measured on two displays), so a resting pet stepping at 10 Hz was ten full redraws a
-    /// second to show two and a half pictures.
-    static func holdStart(_ tick: Int, in ticks: [NSImage]) -> Int {
-        guard !ticks.isEmpty else { return 0 }
-        var first = tick % ticks.count
-        while first > 0, ticks[first - 1] === ticks[first] { first -= 1 }
-        return first
-    }
-
     /// The smallest rectangle holding every visible pixel of every frame given, counted from the
     /// TOP left — the same corner the atlas format addresses its cells from, and the same one the
     /// drawing below puts them back at.

@@ -48,7 +48,7 @@ struct MenuBarAgent {
                 return true
             }
             image.isTemplate = icon.isTemplate
-            image.accessibilityDescription = "Codex, Вопрос"
+            image.accessibilityDescription = "Codex, Question"
             return image
         }
         guard let color = markerColor(fallback: fallback, permissionColor: permissionColor) else { return icon }
@@ -111,9 +111,8 @@ struct MenuBarMotion {
         fps = rate
     }
 
-    func frame(at now: Double, count: Int) -> Int {
-        max(0, ((now - origin) * fps).rounded(.down).clampedInt) % max(1, count)
-    }
+    /// How far into the loop the icon is, for an animation that starts now.
+    func elapsed(at now: Double) -> Double { max(0, now - origin) }
 }
 
 /// Composes actual provider icons and gauges. A bounded text column keeps long tool labels and
@@ -157,6 +156,8 @@ struct MenuBarImage {
         let timer: String
         /// See textColumn: the room the two lines are drawn in, 0 when there are none.
         let textWidth: CGFloat
+        /// The icon moves, so it is left out of the picture and played over it (StatusIconOverlay).
+        var playing = false
     }
 
     static let maxTextWidth: CGFloat = 84
@@ -178,18 +179,33 @@ struct MenuBarImage {
         return working ? max(fitted, min(maxTextWidth, previous)) : fitted
     }
 
-    static func compose(_ blocks: [Block]) -> NSImage {
-        let gap: CGFloat = 10, textGap: CGFloat = 4
+    private static let gap: CGFloat = 10, textGap: CGFloat = 4
+
+    private static func width(_ block: Block) -> CGFloat {
+        block.image.size.width + (block.textWidth > 0 ? textGap + block.textWidth : 0)
+    }
+
+    /// Where each block's icon goes in the composed image.
+    static func iconBoxes(_ blocks: [Block]) -> [NSRect] {
         let height = NSStatusBar.system.thickness
-        let widths = blocks.map { $0.image.size.width + ($0.textWidth > 0 ? textGap + $0.textWidth : 0) }
-        let width = widths.reduce(0, +) + CGFloat(max(0, blocks.count - 1)) * gap
+        var x: CGFloat = 0
+        return blocks.map { block in
+            defer { x += width(block) + gap }
+            return NSRect(x: x, y: ((height - block.image.size.height) / 2).rounded(),
+                          width: block.image.size.width, height: block.image.size.height)
+        }
+    }
+
+    static func compose(_ blocks: [Block]) -> NSImage {
+        let height = NSStatusBar.system.thickness
+        let boxes = iconBoxes(blocks)
+        let width = blocks.reduce(0) { $0 + Self.width($1) } + CGFloat(max(0, blocks.count - 1)) * gap
         let template = blocks.allSatisfy { $0.image.isTemplate }
         let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
-            var x: CGFloat = 0
-            for (i, block) in blocks.enumerated() {
-                let box = NSRect(x: x, y: ((height - block.image.size.height) / 2).rounded(),
-                                 width: block.image.size.width, height: block.image.size.height)
-                if block.image.isTemplate && !template {
+            for (block, box) in zip(blocks, boxes) {
+                if block.playing {
+                    // Left empty for the overlay.
+                } else if block.image.isTemplate && !template {
                     NSColor.labelColor.setFill(); box.fill()
                     block.image.draw(in: box, from: .zero, operation: .destinationIn, fraction: 1)
                 } else {
@@ -206,11 +222,10 @@ struct MenuBarImage {
                         let y = stacked ? (height / 2 + (row == 0 ? 0 : -11)) : ((height - lineHeight) / 2).rounded()
                         NSAttributedString(string: line, attributes: [
                             .font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph,
-                        ]).draw(in: NSRect(x: x + block.image.size.width + textGap, y: y,
+                        ]).draw(in: NSRect(x: box.maxX + textGap, y: y,
                                           width: block.textWidth, height: lineHeight))
                     }
                 }
-                x += widths[i] + gap
             }
             return true
         }

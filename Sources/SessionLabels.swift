@@ -13,7 +13,7 @@ extension StatusController {
         var line = truncated(sessionName(s), max: 30, keep: 30)
         if !s.branch.isEmpty { line += " · " + truncated(s.branch, max: 22, keep: 20) }
         if isWorkingState(eff), s.startedAt > 0 {
-            line += "  " + elapsed(max(0, (now - s.startedAt).clampedInt))
+            line += "  " + SessionFormat.clock(since: s.startedAt, now: now)
         }
         return line
     }
@@ -75,12 +75,6 @@ extension StatusController {
         if s.state == "thinking", let w = board.word(for: s.key), !w.isEmpty { return w + "…" }
         if !s.label.isEmpty { return s.label }
         return s.state == "tool" ? "Working…" : "Thinking…"
-    }
-
-    // "1m 1s" / "43s" — Claude Code's elapsed-clock style.
-    func elapsed(_ secs: Int) -> String {
-        let m = secs / 60, s = secs % 60
-        return m > 0 ? "\(m)m \(s)s" : "\(s)s"
     }
 
     // The marker keeps update.js's self-relaunch from undoing an explicit Quit; cleared on the

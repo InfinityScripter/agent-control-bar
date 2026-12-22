@@ -39,6 +39,8 @@ final class PanelStore: ObservableObject {
     /// including while the Sessions tab is showing and nothing reads it at all.
     private struct MCPKey: Equatable {
         let revision: Int
+        /// Nil while Codex servers are left out of the list.
+        let codexRevision: Int?
         let checking: Bool
         let showingChange: Bool
         let agents: AgentDisplay
@@ -59,6 +61,7 @@ final class PanelStore: ObservableObject {
     func refresh() {
         guard let controller else { return }
         let key = MCPKey(revision: controller.mcp.revision,
+                         codexRevision: controller.codexServers ? controller.codexMCP.revision : nil,
                          checking: controller.mcpChecking,
                          showingChange: controller.mcp.freshChange() != nil,
                          agents: controller.agentDisplay,

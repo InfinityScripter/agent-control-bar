@@ -228,9 +228,8 @@ function costFromStatusLine(sessionId, prev) {
 // slowest thing the hook could do, so it must not run twice per tool call. The hard timeout
 // is the second net. The app reads .git/HEAD for the branch without spawning git; a status
 // walk has no such shortcut.
-function dirtyCount(cwd, event, prev) {
+function dirtyCount(cwd) {
   if (!cwd) return null;
-  if (event !== "prompt" && event !== "stop") return typeof prev.dirty === "number" ? prev.dirty : null;
   try {
     // core.fsmonitor off: a repository's own .git/config can name a program for it, and
     // `git status` would run that program from inside this hook, on every turn boundary.
@@ -488,7 +487,7 @@ process.stdin.on("end", () => {
   // ancestors with `ps` on every event (22 ms measured) only to arrive at the same empty answer.
   const tty = typeof prev.tty === "string" ? prev.tty : ttyDev();
   const out = { state, label, tool: p.tool_name || "", project, cwd, sessionId: p.session_id || "", transcript, entrypoint, term_program: termProgram, term_bundle: termBundle, t3_thread: t3Thread, tty, pid: process.ppid, started: true, startedAt, ts, ...ctx,
-    ...costFromStatusLine(sid, prev), dirty: dirtyCount(cwd, event, prev) };
+    ...costFromStatusLine(sid, prev), dirty: typeof prev.dirty === "number" ? prev.dirty : null };
   if (codex) {
     // The app keys its session map by "<provider>:<id>" and draws the pill from this field, so
     // an old file without it has to keep reading as Claude's — hence a field rather than a
@@ -515,19 +514,35 @@ process.stdin.on("end", () => {
   } else {
     out.modelService = claudeModelService();
   }
-  try {
-    fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  let written = false;
+  const write = (next) => {
     const tmp = statePath + "." + process.pid + ".tmp";
     // Written with the mode set at creation: the file carries the working directory, the
     // transcript path and the pid, and the umask default of 0644 hands all three to any other
     // local account (the home folder is group-readable by staff on macOS).
-    fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 });
     fs.renameSync(tmp, statePath);
+  };
+  try {
+    fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+    write(out);
+    written = true;
   } catch (e) {
     // This write IS the hook's output; a persistently failing one (full disk, a chmod gone
     // wrong) made the menu bar look frozen forever. problems.log is the app's own breadcrumb
     // file, so the failure lands where the README already sends people to look.
     try { fs.appendFileSync(path.join(dir, "problems.log"), `update.js: could not write ${statePath}: ${e.message}\n`); } catch {}
+  }
+
+  // Counted after the write: the walk takes up to 1.5 s in a large repository, and the menu bar
+  // would show the previous state for all of it. Another event may have replaced the file
+  // meanwhile, so the count goes into what the file says now, and a removed file stays removed.
+  if (written && (event === "prompt" || event === "stop")) {
+    const dirty = dirtyCount(cwd);
+    try {
+      const now = JSON.parse(fs.readFileSync(statePath, "utf8"));
+      if (dirty !== now.dirty) write({ ...now, dirty });
+    } catch {}
   }
 
   // Self-heal: a session with live state but no app to show it relaunches the app. Covers

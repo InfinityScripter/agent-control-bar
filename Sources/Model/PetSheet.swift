@@ -257,24 +257,6 @@ struct Pet {
 struct PetLoop {
     let images: [NSImage]
     let durations: [Double]
-
-    /// Which picture is showing `seconds` into the loop.
-    ///
-    /// The animation is read off a clock rather than advanced by a counter. A counter needs
-    /// something to own it and to keep ticking while nobody is looking; a clock means a row that
-    /// scrolls back into view, or a panel that is opened again, picks up where the animation would
-    /// have been rather than snapping back to the first frame.
-    func index(at seconds: Double) -> Int {
-        let total = durations.reduce(0, +)
-        guard total > 0 else { return 0 }
-        var left = seconds.truncatingRemainder(dividingBy: total)
-        if left < 0 { left += total }   // a clock read before the start still points at a frame
-        for (i, duration) in durations.enumerated() {
-            left -= duration
-            if left < 0 { return i }
-        }
-        return durations.count - 1
-    }
 }
 
 /// A pet's atlas, decoded once and cut into animations as each is first asked for. The decoded

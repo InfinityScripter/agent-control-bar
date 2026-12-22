@@ -153,6 +153,12 @@ enum SessionFormat {
         return "\(n)"
     }
 
+    /// "1m 1s" / "43s" — Claude Code's elapsed-clock style.
+    static func clock(since start: Double, now: Double) -> String {
+        let seconds = max(0, (now - start).clampedInt)
+        return seconds >= 60 ? "\(seconds / 60)m \(seconds % 60)s" : "\(seconds)s"
+    }
+
     static func elapsed(_ secs: Int) -> String {
         let minutes = secs / 60
         return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"

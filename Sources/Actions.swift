@@ -206,10 +206,15 @@ extension StatusController {
             return
         }
         if s.entrypoint == "claude-desktop" {
-            guard let local = DesktopSessions.sessionID(forCLI: s.id),
-                  let url = DesktopSessions.focusURL(sessionID: local)
-            else { openClaude(onFailure: onFailure); return }
-            if !NSWorkspace.shared.open(url) { onFailure?() }
+            // The lookup reads the head of every record the desktop app keeps, hundreds on a
+            // busy machine, so it stays off the main thread.
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let url = DesktopSessions.sessionID(forCLI: s.id).flatMap(DesktopSessions.focusURL)
+                DispatchQueue.main.async {
+                    guard let url else { self?.openClaude(onFailure: onFailure); return }
+                    if !NSWorkspace.shared.open(url) { onFailure?() }
+                }
+            }
             return
         }
         // Extension-panel session: jump to the CONVERSATION, not just the editor. The Claude
@@ -329,7 +334,14 @@ extension StatusController {
             return .unsupported
         }
         var err: NSDictionary?
-        NSAppleScript(source: script)?.executeAndReturnError(&err)
+        // NSAppleScript runs on the main thread, and an Apple Event waits two minutes by default:
+        // a terminal that has hung would take the menu bar with it. Until the grant is given, the
+        // event also waits for the answer to the prompt, and that takes a person longer.
+        let target = NSAppleEventDescriptor(
+            bundleIdentifier: termProgram == "iTerm.app" ? "com.googlecode.iterm2" : "com.apple.Terminal")
+        let granted = AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, false) == noErr
+        NSAppleScript(source: "with timeout of \(granted ? 2 : 120) seconds\n\(script)\nend timeout")?
+            .executeAndReturnError(&err)
         guard let err else { return .focused }
         // -1743 is errAEEventNotPermitted: the grant was refused, or was never given. Every other
         // error — the app is not running, the tab is gone, the dictionary changed — is a fallback,
