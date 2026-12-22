@@ -284,6 +284,9 @@ final class SettingsStore: ObservableObject {
     var needsYouSound: Binding<String> {
         bind({ $0.needsYouSound }, { $0.applyNeedsYouSound($1) }, or: NeedsYouSound.defaultChoice)
     }
+    var needsYouBanner: Binding<Bool> {
+        bind({ $0.needsYouBanner }, { $0.applyNeedsYouBanner($1) }, or: true)
+    }
     /// The one value that does not live on the controller: Motion is asked for it from views that
     /// have no controller to reach. It still writes through the controller, so every setting keeps
     /// exactly one write path.
@@ -537,6 +540,11 @@ extension StatusController {
         needsYouSound = name
         UserDefaults.standard.set(name, forKey: "needsYouSound")
         playNeedsYou()   // the pick is its own preview
+    }
+
+    func applyNeedsYouBanner(_ on: Bool) {
+        needsYouBanner = on
+        UserDefaults.standard.set(on, forKey: "needsYouBanner")
     }
 
     /// Nothing to re-render: the menu is rebuilt on every open, and each animation asks Motion for

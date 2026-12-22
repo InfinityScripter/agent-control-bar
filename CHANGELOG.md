@@ -10,6 +10,9 @@ from, and are kept so the history reads continuously.
 ## [Unreleased]
 
 ### Added
+- A banner when a session needs you: it names the project and the branch, a click opens the
+  session, and it goes away once you have answered. It follows the rule of the sound, so it stays
+  quiet while you are looking at that window. Turn it off in **Settings › Sounds & Alerts**.
 - **Live** works from the keyboard: ↑ and ↓ pick a session, Return opens it, → and ← show
   and hide its details, ⌘1 and ⌘2 switch the tabs. The row under the pointer is highlighted too.
 - Right-click a session to open it, copy its folder path or resume command, show the folder in

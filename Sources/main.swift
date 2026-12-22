@@ -358,6 +358,8 @@ final class StatusController: NSObject, NSWindowDelegate {
     let resetCelebration = ResetCelebrationPresenter()
     var soundThreshold: Double = 0  // 0 = off; else the min turn length (seconds) that chimes on completion
     var needsYouSound = NeedsYouSound.defaultChoice  // system sound name; "" = off
+    var needsYouBanner = true
+    var needsYouBanners: Set<String> = []   // sessions whose banner is on screen or in Notification Center
     var needsYouPlayer: NSSound?  // the loaded pick, replaced when the pick changes
     lazy var completionSound: NSSound? = {
         guard let p = Bundle.main.path(forResource: "completion", ofType: "mp3"),
@@ -429,6 +431,7 @@ final class StatusController: NSObject, NSWindowDelegate {
         loadResetOddsCache()
         if d.object(forKey: "soundThreshold") != nil { soundThreshold = d.double(forKey: "soundThreshold") }
         if let s = d.string(forKey: "needsYouSound") { needsYouSound = s }
+        if d.object(forKey: "needsYouBanner") != nil { needsYouBanner = d.bool(forKey: "needsYouBanner") }
         if let s = d.string(forKey: "animStyle") { animStyle = MenuBarIcon(raw: s) }
         if let s = d.string(forKey: "petID") { petID = s }   // "" is a real value here: pets off
         // Never chosen: a Mac that has been showing pets gets the Codex mascot for Codex rows,
@@ -489,7 +492,7 @@ final class StatusController: NSObject, NSWindowDelegate {
             }
         }
         pollLimits()
-        refreshNotificationAuthStatus()
+        startNotifications()
         tick()
         // After the first tick: whether Antigravity is shown can hang on its session files, which
         // that tick is what reads, and so is the last check's status the launch may wait on.

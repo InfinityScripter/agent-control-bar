@@ -24,7 +24,7 @@ final class SessionBoard {
         /// How long an idle session without a pid is kept; 0 keeps it forever.
         var stalePruneAge: Double
         var thinkingWords: [String]
-        /// Whether a confirmed request for the user cues a sound at all.
+        /// Whether a confirmed request for the user cues anything, a sound or a banner.
         var needsYou: Bool
         /// The agents allowed to lead the menu bar; nil is every agent. A session of an agent left
         /// out still lives, is reaped and is counted — it just never speaks for the icon.
@@ -43,8 +43,10 @@ final class SessionBoard {
         var reapError: Error?
         /// A turn longer than the threshold has just finished.
         var chime = false
-        /// A session has just started waiting for the user, and its terminal is not in front.
-        var needsYou = false
+        /// The keys of the sessions that have just started waiting for the user while their
+        /// terminal is not in front.
+        var asking: [String] = []
+        var needsYou: Bool { !asking.isEmpty }
         /// The single most important session: permission > working > the rest, most recent first.
         var lead: Session?
     }
@@ -201,7 +203,7 @@ final class SessionBoard {
                NeedsYouSound.shouldCue(prevState: previousEffective, effective: s.eff,
                                        hostBundle: s.termBundle, frontmost: frontmost(),
                                        frontmostHosts: frontmostHosts(s)) {
-                out.needsYou = true
+                out.asking.append(key)
             }
             prevState[key] = s.state
         }

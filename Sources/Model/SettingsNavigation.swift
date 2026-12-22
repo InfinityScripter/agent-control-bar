@@ -50,7 +50,7 @@ enum SettingsTopic: CaseIterable {
         case .menuIcon: return (.icons, "Claude menu bar icon", "color system orange crab walking claude spark code spinner pet значок цвет краб питомец")
         case .claudePet: return (.icons, "Claude session rows", "default pet companion icon animation питомец значок")
         case .codexPet: return (.icons, "Codex icon and session rows", "default pet companion animation питомец значок")
-        case .attention: return (.sounds, "When a session needs you", "sound alert question approval permission off ответ вопрос звук")
+        case .attention: return (.sounds, "When a session needs you", "sound alert show a banner notification question approval permission off ответ вопрос звук баннер уведомление")
         case .chime: return (.sounds, "When a turn finishes", "sound chime completion every turn after minute minutes or more threshold off звук завершение")
         case .notifications: return (.sounds, "Notifications", "open notification settings system alerts macos permission banners уведомления")
         case .analytics: return (.privacy, "Anonymous usage ping", "send an anonymous daily report analytics telemetry opt out privacy статистика аналитика приватность")
