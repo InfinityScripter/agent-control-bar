@@ -49,6 +49,8 @@ struct PanelView: View {
     /// How tall the list wants to be, measured from the content itself. The starting value only
     /// has to be non-zero: the first layout replaces it.
     private let _contentHeight = State<CGFloat>(initialValue: 120)
+    @Namespace private var tabPill
+    @Namespace private var providerPill
     private var contentHeight: CGFloat {
         get { _contentHeight.wrappedValue }
         nonmutating set { _contentHeight.wrappedValue = newValue }
@@ -221,11 +223,7 @@ struct PanelView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(active ? PanelTheme.raisedFill(scheme) : .clear)
-                            .shadow(color: active ? .black.opacity(0.10) : .clear,
-                                    radius: 1, y: 1))
+                    .matchedGeometryEffect(id: group.provider, in: providerPill)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -234,6 +232,7 @@ struct PanelView: View {
                 .help(group.tip)
             }
         }
+        .background(PanelPill(chosen: current ?? "", bar: providerPill))
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(PanelTheme.wellFill(scheme)))
@@ -263,11 +262,7 @@ struct PanelView: View {
                     .foregroundStyle(store.tab == tab ? Color.primary : Color.secondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(store.tab == tab ? PanelTheme.raisedFill(scheme) : .clear)
-                            .shadow(color: store.tab == tab ? .black.opacity(0.10) : .clear,
-                                    radius: 1, y: 1))
+                    .matchedGeometryEffect(id: tab, in: tabPill)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -276,6 +271,7 @@ struct PanelView: View {
                 .accessibilityAddTraits(store.tab == tab ? [.isSelected] : [])
             }
         }
+        .background(PanelPill(chosen: store.tab, bar: tabPill))
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(PanelTheme.wellFill(scheme)))
@@ -565,32 +561,40 @@ struct PanelUpdateBanner: View {
     let store: PanelStore
 
     var body: some View {
-        Button(action: act) {
-            HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 13))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 12, weight: .medium))
-                    Text(update.stage ?? subtitle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if update.stage == nil {
-                    Image(systemName: update.kind == .brew ? "doc.on.doc" : "arrow.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                }
+        Group {
+            if update.kind == .brew {
+                PanelCopyButton(copy: act) { card(glyph: $0 ? "checkmark" : "doc.on.doc") }
+            } else {
+                Button(action: act) { card(glyph: "arrow.right") }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: PanelTheme.cardCorner, style: .continuous)
-                .fill(Color(nsColor: .controlAccentColor).opacity(0.14)))
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(tip)
+    }
+
+    private func card(glyph: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 13))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 12, weight: .medium))
+                Text(update.stage ?? subtitle)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if update.stage == nil {
+                Image(systemName: glyph)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: PanelTheme.cardCorner, style: .continuous)
+            .fill(Color(nsColor: .controlAccentColor).opacity(0.14)))
+        .contentShape(Rectangle())
     }
 
     private var icon: String {
