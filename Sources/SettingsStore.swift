@@ -284,6 +284,10 @@ final class SettingsStore: ObservableObject {
     var needsYouSound: Binding<String> {
         bind({ $0.needsYouSound }, { $0.applyNeedsYouSound($1) }, or: NeedsYouSound.defaultChoice)
     }
+    var panelHotKey: Binding<PanelHotKey> {
+        bind({ $0.panelHotKey }, { $0.applyPanelHotKey($1) }, or: .off)
+    }
+    var panelHotKeyFailed: Bool { controller?.panelHotKeyFailed ?? false }
     var needsYouBanner: Binding<Bool> {
         bind({ $0.needsYouBanner }, { $0.applyNeedsYouBanner($1) }, or: true)
     }
@@ -540,6 +544,12 @@ extension StatusController {
         needsYouSound = name
         UserDefaults.standard.set(name, forKey: "needsYouSound")
         playNeedsYou()   // the pick is its own preview
+    }
+
+    func applyPanelHotKey(_ pick: PanelHotKey) {
+        panelHotKey = pick
+        UserDefaults.standard.set(pick.rawValue, forKey: "panelHotKey")
+        registerPanelHotKey()
     }
 
     func applyNeedsYouBanner(_ on: Bool) {

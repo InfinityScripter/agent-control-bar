@@ -4,7 +4,15 @@ import Cocoa
 // when it quits on its own. Lifted out of main.swift; the stored state these read stays there,
 // because an extension cannot declare stored properties.
 
-extension StatusController {
+extension StatusController: NSApplicationDelegate {
+    /// Opening the app again, from Finder or Spotlight, opens the panel: the way in when a full
+    /// menu bar hides the icon. The session hooks open the app too, on every session start, but in
+    /// the background (`open -g`), and then it is not active.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if NSApp.isActive, NSApp.keyWindow == nil, !NSApp.windows.contains(where: \.isMiniaturized) { openPanel() }
+        return true
+    }
+
     // A rename leaves the previous copy installed and running: same job, second menu bar icon,
     // two apps writing one state directory. Measured on the development machine mid-merge —
     // MCPStatus and an orphaned MCP Bar.app from an earlier rename were both still on disk.

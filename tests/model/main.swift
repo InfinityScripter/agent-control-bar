@@ -5888,7 +5888,7 @@ do {
         ("Sessions in local T3 Code", .cursor), ("Fetch predictions from whenreset.app", .resetOdds),
         ("Rotate thinking words", .activity), ("Show all sections", .blocks),
         ("Open notification settings", .notifications), ("Set key", .accounts),
-        ("Show a banner", .attention), ("Check limits with Anthropic", .claudeLimits), ("Check limits with agy", .antigravityLimits)
+        ("Show a banner", .attention), ("Open the panel from any app", .shortcut), ("Check limits with Anthropic", .claudeLimits), ("Check limits with agy", .antigravityLimits)
     ]
     for (label, topic) in visibleLabels {
         check(results(label).contains(topic), "Settings finds the visible label \(label)")
