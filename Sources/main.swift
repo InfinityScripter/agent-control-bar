@@ -97,6 +97,8 @@ final class StatusController: NSObject, NSWindowDelegate {
     /// Watches for a click outside the panel, which is how a window of our own gets the one menu
     /// behaviour it does not inherit. Alive only while the panel is open.
     var panelClickMonitor: Any?
+    /// The Live list's keys, alive for as long.
+    var panelKeyMonitor: Any?
     /// When the panel last closed, so the click that closed it cannot also reopen it. See
     /// togglePanel().
     var panelClosedAt: Double = 0

@@ -9,6 +9,12 @@ from, and are kept so the history reads continuously.
 
 ## [Unreleased]
 
+### Added
+- **Live** works from the keyboard: ↑ and ↓ pick a session, Return opens it, → and ← show
+  and hide its details, ⌘1 and ⌘2 switch the tabs. The row under the pointer is highlighted too.
+- Right-click a session to open it, copy its folder path or resume command, show the folder in
+  Finder or remove it from the list.
+
 ### Changed
 - Animated icons in the menu bar cost almost nothing now. With agents working, the app takes
   about 1% of a core instead of 8–15%, and 0.15% instead of 1.3% while everything rests. On a
