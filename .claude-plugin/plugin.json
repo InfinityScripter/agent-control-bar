@@ -2,7 +2,7 @@
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "claude-control-bar",
   "displayName": "Agent Control Bar",
-  "version": "0.34.1",
+  "version": "0.35.0",
   "description": "See which Claude Code, Codex, Cursor or Antigravity session needs you. Jump back from the macOS menu bar, check usage limits and manage MCP tools.",
   "author": {
     "name": "Talalaev M"
