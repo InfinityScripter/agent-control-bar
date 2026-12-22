@@ -243,7 +243,7 @@ struct PanelView: View {
 
     private var tabBar: some View {
         HStack(spacing: 2) {
-            ForEach(store.snapshot.visibility.tabs) { tab in
+            ForEach(Array(store.snapshot.visibility.tabs.enumerated()), id: \.element) { i, tab in
                 Button { store.tab = tab } label: {
                     HStack(spacing: 5) {
                         Image(systemName: tab.icon).font(.system(size: 11, weight: .medium))
@@ -271,6 +271,8 @@ struct PanelView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+                .help("\(tab.title) (⌘\(i + 1))")
                 .accessibilityAddTraits(store.tab == tab ? [.isSelected] : [])
             }
         }

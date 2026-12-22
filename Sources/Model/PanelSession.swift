@@ -1,4 +1,4 @@
-import Foundation
+import Cocoa
 
 struct PanelSession: Equatable, Identifiable {
     /// "<provider>:<id>" — unique across agents, which is what a list identity has to be.
@@ -65,6 +65,26 @@ struct PanelSessionDetail: Equatable {
     var cwd = ""
 }
 
+/// The panel's own keys on the Live list, read off the physical key so they survive a keyboard
+/// layout. The rest of the panel's shortcuts are SwiftUI key equivalents.
+enum PanelKey {
+    case up, down, open, showDetails, hideDetails
+
+    /// `sideways` is whether left and right are free. In the search field they move the caret, and
+    /// in the switch between Live and the histories they choose the list.
+    static func match(keyCode: UInt16, modifiers: NSEvent.ModifierFlags, sideways: Bool) -> PanelKey? {
+        guard modifiers.intersection([.command, .shift, .option, .control]).isEmpty else { return nil }
+        switch keyCode {
+        case 126: return .up
+        case 125: return .down
+        case 36, 76: return .open
+        case 124: return sideways ? .showDetails : nil
+        case 123: return sideways ? .hideDetails : nil
+        default: return nil
+        }
+    }
+}
+
 /// Live only searches rows the user can already see. History and hidden services stay out.
 struct LiveSessionSearch {
     let rows: [PanelSession]
@@ -89,6 +109,18 @@ struct LiveSessionSearch {
         hiddenAttention = sessions.filter { $0.activityGroup == .needsYou }.count
             - rows.filter { $0.activityGroup == .needsYou }.count
         target = Self.singleTarget(rows)
+    }
+
+    func rows(in group: SessionActivityGroup) -> [PanelSession] {
+        rows.filter { $0.activityGroup == group }
+    }
+
+    /// The row an arrow key goes to, in the order Live draws them. It starts from the nearer end
+    /// and stops at the far one, the way a menu does.
+    func row(after id: String?, down: Bool) -> PanelSession? {
+        let drawn = SessionActivityGroup.allCases.flatMap(rows(in:))
+        guard let i = drawn.firstIndex(where: { $0.id == id }) else { return down ? drawn.first : drawn.last }
+        return drawn[min(max(i + (down ? 1 : -1), 0), drawn.count - 1)]
     }
 
     static func attentionTarget(in sessions: [PanelSession]) -> PanelSession? {

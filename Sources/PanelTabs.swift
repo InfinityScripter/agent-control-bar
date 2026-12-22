@@ -8,40 +8,27 @@ import SwiftUI
 
 struct PanelSessionsTab: View {
     @ObservedObject var store: PanelStore
-    private enum Shown { case live, claude, codex }
-    private let shown = State(initialValue: Shown.live)
+    @Environment(\.panelScroll) private var scroll
 
     var body: some View {
         let snapshot = store.snapshot
         VStack(spacing: 0) {
             if snapshot.offersClaudeHistory || snapshot.offersCodexHistory {
-                Picker("Session view", selection: selection) {
-                    Text("Live").tag(Shown.live)
-                    if snapshot.offersClaudeHistory { Text("Claude").tag(Shown.claude) }
-                    if snapshot.offersCodexHistory { Text("Codex").tag(Shown.codex) }
+                Picker("Session view", selection: $store.sessionView) {
+                    Text("Live").tag(PanelSessionView.live)
+                    if snapshot.offersClaudeHistory { Text("Claude").tag(PanelSessionView.claude) }
+                    if snapshot.offersCodexHistory { Text("Codex").tag(PanelSessionView.codex) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .padding(.top, 8)
             }
-            switch selection.wrappedValue {
+            switch store.sessionView {
             case .claude: PanelClaudeHistory(store: store)
             case .codex: PanelCodexHistory(store: store)
             case .live: liveSessions
             }
         }
-    }
-
-    /// The chosen view, or Live once Settings stops offering the chosen history — so the picker
-    /// never points at a segment it no longer draws.
-    private var selection: Binding<Shown> {
-        Binding(get: {
-            switch shown.wrappedValue {
-            case .claude where !store.snapshot.offersClaudeHistory: return .live
-            case .codex where !store.snapshot.offersCodexHistory: return .live
-            default: return shown.wrappedValue
-            }
-        }, set: { shown.wrappedValue = $0 })
     }
 
     private var liveSessions: some View {
@@ -64,7 +51,7 @@ struct PanelSessionsTab: View {
                     PanelHistoryMessage(text: "No matching live sessions.")
                 }
                 ForEach(SessionActivityGroup.allCases, id: \.self) { group in
-                    let rows = search.rows.filter { $0.activityGroup == group }
+                    let rows = search.rows(in: group)
                     if !rows.isEmpty {
                         sessionGroup(group, rows: rows)
                     }
@@ -72,6 +59,7 @@ struct PanelSessionsTab: View {
             }
             if store.snapshot.codexHooksBlocked { codexHooksBlock }
         }
+        .onReceive(store.highlight.keyMoves) { scroll?.scrollTo($0) }
     }
 
     private func liveSearchBar(_ search: LiveSessionSearch) -> some View {
@@ -246,6 +234,23 @@ struct PanelSessionsTab: View {
     }
 }
 
+/// A view of its own so that the highlight redraws this and not the row (PanelHighlight).
+private struct PanelRowBackground: View {
+    let id: String
+    let needsYou: Bool
+    @ObservedObject var highlight: PanelHighlight
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let picked = highlight.id == id
+        if needsYou {
+            Color(nsColor: StatusController.amber).opacity(picked ? 0.30 : 0.16)
+        } else {
+            picked ? PanelTheme.highlightFill(scheme) : .clear
+        }
+    }
+}
+
 struct PanelSessionRow: View {
     let session: PanelSession
     @ObservedObject var store: PanelStore
@@ -305,16 +310,36 @@ struct PanelSessionRow: View {
                 detailActions
             }
         }
-        .background(session.eff == "permission"
-            ? Color(nsColor: StatusController.amber).opacity(0.16) : .clear)
+        .background(PanelRowBackground(id: session.id, needsYou: session.eff == "permission",
+                                       highlight: store.highlight))
         .overlay(alignment: .leading) {
             if session.eff == "permission" {
                 Capsule().fill(Color(nsColor: StatusController.amber))
                     .frame(width: 3).padding(.vertical, 9)
             }
         }
+        .onContinuousHover { phase in
+            if case .active = phase { store.highlight.hover(session.id, inside: true) }
+            else { store.highlight.hover(session.id, inside: false) }
+        }
+        .contextMenu { menu }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rowAccessibilityLabel)
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        Button("Open") { store.openSession(session) }.disabled(!session.canOpen)
+        if let command = session.resumeCommand {
+            Button("Copy Resume Command") { store.copyToPasteboard(command) }
+        }
+        if !session.detail.cwd.isEmpty {
+            Divider()
+            Button("Copy Folder Path") { store.copyToPasteboard(session.detail.cwd) }
+            Button("Show Folder in Finder") { store.showInFinder(session) }
+        }
+        Divider()
+        Button("Remove from List") { store.dismissSession(session) }
     }
 
     private var titleLine: some View {

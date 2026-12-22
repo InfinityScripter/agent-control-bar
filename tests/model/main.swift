@@ -682,6 +682,20 @@ do {
           && LiveSessionSearch.attentionTarget(in: [unknown]) == nil
           && LiveSessionSearch.attentionTarget(in: [working]) == nil,
           "if the choice is missing, ambiguous or unavailable, Option-click shows the list")
+
+    check(all.row(after: nil, down: true) == question && all.row(after: question.id, down: true) == waiting
+          && all.row(after: waiting.id, down: true) == working && all.row(after: working.id, down: false) == waiting,
+          "the arrows follow the groups on screen, not the order the sessions came in")
+    check(all.row(after: nil, down: false) == working && all.row(after: working.id, down: true) == working
+          && all.row(after: question.id, down: false) == question,
+          "the arrows start from the nearer end and stop at the far one")
+    check(one.row(after: working.id, down: true) == question && none.row(after: nil, down: true) == nil,
+          "a row filtered out of the results is not a place to move on from")
+    check(PanelKey.match(keyCode: 125, modifiers: [.function, .numericPad], sideways: false) == .down
+          && PanelKey.match(keyCode: 123, modifiers: [], sideways: true) == .hideDetails
+          && PanelKey.match(keyCode: 123, modifiers: [], sideways: false) == nil
+          && PanelKey.match(keyCode: 125, modifiers: .command, sideways: true) == nil,
+          "the search field keeps left and right for its caret, and a shortcut is not an arrow")
 }
 
 // Which sessions the panel lists. Each rule answers a reported bug, and until now all of them

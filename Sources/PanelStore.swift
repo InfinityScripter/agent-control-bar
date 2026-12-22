@@ -18,10 +18,12 @@ final class PanelStore: ObservableObject {
     @Published private(set) var snapshot = PanelSnapshot()
     /// Which tab is showing. Held here rather than in the view so it survives the panel closing:
     /// someone who went to MCP to switch a server off expects to still be there next time.
-    @Published var tab: PanelTab = .sessions
-    @Published var liveQuery = ""
+    @Published var tab: PanelTab = .sessions { didSet { if tab != oldValue { highlight.clear() } } }
+    @Published var liveQuery = "" { didSet { highlight.clear() } }
     /// An explicit request for Live also resets the history picker and scroll position.
     @Published private(set) var liveRequest = 0
+    @Published var sessionView: PanelSessionView = .live { didSet { if sessionView != oldValue { highlight.clear() } } }
+    let highlight = PanelHighlight()
     /// The rows whose detail is expanded, by row id. Cleared when the panel closes.
     @Published var expanded: Set<String> = []
 
@@ -76,6 +78,9 @@ final class PanelStore: ObservableObject {
                       "codex": controller.petAtlas(of: "codex")].compactMapValues { $0 }
         let next = PanelSnapshot(controller, mcp: mcpCache, update: stagedUpdate(controller))
         if let selected = next.visibility.selectedTab(tab), selected != tab { tab = selected }
+        // Settings can stop offering the history the tab was left on.
+        if (sessionView == .claude && !next.offersClaudeHistory)
+            || (sessionView == .codex && !next.offersCodexHistory) { sessionView = .live }
         if next != snapshot { snapshot = next }
     }
 
@@ -121,11 +126,33 @@ final class PanelStore: ObservableObject {
         liveQuery = ""
         if showLive {
             tab = .sessions
+            sessionView = .live
             liveRequest += 1
         }
     }
 
     var liveSearch: LiveSessionSearch { LiveSessionSearch(snapshot.sessions, query: liveQuery) }
+
+    /// Runs one of the panel's keys. False when Live is not on screen or no row is highlighted,
+    /// and then the key goes on to whatever has the focus.
+    func perform(_ key: PanelKey) -> Bool {
+        guard tab == .sessions, sessionView == .live, snapshot.visibility.sessions else { return false }
+        let search = liveSearch
+        switch key {
+        case .up, .down:
+            guard let row = search.row(after: highlight.id, down: key == .down) else { return false }
+            highlight.moveByKey(to: row.id)
+            return true
+        case .open, .showDetails, .hideDetails:
+            guard let row = search.rows.first(where: { $0.id == highlight.id }) else { return false }
+            switch key {
+            case .showDetails: expanded.insert(row.id)
+            case .hideDetails: expanded.remove(row.id)
+            default: openSession(row)
+            }
+            return true
+        }
+    }
 
     /// The waiting-for-authorisation list is expandable like any row, so it uses the same set
     /// rather than a second piece of state with its own animation gate. No server can collide
@@ -217,9 +244,49 @@ final class PanelStore: ObservableObject {
     var resetCommand: String { controller?.networkVolumeResetCommand ?? "" }
     func copyResetCommand() { copyToPasteboard(resetCommand) }
 
+    func showInFinder(_ session: PanelSession) {
+        controller?.closePanel()
+        NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: session.detail.cwd)
+    }
+
     func copyToPasteboard(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+/// What the Sessions tab lists: the sessions running now, or one agent's history.
+enum PanelSessionView { case live, claude, codex }
+
+/// The Live row under the pointer or the arrow keys. An object of its own: only the rows'
+/// backgrounds watch it, so moving it does not lay the whole panel out again.
+final class PanelHighlight: ObservableObject {
+    @Published var id: String?
+    /// The row a key has just moved to, for the list to scroll to.
+    let keyMoves = PassthroughSubject<String, Never>()
+    /// Where the pointer stood when the keyboard last changed the list.
+    private var pointerAtKey: NSPoint?
+
+    func moveByKey(to id: String) {
+        self.id = id
+        pointerAtKey = NSEvent.mouseLocation
+        keyMoves.send(id)
+    }
+
+    func clear() {
+        id = nil
+        pointerAtKey = NSEvent.mouseLocation
+    }
+
+    /// The list moves under a pointer that stands still, and that is not a choice of a row.
+    func hover(_ id: String, inside: Bool) {
+        guard NSEvent.mouseLocation != pointerAtKey else { return }
+        pointerAtKey = nil
+        if inside {
+            if self.id != id { self.id = id }
+        } else if self.id == id {
+            self.id = nil
+        }
     }
 }
 

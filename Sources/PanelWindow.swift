@@ -121,7 +121,7 @@ extension StatusController {
         // keyboard — the switches would work and every shortcut would not.
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
-        startPanelDismissWatch()
+        startPanelWatch()
         if Motion.enabled, let layer = window.contentView?.layer {
             // It comes out of the status item it belongs to: the offset points back up at the
             // menu bar, so the panel grows downward into view.
@@ -144,7 +144,7 @@ extension StatusController {
 
     func closePanel() {
         quickOpenID = nil
-        stopPanelDismissWatch()
+        stopPanelWatch()
         panelClosedAt = Date().timeIntervalSince1970
         mcpSwitchRefusal = nil    // it explained a click made in the panel that is now gone
         guard let window = panelWindow else { return }
@@ -264,17 +264,35 @@ extension StatusController {
     /// delivered to our own windows, so clicks inside the panel are not mistaken for clicks past
     /// it. The status item's own click is a different case entirely and is handled in
     /// togglePanel() — it never reaches a monitor at all, because the status bar is ours too.
-    private func startPanelDismissWatch() {
-        stopPanelDismissWatch()
+    private func startPanelWatch() {
+        stopPanelWatch()
         panelClickMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
                 self?.closePanel()
             }
+        panelKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.panelKey(event) == true ? nil : event
+        }
     }
 
-    private func stopPanelDismissWatch() {
-        if let monitor = panelClickMonitor { NSEvent.removeMonitor(monitor) }
+    private func stopPanelWatch() {
+        for monitor in [panelClickMonitor, panelKeyMonitor] {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+        }
         panelClickMonitor = nil
+        panelKeyMonitor = nil
+    }
+
+    /// True when the key was the Live list's and has been acted on.
+    private func panelKey(_ event: NSEvent) -> Bool {
+        guard let window = panelWindow, event.window === window else { return false }
+        let field = window.firstResponder as? NSTextView
+        // An input method in mid-composition uses the arrows and Return itself.
+        guard field?.hasMarkedText() != true,
+              let key = PanelKey.match(keyCode: event.keyCode, modifiers: event.modifierFlags,
+                                       sideways: field == nil && !(window.firstResponder is NSControl))
+        else { return false }
+        return panelStore.perform(key)
     }
 
     // MARK: the text dump

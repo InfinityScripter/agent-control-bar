@@ -46,6 +46,11 @@ enum PanelTheme {
         scheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.92)
     }
 
+    /// The row under the pointer or the arrow keys.
+    static func highlightFill(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.075) : Color.black.opacity(0.055)
+    }
+
     static func track(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color.white.opacity(0.15) : Color.black.opacity(0.12)
     }

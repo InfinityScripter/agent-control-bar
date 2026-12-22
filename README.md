@@ -86,6 +86,8 @@ Click a row to bring its app forward. Supported T3 Code and Codex desktop sessio
 
 
 - In **Live**, press **⌘F** and type `codex checkout`. The words can match different fields, such as the agent and branch. **Return** opens the only match if the app knows its destination.
+- Or skip the mouse: **↑** and **↓** pick a session, **Return** opens it, **→** and **←** show and hide its details. **⌘1** and **⌘2** switch the tabs.
+- **Right-click** a session to copy its folder path, show the folder in Finder or remove the session from the list.
 - If a question is outside your results, click **Show all**. Opening the panel again also clears the Live search.
 - With the panel closed, **Option-click** the menu bar icon to jump to the only session waiting for you. If there are several, none or no known destination, you get the Live list. The Sessions tab must be enabled.
 
