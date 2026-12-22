@@ -3,6 +3,13 @@ import Cocoa
 // Which pets are on offer and the pictures decoded for them. The caches are stored properties in
 // main.swift, because an extension cannot declare them.
 
+/// One pet in the Settings pickers. The pictures are nil until they have been decoded.
+struct PetPreview {
+    let pet: Pet
+    var loop: PetLoop?
+    var icon: [NSImage]?
+}
+
 extension StatusController {
     // MARK: pets
     //
@@ -66,7 +73,6 @@ extension StatusController {
         petAtlasCache = [:]
         petIconCache = [:]
         for provider in barRenders.keys { barRenders[provider]?.cacheKey = "" }
-        barCompositeKey = ""
         barImageKey = ""
     }
 
@@ -84,15 +90,31 @@ extension StatusController {
             .first { FileManager.default.fileExists(atPath: $0) }
     }
 
-    /// Every pet with its frames, for the picker that shows them rather than naming them.
+    /// Every pet with its frames, for the pickers that show them rather than naming them.
     ///
     /// This is the one place that decodes more than the chosen pet, because showing the choice is
-    /// the whole point of it — so it is also the one place that has to give the memory back. The
-    /// pictures live exactly as long as the Settings window: `releasePetPreviews()` runs when that
-    /// window closes, leaving only the atlas the panel is drawing.
-    func petPreviews() -> [(pet: Pet, atlas: PetAtlas?)] {
-        if petPreviewCache.isEmpty {
-            petPreviewCache = petLibrary().map { ($0, PetAtlas($0)) }
+    /// the whole point of it. A decode takes about 20 ms, and with a gallery of pets the page used
+    /// to open late by all of them, so the pictures are made in the background and the cells fill
+    /// in when they are ready. The decoded sheets go with the loop that made them; the frames live
+    /// as long as the Settings window: `releasePetPreviews()` runs when that window closes.
+    func petPreviews() -> [PetPreview] {
+        let pets = petLibrary()
+        guard petPreviewCache.isEmpty, !pets.isEmpty else { return petPreviewCache }
+        petPreviewCache = pets.map { PetPreview(pet: $0) }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // The pets are shown at work rather than at rest: it is the liveliest thing each one
+            // does, so it is what tells them apart at a glance.
+            let drawn = pets.map {
+                PetPreview(pet: $0, loop: PetAtlas($0)?.loop(for: .running),
+                           icon: PetIconFrames($0)?.frames(for: .idle) ?? [])
+            }
+            DispatchQueue.main.async {
+                // The window may have closed, or been opened again over another library.
+                guard let self, self.petPreviewCache.map(\.pet.id) == pets.map(\.id) else { return }
+                self.petPreviewCache = drawn
+                self.iconPreviewCache = []
+                self.settingsStore.objectWillChange.send()
+            }
         }
         return petPreviewCache
     }
@@ -117,9 +139,9 @@ extension StatusController {
                  crabFrameSet.frames(for: .walking).indices.map {
                      crabIcon(color: colour, frame: $0, mood: .walking) }),
             ]
-            iconPreviewCache += petLibrary().compactMap { pet in
-                PetIconFrames(pet).map { (.pet(pet.id), pet.displayName, $0.frames(for: .idle)) }
-            }
+            // A pet with nothing drawn in it is not a choice; one still being decoded is.
+            iconPreviewCache += petPreviews().filter { $0.icon?.isEmpty != true }
+                .map { (.pet($0.pet.id), $0.pet.displayName, $0.icon ?? []) }
         }
         return iconPreviewCache
     }

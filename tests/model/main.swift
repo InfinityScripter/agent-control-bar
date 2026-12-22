@@ -625,13 +625,17 @@ check(SessionActivityGroup(state: "permission", asyncQuestion: false) == .needsY
       && SessionActivityGroup(state: "idle", asyncQuestion: false) == .idle,
       "the async question stays visible without claiming the agent is blocked")
 
+check(SessionFormat.clock(since: 100, now: 143.9) == "43s" && SessionFormat.clock(since: 100, now: 161) == "1m 1s"
+      && SessionFormat.clock(since: 100, now: 90) == "0s",
+      "a working row's clock counts whole seconds and never runs backwards")
+
 // Live uses only the rows that passed the panel's visibility rules.
 do {
     func liveRow(_ id: String, _ agent: Provider, _ name: String, _ state: String,
                  model: String = "model-123", question: Bool = false, canOpen: Bool = true) -> PanelSession {
         PanelSession(id: agent.id + ":" + id, sessionID: id, version: "v1", provider: agent.id,
                      name: name, branch: "fix/notifications", status: state, eff: state,
-                     asyncQuestion: question, elapsed: nil, pct: nil, assumed: false, tag: "CLI",
+                     asyncQuestion: question, startedAt: nil, pct: nil, assumed: false, tag: "CLI",
                      canOpen: canOpen, threadURL: nil, resumeCommand: nil,
                      detail: PanelSessionDetail(model: model, cwd: "/Projects/panel"),
                      modelService: .native(for: agent.id))
@@ -1313,7 +1317,7 @@ do {
     let symbol = NSImage(systemSymbolName: Provider.codex.glyph, accessibilityDescription: "Codex")!
     symbol.isTemplate = true
     let questionIcon = marked.markedIcon(symbol, fallback: false, permissionColor: .systemOrange)
-    check(questionIcon !== symbol && questionIcon.accessibilityDescription?.contains("Вопрос") == true,
+    check(questionIcon !== symbol && questionIcon.accessibilityDescription?.contains("Question") == true,
           "the async marker draws and names a quiet question mark beside the Codex icon")
     let blank = NSImage(size: NSSize(width: 18, height: 18))
     blank.isTemplate = true
@@ -1424,7 +1428,7 @@ do {
           "a real blocking request keeps permission priority over the separate async notice")
     check(permissionBar.badge && permissionBar.signature != marked.signature
           && permissionBar.markedIcon(symbol, fallback: false, permissionColor: .systemOrange)
-                .accessibilityDescription?.contains("Вопрос") != true,
+                .accessibilityDescription?.contains("Question") != true,
           "permission changes the cache and replaces the quiet question marker")
     try! (start + "\n" + askedLine + "\n" + codexEvent(ts: now + 2, "task_complete",
             turn: "notice-turn", error: ["message": "synthetic failure"]))
@@ -3301,25 +3305,10 @@ check(v2.frames(for: .idle).allSatisfy { $0.duration > 0 },
       "every frame is held for some time, or the animation never advances")
 check(v2.frames(for: .idle).last!.duration > v2.frames(for: .idle)[1].duration,
       "the last frame rests longer than the middle of the loop")
-// The panel wakes ten times a second; a duration that is not a whole number of those ticks is
-// shown for a length nobody chose, rounded one way or the other by where the loop happens to sit.
+// The menu bar's copy of a loop is written out ten pictures a second (PetIconFrames); a duration
+// that is not a whole number of those ticks is shown for a length nobody chose.
 check(v2.frames(for: .idle).allSatisfy { (($0.duration * 10).rounded() - $0.duration * 10).magnitude < 0.0001 },
-      "and every duration is a whole number of panel ticks")
-
-// Idle is five frames at 0.4 and a last one at 0.6, which is 2.6 seconds all told.
-let idleLoop = PetLoop(images: [], durations: v2.frames(for: .idle).map(\.duration))
-check(idleLoop.index(at: 0) == 0, "a loop starts on its first frame")
-check(idleLoop.index(at: 0.3) == 0, "and stays there for as long as the frame is held")
-check(idleLoop.index(at: 0.5) == 1, "then moves on")
-check(idleLoop.index(at: 2.5) == 5, "the last frame is reached")
-check(idleLoop.index(at: 2.7) == 0, "and the loop starts over")
-// -3 seconds is 2.2 seconds into the loop two cycles earlier, and must name that same frame —
-// asserting a particular number here instead would pin the test to the current timings rather
-// than to the property, which is that the clock wraps in both directions.
-check(idleLoop.index(at: -3) == idleLoop.index(at: -3 + 2.6 * 2),
-      "a clock reading before the start wraps rather than indexing off the end")
-check(PetLoop(images: [], durations: []).index(at: 3) == 0,
-      "an empty loop never indexes out of bounds")
+      "and every duration is a whole number of ticks")
 
 check(PetRow.forSessionState("permission") == .waiting, "a session that needs you is waiting")
 check(PetRow.forSessionState("permission", provider: "codex") == .waving,
@@ -3632,14 +3621,6 @@ if let barFrames {
     }, "one stat() dates a file exactly as FileManager does")
     check(FileStamp(stampDir + "no-such-file") == nil, "and a missing file has no stamp")
     try? FileManager.default.removeItem(atPath: stampDir)
-
-    // Every tick of one hold is the same picture, and the bar writes a picture once.
-    let held = (0..<idle.count).map { PetIconFrames.holdStart($0, in: idle) }
-    check(Set(held).count == PetFormat.v2.frames(for: .idle).count && Set(held).count < idle.count,
-          "a held frame is one frame to the bar, however many ticks it lasts")
-    check(held.enumerated().allSatisfy { idle[$0.element] === idle[$0.offset] } && held[0] == 0
-          && PetIconFrames.holdStart(idle.count, in: idle) == 0 && PetIconFrames.holdStart(3, in: []) == 0,
-          "and it is the picture that tick shows; past the end wraps, an empty loop is frame 0")
 
     // A trim is two numbers — where the art starts and how tall it is — and getting the first one
     // upside down still produces a picture of the right size, with the animal half out of frame.
@@ -4592,13 +4573,11 @@ do {
     var firstMotion = MenuBarMotion(), secondMotion = MenuBarMotion()
     firstMotion.update(key: "claude:walking", fps: 4, now: 100)
     secondMotion.update(key: "codex:running", fps: 10, now: 100)
-    check(firstMotion.frame(at: 101, count: 12) == 4 && secondMotion.frame(at: 101, count: 12) == 10,
-          "one shared timer samples each provider at its own frame rate")
     firstMotion.update(key: "claude:sleeping", fps: 2, now: 101)
-    check(firstMotion.frame(at: 101, count: 12) == 0 && secondMotion.frame(at: 101, count: 12) == 10,
+    check(firstMotion.elapsed(at: 101) == 0 && secondMotion.elapsed(at: 101) == 1,
           "changing Claude's mood restarts only Claude's animation")
     secondMotion.update(key: "codex:running", fps: 20, now: 101)
-    check(secondMotion.frame(at: 101, count: 12) == 10 && secondMotion.frame(at: 101.125, count: 12) == 0,
+    check(secondMotion.elapsed(at: 101) == 0.5 && secondMotion.elapsed(at: 101.125) == 0.625,
           "tempo changes preserve animation progress rather than restarting the provider")
     let left = NSImage(size: NSSize(width: 28, height: 18)), right = NSImage(size: NSSize(width: 28, height: 18))
     left.isTemplate = true; right.isTemplate = true

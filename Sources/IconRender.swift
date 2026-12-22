@@ -1,10 +1,11 @@
 import Cocoa
 
-// The status item itself: title, animation timer, frame cache and the three icon styles.
+// The status item itself: its picture, the pages of its moving icons and the three icon styles.
 extension StatusController {
     // MARK: render
 
     func renderMenuBar(now: Double) {
+        guard let button = statusItem.button else { return }
         let display = agentDisplay
         let agents = MenuBarAgent.shown(display, board: board, claude: limits?.set,
                                        claudeStatus: limitsStatus, oauthLimits: oauthLimits,
@@ -13,22 +14,17 @@ extension StatusController {
         // rather than turning into the icon-only glyph between Cursor's turns.
         let ring = menuBarAppearance == .workingCount && !(agents.isEmpty && display.barProviders.isEmpty)
         if agents.isEmpty || ring {
-            animTimer?.invalidate()
-            animTimer = nil
-            barTimerFPS = 0
             barOrder = []
             // The loop below never runs on this path; a slot that left mid-work keeps no width.
             for id in barRenders.keys { barRenders[id]?.textColumn = 0 }
             let count = agents.reduce(0) { $0 + $1.working }
             let key = (ring ? "count|\(count)" : "icon-only") + "|sessions:\(panelVisibility.sessions)"
-            if barImageKey != key, let button = statusItem.button {
+            if barImageKey != key {
                 let image = ring
                     ? MenuBarImage.workingCount(count)
                     : NSImage(systemSymbolName: "command.square", accessibilityDescription: "Open session panel")
-                button.contentTintColor = nil
-                button.imagePosition = .imageOnly
-                button.attributedTitle = NSAttributedString(string: "")
-                button.image = image
+                barOverlay.show([], imageSize: .zero)
+                setMenuBarImage(button, image)
                 setMenuBarHelp(button, description: image?.accessibilityDescription ?? "Open session panel")
                 barImageKey = key
             }
@@ -37,6 +33,9 @@ extension StatusController {
         barOrder = agents.map(\.provider.id)
         // A provider taken out of the bar mid-work would come back with the width it had then.
         for id in barRenders.keys where !barOrder.contains(id) { barRenders[id]?.textColumn = 0 }
+        let scale = button.window?.backingScaleFactor ?? 2
+        var blocks: [MenuBarImage.Block] = [], keys: [String] = [], descriptions: [String] = []
+        var tempos: [Double] = []
         for agent in agents {
             let provider = agent.provider.id
             var render = barRenders[provider] ?? BarRender(agent: agent)
@@ -58,113 +57,108 @@ extension StatusController {
             render.ticks = ticks
             render.color = chosen == .crab && agent.mood.keepsColorInSystem ? brand : iconColor
             render.animate = agent.animates(chosen)
+            let fps: Double, frameCount: Int
             switch chosen {
-            case .web: render.fps = spriteFPS; render.frameCount = max(1, frames.count)
-            case .code: render.fps = Double(codeGlyphs.count * codeSub) / codeCycle; render.frameCount = codeGlyphs.count * codeSub
-            case .crab: render.fps = agent.mood.framesPerSecond(working: agent.working)
-                render.frameCount = max(1, crabFrameSet.frames(for: agent.mood).count)
-            case .pet: render.fps = PetIconFrames.fps; render.frameCount = max(1, ticks?.count ?? 1)
-            case nil: render.fps = 1; render.frameCount = 1
+            case .web: fps = spriteFPS; frameCount = frames.count
+            case .code: fps = Double(codeGlyphs.count * codeSub) / codeCycle; frameCount = codeGlyphs.count * codeSub
+            case .crab: fps = agent.mood.framesPerSecond(working: agent.working)
+                frameCount = crabFrameSet.frames(for: agent.mood).count
+            case .pet: fps = PetIconFrames.fps; frameCount = ticks?.count ?? 1
+            case nil: fps = 1; frameCount = 1
             }
             let variant = chosen?.isPet == true ? String(petRow.rawValue)
                                                : (chosen?.variant(mood: agent.mood) ?? "")
             let motionKey = (chosen?.raw ?? provider) + "|" + variant
                 + (render.animate ? "|animated" : "|still")
-            render.motion.update(key: motionKey, fps: render.fps, now: now)
-            render.label = agent.lead.map { isActiveState($0.eff) ? statusText($0, eff: $0.eff) : "" } ?? ""
+            render.motion.update(key: motionKey, fps: fps, now: now)
             let marker = agent.markerColor(fallback: chosen == nil, permissionColor: Self.amber)
             let cacheKey = [motionKey, marker.map { "\($0)" } ?? "", render.color.map { "\($0)" } ?? "template",
-                            agent.signature, NSApp.effectiveAppearance.name.rawValue].joined(separator: "|")
-            if render.cacheKey != cacheKey { render.cacheKey = cacheKey; render.frames = [:] }
-            barRenders[provider] = render
-        }
-        let rate = barOrder.compactMap { barRenders[$0] }.filter(\.animate).map(\.fps).max() ?? 0
-        if barTimerFPS != rate {
-            animTimer?.invalidate(); animTimer = nil
-            barTimerFPS = rate
-            if rate > 0 {
-                let timer = Timer(timeInterval: 1 / rate, repeats: true) { [weak self] _ in self?.animStep() }
-                RunLoop.main.add(timer, forMode: .common)
-                animTimer = timer
+                            agent.signature, button.effectiveAppearance.name.rawValue, "\(scale)"].joined(separator: "|")
+            if render.cacheKey != cacheKey {
+                render.cacheKey = cacheKey
+                render.still = blockImage(render, frame: 0)
+                render.frames = []
+                // Pages carry their ink, so they need the bar's colour now. The button's appearance
+                // holds it outside a draw: a light system with a dark bar reads VibrantDark. AppKit
+                // changes it only while it draws the item for each display.
+                for frame in 0..<(render.animate && frameCount > 1 ? frameCount : 0) {
+                    // A pet holds one picture for several ticks: the same pixels, not drawn again.
+                    if let ticks, let last = render.frames.last, ticks[frame] === ticks[frame - 1] {
+                        render.frames.append(last)
+                    } else if let page = blockImage(render, frame: frame)
+                        .bitmap(scale: scale, appearance: button.effectiveAppearance) {
+                        render.frames.append(page)
+                    }
+                }
             }
+            let label = agent.lead.map { isActiveState($0.eff) ? statusText($0, eff: $0.eff) : "" } ?? ""
+            let timer = agent.timer(show: showTimer, now: now)
+            render.textColumn = MenuBarImage.textColumn(
+                label: label, timer: timer,
+                working: isWorkingState(agent.lead?.eff ?? ""), previous: render.textColumn)
+            barRenders[provider] = render
+            blocks.append(.init(image: render.still, label: label, timer: timer, textWidth: render.textColumn,
+                                playing: !render.frames.isEmpty))
+            keys.append(cacheKey + "|" + label + "|" + timer + "|\(render.textColumn)")
+            tempos.append(fps)
+            descriptions.append(blockDescription(agent))
         }
-        renderMenuBarFrame(now: now)
+        let boxes = MenuBarImage.iconBoxes(blocks)
+        let key = keys.joined(separator: ";")
+        let image = barImageKey == key ? nil : MenuBarImage.compose(blocks)
+        if let image { setMenuBarImage(button, image); barImageKey = key }
+        barOverlay.show(barOrder.indices.compactMap { i in
+            guard let render = barRenders[barOrder[i]], !render.frames.isEmpty else { return nil }
+            return .init(provider: barOrder[i], key: render.cacheKey + "|\(tempos[i])", box: boxes[i],
+                         still: render.still, frames: render.frames, fps: tempos[i],
+                         elapsed: render.motion.elapsed(at: now))
+        }, imageSize: button.image?.size ?? .zero)
+        setMenuBarHelp(button, description: descriptions.joined(separator: "\n"))
     }
 
-    func animStep() { renderMenuBarFrame(now: Date().timeIntervalSince1970) }
+    private func setMenuBarImage(_ button: NSStatusBarButton, _ image: NSImage?) {
+        button.contentTintColor = nil
+        button.imagePosition = .imageOnly
+        button.attributedTitle = NSAttributedString(string: "")
+        button.image = image
+    }
 
-    func renderMenuBarFrame(now: Double) {
-        guard !barOrder.isEmpty, let button = statusItem.button else { return }
-        var blocks: [MenuBarImage.Block] = []
-        var keys: [String] = [], frames: [String] = [], descriptions: [String] = []
-        for provider in barOrder {
-            guard var render = barRenders[provider] else { continue }
-            var frame = render.animate ? render.motion.frame(at: now, count: render.frameCount) : 0
-            if let ticks = render.ticks { frame = PetIconFrames.holdStart(frame, in: ticks) }
-            let image: NSImage
-            if let cached = render.frames[frame] { image = cached }
-            else {
-                let icon = iconImage(provider: render.agent.provider, icon: render.icon, mood: render.agent.mood, ticks: render.ticks,
-                                     color: render.color, frame: frame, animate: render.animate)
-                let badged = render.agent.markedIcon(icon, fallback: render.icon == nil, permissionColor: Self.amber)
-                let size = NSSize(width: Gauge.iconMaxW, height: 18)
-                let fixed = NSImage(size: size, flipped: false) { _ in
-                    let width = min(size.width, badged.size.width)
-                    badged.draw(in: NSRect(x: (size.width - width) / 2, y: 0, width: width, height: 18),
-                                from: .zero, operation: .sourceOver, fraction: 1)
-                    return true
-                }
-                fixed.isTemplate = badged.isTemplate
-                let gauged = render.agent.gauge.image(icon: fixed)
-                image = render.agent.signedOut ? signedOutIcon(gauged, bars: !render.agent.gauge.isEmpty) : gauged
-                render.frames[frame] = image
-                barRenders[provider] = render
-            }
-            let timer = render.agent.timer(show: showTimer, now: now)
-            let column = MenuBarImage.textColumn(
-                label: render.label, timer: timer,
-                working: isWorkingState(render.agent.lead?.eff ?? ""), previous: render.textColumn)
-            if column != render.textColumn {
-                render.textColumn = column
-                barRenders[provider] = render
-            }
-            blocks.append(.init(image: image, label: render.label, timer: timer, textWidth: column))
-            keys.append(render.cacheKey + "|" + render.label + "|" + timer + "|\(column)")
-            frames.append(String(frame))
-            let session = render.agent.lead
-            var title = render.agent.provider.title
-            if let session, session.modelService != .native(for: provider) {
-                title = "\(session.modelService.title) via \(title)"
-            }
-            var description = "\(title): \(session?.eff ?? "idle")"
-            if let session { description += ", " + sessionMenuLine(session) }
-            if render.agent.questionMarker { description += ", Вопрос. " + Session.asyncQuestionHint }
-            let gauge = render.agent.gauge
-            if render.agent.signedOut {
-                // Appended, not substituted: replacing the line dropped what the session is doing
-                // for as long as the account stayed signed out.
-                description += ". " + LimitsStatus.menuBarTip
-            } else if !gauge.isEmpty {
-                description += render.agent.reserve ? ", Reserve: " : ", limits: "
-                description += gauge.rows.map { "\(Gauge.spoken($0.0)) \(Gauge.leftPercent($0.1))% left" }.joined(separator: ", ")
-            }
-            descriptions.append(description)
+    /// One provider's icon with its badge, limit bars and signed-out mark, at one frame of the loop.
+    private func blockImage(_ render: BarRender, frame: Int) -> NSImage {
+        let icon = iconImage(provider: render.agent.provider, icon: render.icon, mood: render.agent.mood,
+                             ticks: render.ticks, color: render.color, frame: frame, animate: render.animate)
+        let badged = render.agent.markedIcon(icon, fallback: render.icon == nil, permissionColor: Self.amber)
+        let size = NSSize(width: Gauge.iconMaxW, height: 18)
+        let fixed = NSImage(size: size, flipped: false) { _ in
+            let width = min(size.width, badged.size.width)
+            badged.draw(in: NSRect(x: (size.width - width) / 2, y: 0, width: width, height: 18),
+                        from: .zero, operation: .sourceOver, fraction: 1)
+            return true
         }
-        let key = keys.joined(separator: ";")
-        if barCompositeKey != key { barCompositeKey = key; barCompositeFrames = [:] }
-        let frameKey = frames.joined(separator: ":")
-        let imageKey = key + "|" + frameKey
-        if barImageKey != imageKey {
-            let image = barCompositeFrames[frameKey] ?? MenuBarImage.compose(blocks)
-            if barCompositeFrames.count >= 128 { barCompositeFrames = [:] }
-            barCompositeFrames[frameKey] = image
-            button.contentTintColor = nil
-            button.imagePosition = .imageOnly
-            button.attributedTitle = NSAttributedString(string: "")
-            button.image = image
-            barImageKey = imageKey
+        fixed.isTemplate = badged.isTemplate
+        let gauged = render.agent.gauge.image(icon: fixed)
+        return render.agent.signedOut ? signedOutIcon(gauged, bars: !render.agent.gauge.isEmpty) : gauged
+    }
+
+    /// The block in words, for the tooltip and VoiceOver.
+    private func blockDescription(_ agent: MenuBarAgent) -> String {
+        let session = agent.lead
+        var title = agent.provider.title
+        if let session, session.modelService != .native(for: agent.provider.id) {
+            title = "\(session.modelService.title) via \(title)"
         }
-        setMenuBarHelp(button, description: descriptions.joined(separator: "\n"))
+        var description = "\(title): \(session?.eff ?? "idle")"
+        if let session { description += ", " + sessionMenuLine(session) }
+        if agent.questionMarker { description += ", Question. " + Session.asyncQuestionHint }
+        if agent.signedOut {
+            // Appended, not substituted: replacing the line dropped what the session is doing
+            // for as long as the account stayed signed out.
+            description += ". " + LimitsStatus.menuBarTip
+        } else if !agent.gauge.isEmpty {
+            description += agent.reserve ? ", Reserve: " : ", limits: "
+            description += agent.gauge.rows.map { "\(Gauge.spoken($0.0)) \(Gauge.leftPercent($0.1))% left" }.joined(separator: ", ")
+        }
+        return description
     }
 
     private func setMenuBarHelp(_ button: NSStatusBarButton, description: String) {

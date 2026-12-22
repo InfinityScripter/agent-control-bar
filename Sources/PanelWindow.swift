@@ -129,6 +129,19 @@ extension StatusController {
         }
     }
 
+    /// Builds the panel before the first click on the icon. SwiftUI's first layout and the pet
+    /// sheets took 400 ms of that click, and an open after that takes about 20.
+    func preparePanel() {
+        guard panelWindow == nil else { return }
+        panelStore.refresh()
+        let window = makePanelWindow()
+        window.contentView?.layoutSubtreeIfNeeded()
+        // Parked like a closed panel, so it does no work until it is opened.
+        window.parkedContent = window.contentViewController
+        window.contentViewController = nil
+        panelWindow = window
+    }
+
     func closePanel() {
         quickOpenID = nil
         stopPanelDismissWatch()

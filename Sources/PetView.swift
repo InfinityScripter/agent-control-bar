@@ -1,15 +1,7 @@
 import SwiftUI
 
-/// A pet beside a session row, playing the animation that session's state asks for.
-///
-/// Motion.swift sets the rule this view is the exception to: the panel commits an animation once
-/// and lets the render server interpolate it, so the process does no work per frame. A sprite
-/// animation is per-frame work by definition — there is no way to interpolate between two drawings
-/// of a crab. The exception is paid for as narrowly as it can be. TimelineView schedules redraws
-/// only while the view is on screen, which for a menu bar panel means only while it is open; the
-/// schedule is anchored to a fixed instant rather than to "now", so every row on screen ticks
-/// together instead of each waking the main thread on its own phase; the rate is the slowest one
-/// the art needs; and switching motion off (or the system's Reduce Motion) drops the schedule and
+/// A pet beside a session row, playing the animation that session's state asks for. The render
+/// server turns the pages (FlipBook.swift); switching motion off, or the system's Reduce Motion,
 /// leaves a still pet rather than an empty gap.
 struct PetView: View {
     let atlas: PetAtlas
@@ -17,82 +9,33 @@ struct PetView: View {
     let state: String
     var provider = Provider.claude.id
 
-    /// Ten ticks a second. Every frame duration in PetRow.timing is a multiple of it, so this is
-    /// the slowest schedule that still shows each frame for exactly as long as it asks for.
-    private static let tick = 0.1
-
     /// The height of the CELL, not of the visible animal. Our own crab fills about half of its
     /// cell's height — it is a wide, short thing in a portrait cell — so a figure that reads at a
-    /// glance needs a cell about twice as tall as the pixels you end up seeing. A session row asks
-    /// for the default; the picker in Settings asks for a larger one, because there the animal is
-    /// the thing being chosen rather than a marker beside a name.
-    var height: CGFloat = 32
-
-    private var loop: PetLoop { atlas.loop(for: PetRow.forSessionState(state, provider: provider)) }
+    /// glance needs a cell about twice as tall as the pixels you end up seeing.
+    private static let height: CGFloat = 32
 
     var body: some View {
-        if Motion.moves {
-            // Anchored at the reference date, not at .now: .now is read when the body runs, so
-            // every row would get its own phase and the panel would wake the main thread once per
-            // row per tick instead of once per tick.
-            TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: Self.tick)) {
-                sprite(at: $0.date.timeIntervalSinceReferenceDate)
-            }
-        } else {
-            sprite(at: 0)
-        }
-    }
-
-    private func sprite(at seconds: Double) -> some View {
-        let loop = self.loop
+        let loop = atlas.loop(for: PetRow.forSessionState(state, provider: provider))
         let cell = atlas.pet.format
-        let frame = !Motion.moves && state == "permission" && provider == Provider.codex.id
-            ? loop.images.count / 2 : loop.index(at: seconds)
-        return Group {
-            if !loop.images.isEmpty {
-                // .none: the art is pixels drawn at a size, and smoothing them turns a crab into
-                // a smudge at the sizes a row has room for.
-                Image(nsImage: loop.images[frame])
-                    .interpolation(.none).resizable().scaledToFit()
-            }
-        }
-        .frame(width: height * CGFloat(cell.cellWidth) / CGFloat(cell.cellHeight),
-               height: height)
+        // Codex's attention gesture starts from rest, so its still is the middle of the wave.
+        let still = state == "permission" && provider == Provider.codex.id ? loop.images.count / 2 : 0
+        Sprite(frames: loop.images, durations: loop.durations, still: still)
+            .frame(width: Self.height * CGFloat(cell.cellWidth) / CGFloat(cell.cellHeight), height: Self.height)
     }
 }
 
-/// A list of pictures played at a fixed tick, which is how everything the menu bar draws is
-/// handed around: the durations were spent when the frames were built, so what is left is one
-/// picture per tenth of a second and an index into it.
-///
-/// The same exception to Motion.swift that PetView is, for the same reason, with the same escape:
-/// switching motion off leaves the first frame rather than an empty space.
-struct TickedFrames: View {
+/// A loop where motion is allowed, one picture of it where it is not.
+struct Sprite: View {
     let frames: [NSImage]
-    let height: CGFloat
+    let durations: [Double]
+    var still = 0
 
     var body: some View {
         if Motion.moves, frames.count > 1 {
-            TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0),
-                                   by: 1 / PetIconFrames.fps)) {
-                picture(at: $0.date.timeIntervalSinceReferenceDate)
-            }
-        } else {
-            picture(at: 0)
+            FlipBookView(frames: frames, durations: durations)
+        } else if frames.indices.contains(still) {
+            Image(nsImage: frames[still]).interpolation(.none).resizable().scaledToFit()
         }
-    }
-
-    private func picture(at seconds: Double) -> some View {
-        let step = Int((seconds * PetIconFrames.fps).rounded(.down))
-        let frame = frames.isEmpty ? nil : frames[((step % frames.count) + frames.count) % frames.count]
-        return Group {
-            if let frame {
-                // .none for the same reason the panel's pets use it: these are pixels drawn at a
-                // size, and smoothing them turns a small animal into a smudge.
-                Image(nsImage: frame).interpolation(.none).resizable().scaledToFit()
-            }
-        }
-        .frame(height: height)
     }
 }
 
@@ -152,8 +95,6 @@ struct PetPicker: View {
 
     var body: some View {
         LazyVGrid(columns: pickerColumns, alignment: .leading, spacing: 6) {
-            // The pets are shown at work rather than at rest: it is the liveliest thing each one
-            // does, so it is what tells them apart at a glance.
             PickerCell(name: "Default", picked: selection.wrappedValue.isEmpty, role: role,
                        choose: { selection.wrappedValue = "" }) {
                 ProviderHeaderMark(provider: provider.id, size: 18)
@@ -162,9 +103,8 @@ struct PetPicker: View {
                 PickerCell(name: entry.pet.displayName,
                            picked: selection.wrappedValue == entry.pet.id, role: role,
                            choose: { selection.wrappedValue = entry.pet.id }) {
-                    if let atlas = entry.atlas {
-                        PetView(atlas: atlas, state: "thinking", height: 44)
-                    }
+                    Sprite(frames: entry.loop?.images ?? [], durations: entry.loop?.durations ?? [])
+                        .frame(height: 44)
                 }
             }
         }
@@ -187,7 +127,9 @@ struct MenuBarIconPicker: View {
                 PickerCell(name: choice.name, picked: store.animStyle.wrappedValue == choice.icon,
                            role: Self.role,
                            choose: { store.animStyle.wrappedValue = choice.icon }) {
-                    TickedFrames(frames: choice.frames, height: 18)
+                    Sprite(frames: choice.frames,
+                           durations: Array(repeating: 1 / PetIconFrames.fps, count: choice.frames.count))
+                        .frame(height: 18)
                 }
             }
         }

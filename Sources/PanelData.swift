@@ -40,7 +40,7 @@ extension StatusController {
             status: panelStatus(s, eff: eff),
             eff: eff,
             asyncQuestion: s.asyncQuestion,
-            elapsed: working ? elapsed(max(0, (now - s.startedAt).clampedInt)) : nil,
+            startedAt: working ? s.startedAt : nil,
             pct: s.pct,
             assumed: s.assumed,
             tag: SessionFormat.surfaceTag(s),

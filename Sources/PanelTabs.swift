@@ -362,7 +362,7 @@ struct PanelSessionRow: View {
                     if sessionOnly { Spacer(minLength: 6) }
                     else { Text(" · ").layoutPriority(1) }
                 }
-                Text(session.progressText).monospacedDigit().layoutPriority(1)
+                progress.monospacedDigit().layoutPriority(1)
             }
             .font(.system(size: 11, weight: session.eff == "permission" ? .semibold : .regular))
             .foregroundStyle(session.eff == "permission" ? Color.primary : Color.primary.opacity(0.78))
@@ -370,6 +370,17 @@ struct PanelSessionRow: View {
             if let service = session.serviceLabel {
                 PanelTag(text: service).fixedSize()
             }
+        }
+    }
+
+    @ViewBuilder
+    private var progress: some View {
+        if let start = session.startedAt {
+            TimelineView(.periodic(from: Date(timeIntervalSince1970: start), by: 1)) {
+                Text(session.progressText(at: $0.date))
+            }
+        } else {
+            Text(session.progressText())
         }
     }
 

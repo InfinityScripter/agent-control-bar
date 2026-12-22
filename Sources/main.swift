@@ -80,7 +80,6 @@ final class StatusController: NSObject, NSWindowDelegate {
     }
 
     var pollTimer: Timer?
-    var animTimer: Timer?
     /// Kept between opens rather than rebuilt: it holds the sidebar's selection and whatever size
     /// the window was dragged to.
     var settingsWindow: NSWindow?
@@ -113,20 +112,18 @@ final class StatusController: NSObject, NSWindowDelegate {
         var ticks: [NSImage]? = nil
         var color: NSColor? = nil
         var animate = false
-        var fps: Double = 1
-        var frameCount = 1
         var motion = MenuBarMotion()
         var label = ""
         var textColumn: CGFloat = 0
         var cacheKey = ""
-        var frames: [Int: NSImage] = [:]
+        /// The block at rest, and every picture of its loop when it moves.
+        var still = NSImage()
+        var frames: [CGImage] = []
     }
     var barRenders: [String: BarRender] = [:]
     var barOrder: [String] = []
-    var barTimerFPS: Double = 0
-    var barCompositeKey = ""
-    var barCompositeFrames: [String: NSImage] = [:]
     var barImageKey = ""
+    let barOverlay = StatusIconOverlay()
 
     /// Whether the app may quit on its own yet; see checkLifecycle().
     var idleQuit = IdleQuit(launchedAt: Date(),
@@ -286,7 +283,7 @@ final class StatusController: NSObject, NSWindowDelegate {
     static let codexDefaultPet = "codex"
     var petLibraryCache: [Pet]?
     var petAtlasCache: [String: PetAtlas?] = [:]
-    var petPreviewCache: [(pet: Pet, atlas: PetAtlas?)] = []
+    var petPreviewCache: [PetPreview] = []
     var iconPreviewCache: [(icon: MenuBarIcon, name: String, frames: [NSImage])] = []
     var petIconCache: [String: PetIconFrames?] = [:]
     var panelVisibility = PanelVisibility()
@@ -446,11 +443,18 @@ final class StatusController: NSObject, NSWindowDelegate {
         // reach us — see PanelWindow.swift for why it is not an NSMenu any more.
         statusItem.button?.target = self
         statusItem.button?.action = #selector(togglePanel)
+        if let button = statusItem.button {
+            barOverlay.frame = button.bounds
+            barOverlay.autoresizingMask = [.width, .height]
+            button.addSubview(barOverlay)
+        }
         renderMenuBar(now: Date().timeIntervalSince1970)
         let t = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         pollTimer = t
         observeDesktopApp()
+        // Once the launch itself has settled.
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in self?.preparePanel() }
         // Rebuilding the MCP picture is expensive (`claude mcp list` plus a tools/list round trip
         // per server) so it gets its own slow timer rather than riding the 0.4s render tick.
         Timer.scheduledTimer(withTimeInterval: Self.mcpRefreshInterval, repeats: true) {

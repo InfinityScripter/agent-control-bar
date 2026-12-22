@@ -8,8 +8,8 @@ import CryptoKit
 // fixture the node suite writes for the model checks.
 
 struct Session {
-    static let asyncQuestionHint: String = "Codex задал необязательный вопрос в текущем запросе. Работа может продолжаться. "
-        + "Крестик и Skip закрывают карточку только в Codex; пометка исчезнет после ответов или окончания запроса."
+    static let asyncQuestionHint: String = "Codex asked an optional question in this turn. It can keep working without an answer. "
+        + "Closing or skipping the card happens in Codex only; the mark goes away once you answer or the turn ends."
 
     var id: String, state: String, label: String, project: String, transcript: String
     var cwd: String         // session working directory; "" on pre-upgrade files

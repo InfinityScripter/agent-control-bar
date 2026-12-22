@@ -7,6 +7,26 @@ Entries up to and including 0.4.3 belong to
 [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar), the project this was forked
 from, and are kept so the history reads continuously.
 
+## [Unreleased]
+
+### Changed
+- Animated icons in the menu bar cost almost nothing now. With agents working, the app takes
+  about 1% of a core instead of 8–15%, and 0.15% instead of 1.3% while everything rests. On a
+  second display the inactive menu bar shows the icon standing still.
+- The first click on the menu bar icon opens the panel at once. It used to take about 0.4 s
+  after a launch.
+- The clock on a working session ticks evenly, once a second.
+- **Settings › Icons & Pets** opens without waiting for every pet to be decoded.
+
+### Fixed
+- A prompt or a finished turn shows in the menu bar right away. In a large repository it
+  waited for `git status`, up to 1.5 s.
+- The **MCP** tab refreshes while it is open when a Codex server changes.
+- The optional-question mark of Codex sessions is in English like the rest of the app.
+- Clicking a Claude desktop session no longer holds the menu bar while its record is looked up,
+  and a terminal that has stopped answering holds it for 2 seconds at most.
+- Changing the icon colour in **Settings** recolours the icons in the picker too.
+
 ## [0.34.1] - 2026-12-21
 
 ### Changed
