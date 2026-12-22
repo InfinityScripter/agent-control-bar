@@ -102,6 +102,45 @@ struct PanelMaterial: NSViewRepresentable {
 
 // MARK: - building blocks
 
+/// The raised pill under the chosen tab. One for the whole bar rather than one per tab, so it
+/// slides to the next choice: every tab names its frame in `bar`, and the pill takes the frame
+/// of `chosen`.
+struct PanelPill<ID: Hashable>: View {
+    let chosen: ID
+    let bar: Namespace.ID
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(PanelTheme.raisedFill(scheme))
+            .shadow(color: .black.opacity(0.10), radius: 1, y: 1)
+            .matchedGeometryEffect(id: chosen, in: bar, isSource: false)
+            .animation(Motion.moves ? Motion.easeOut(0.18) : nil, value: chosen)
+    }
+}
+
+/// A button that copies something and says so: its label is drawn as copied for a moment.
+struct PanelCopyButton<Content: View>: View {
+    let copy: () -> Void
+    @ViewBuilder let label: (Bool) -> Content
+    // Not the State attribute: see PanelEntrance.
+    private let copied = State(initialValue: false)
+
+    var body: some View {
+        Button {
+            copy()
+            copied.wrappedValue = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied.wrappedValue = false }
+        } label: { label(copied.wrappedValue) }
+            .animation(Motion.enabled ? Motion.easeOut(0.15) : nil, value: copied.wrappedValue)
+    }
+
+    init(copy: @escaping () -> Void, @ViewBuilder label: @escaping (Bool) -> Content) {
+        self.copy = copy
+        self.label = label
+    }
+}
+
 /// The rounded card every section is drawn on.
 struct PanelCard<Content: View>: View {
     @Environment(\.colorScheme) private var scheme

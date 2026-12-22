@@ -23,6 +23,9 @@ from, and are kept so the history reads continuously.
   Finder or remove it from the list.
 
 ### Changed
+- The highlight under the chosen tab slides to the next one, a session that starts waiting fades
+  into **Needs you** instead of jumping there, and copy buttons confirm with a checkmark. All of
+  it follows **Settings › Panel › Motion** and the system's Reduce Motion.
 - Animated icons in the menu bar cost almost nothing now. With agents working, the app takes
   about 1% of a core instead of 8–15%, and 0.15% instead of 1.3% while everything rests. On a
   second display the inactive menu bar shows the icon standing still.

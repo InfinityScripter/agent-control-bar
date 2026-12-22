@@ -60,6 +60,10 @@ struct PanelSessionsTab: View {
             if store.snapshot.codexHooksBlocked { codexHooksBlock }
         }
         .onReceive(store.highlight.keyMoves) { scroll?.scrollTo($0) }
+        // A session that starts, ends or moves to another group. By the sessions and not by the
+        // rows on screen: a search answers every letter at once.
+        .animation(Motion.moves ? Motion.easeOut(0.15) : nil,
+                   value: store.snapshot.sessions.map { [$0.id, $0.activityGroup.rawValue] })
     }
 
     private func liveSearchBar(_ search: LiveSessionSearch) -> some View {
@@ -115,7 +119,9 @@ struct PanelSessionsTab: View {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, session in
                         if i > 0 { PanelHairline() }
-                        PanelSessionRow(session: session, store: store).panelEntrance(i)
+                        PanelSessionRow(session: session, store: store)
+                            .panelEntrance(i)
+                            .transition(.opacity.combined(with: .offset(y: -4)))
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: PanelTheme.cardCorner, style: .continuous))
@@ -412,8 +418,8 @@ struct PanelSessionRow: View {
     private var detailActions: some View {
         VStack(alignment: .leading, spacing: 5) {
             if let command = session.resumeCommand {
-                Button { store.copyToPasteboard(command) } label: {
-                    Label("Copy resume command", systemImage: "doc.on.doc")
+                PanelCopyButton { store.copyToPasteboard(command) } label: { copied in
+                    Label("Copy resume command", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .foregroundStyle(.primary)
                 }
                 .buttonStyle(PanelButtonStyle())
@@ -696,8 +702,8 @@ struct PanelMCPTab: View {
                 // The second way out, and on some machines the only one: macOS shows the
                 // network-volume dialog once, ever, and a declined one is never offered again by
                 // the system. Resetting that decision is what makes it ask on the next check.
-                Button("Copy the command that makes macOS ask again") {
-                    store.copyResetCommand()
+                PanelCopyButton(copy: store.copyResetCommand) { copied in
+                    Text(copied ? "Copied. Paste it in Terminal" : "Copy the command that makes macOS ask again")
                 }
                 .buttonStyle(PanelButtonStyle())
                 .help(store.resetCommand)
@@ -795,6 +801,7 @@ struct PanelServerRow: View {
             PanelSpinner()
         } else {
             Circle().fill(PanelTheme.serverTint(server.state)).frame(width: 7, height: 7)
+                .animation(Motion.enabled ? Motion.easeOut(0.2) : nil, value: server.state)
         }
     }
 }
