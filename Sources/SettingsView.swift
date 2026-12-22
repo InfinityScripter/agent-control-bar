@@ -194,6 +194,14 @@ private struct SettingsSection: View {
                     Text(layout.title).tag(layout)
                 }
             }
+        case .shortcut:
+            Picker("Open the panel from any app", selection: store.panelHotKey) {
+                ForEach(PanelHotKey.allCases, id: \.self) { key in Text(key.title).tag(key) }
+            }
+            if store.panelHotKeyFailed {
+                Label("macOS refused this shortcut. Pick another one.", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            }
         case .motion: motion
         case .servers:
             Toggle("Include Codex servers", isOn: store.codexServers)
@@ -553,6 +561,8 @@ private struct SettingsSection: View {
             return "Hiding a section leaves its data sources and alerts on. To stop checks, open Limits & Keys."
         case .layout:
             return "Rows show all providers together. The switcher gives one provider the full width. You’ll see the difference with two or more providers."
+        case .shortcut:
+            return "Opens Live with the first session picked, so Return goes straight to the one that needs you. Press it again to close the panel. In the panel, use ↑ ↓ to pick a session and ← → for its details."
         case .motion:
             return store.motionLevel.wrappedValue == .off
                 ? "Panel transitions and row pets stop moving. Menu bar icons still show activity."

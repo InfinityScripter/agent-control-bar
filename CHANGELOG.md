@@ -10,6 +10,10 @@ from, and are kept so the history reads continuously.
 ## [Unreleased]
 
 ### Added
+- A keyboard shortcut that opens the panel from any app, off until you pick one in
+  **Settings › Panel**. Press it, then Return, to go to the session that needs you.
+- Opening the app again from Finder or Spotlight opens the panel, even when a full menu bar
+  hides the icon. On the very first launch the panel opens once by itself.
 - A banner when a session needs you: it names the project and the branch, a click opens the
   session, and it goes away once you have answered. It follows the rule of the sound, so it stays
   quiet while you are looking at that window. Turn it off in **Settings › Sounds & Alerts**.

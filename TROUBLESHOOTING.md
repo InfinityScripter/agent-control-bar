@@ -3,7 +3,7 @@
 **No icon by the clock?** Run `pgrep -x ClaudeControlBar` in Terminal before changing any settings.
 
 - **No output.** Open the copy in Applications. An idle app can quit when it has no sessions or accounts to monitor. A new session hook can launch it again.
-- **A process ID.** The app is running. Check your menu bar manager, then make room by the clock. The icon can be off-screen even when the process is healthy.
+- **A process ID.** The app is running. Open it once more, from Finder or Spotlight, to get the panel without the icon. Then check your menu bar manager and make room by the clock. The icon can be off-screen even when the process is healthy.
 - **The panel opens but a project is missing.** Check [the agent’s setup](README.md#connect-an-agent), **Settings › Panel › Sessions** and the subscriptions you selected in **Services**. Clear any Live search, start a new session and send a prompt.
 
 On first launch the app stays open for at least five minutes. To keep it running between sessions, enable **Settings › Menu Bar › Keep in menu bar when idle**. In either case, [background checks](PRIVACY.md#network) can contact your account providers and start configured MCP servers. Choose **Quit** in the panel to stop checks.

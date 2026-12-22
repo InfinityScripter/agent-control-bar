@@ -31,7 +31,7 @@ The screenshots use sample data. [See Live search in action](#find-a-live-sessio
 You need **Node.js**, **Python 3** at `/usr/bin/python3` and one supported agent. If the Mac needs Command Line Tools for Python, run `xcode-select --install` in Terminal. Claude Code is optional for the standalone app.
 
 1. [Download the DMG](https://github.com/InfinityScripter/agent-control-bar/releases/latest/download/claude-control-bar.dmg). Drag **Agent Control Bar** to **Applications**.
-2. Open it **from Applications** so it can set up session hooks. Look by the clock. The app usually has no Dock icon.
+2. Open it **from Applications** so it can set up session hooks. The panel opens once by itself under its icon by the clock. The app usually has no Dock icon.
 3. [Connect your agent](#connect-an-agent), start a new chat and send a prompt. Click the menu bar icon and open **Sessions › Live**.
 
 ### Gatekeeper
@@ -86,6 +86,7 @@ Click a row to bring its app forward. Supported T3 Code and Codex desktop sessio
 
 
 - In **Live**, press **⌘F** and type `codex checkout`. The words can match different fields, such as the agent and branch. **Return** opens the only match if the app knows its destination.
+- To open the panel from any app, pick a shortcut in **Settings › Panel › Keyboard shortcut**. It is off by default. The first session is already picked, so **Return** takes you to the one that needs you.
 - Or skip the mouse: **↑** and **↓** pick a session, **Return** opens it, **→** and **←** show and hide its details. **⌘1** and **⌘2** switch the tabs.
 - **Right-click** a session to copy its folder path, show the folder in Finder or remove the session from the list.
 - If a question is outside your results, click **Show all**. Opening the panel again also clears the Live search.
@@ -240,7 +241,7 @@ The plugin adds these commands inside Claude Code:
 
 Run `pgrep -x ClaudeControlBar` in Terminal.
 
-- **A number appears.** The app is running. Check your menu bar manager and make room near the clock.
+- **A number appears.** The app is running. Open it once more, from Finder or Spotlight, and the panel appears even when a full menu bar hides the icon. Then check your menu bar manager and make room near the clock.
 - **No output.** Open the installed app again. It can quit when there are no active sessions or accounts to monitor. A new session hook can start it again.
 - **The panel opens but a project is missing.** Check [the agent’s setup](#connect-an-agent), then send a new prompt. Check the message in Live and **Settings › Agents**.
 

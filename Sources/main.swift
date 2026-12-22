@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import Cocoa
 import UserNotifications
 
@@ -99,6 +100,10 @@ final class StatusController: NSObject, NSWindowDelegate {
     var panelClickMonitor: Any?
     /// The Live list's keys, alive for as long.
     var panelKeyMonitor: Any?
+    var panelHotKey = PanelHotKey.off
+    var panelHotKeyRef: EventHotKeyRef?
+    var panelHotKeyHandler: EventHandlerRef?
+    var panelHotKeyFailed = false
     /// When the panel last closed, so the click that closed it cannot also reopen it. See
     /// togglePanel().
     var panelClosedAt: Double = 0
@@ -458,8 +463,16 @@ final class StatusController: NSObject, NSWindowDelegate {
         RunLoop.main.add(t, forMode: .common)
         pollTimer = t
         observeDesktopApp()
-        // Once the launch itself has settled.
-        Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in self?.preparePanel() }
+        if let s = d.string(forKey: "panelHotKey"), let k = PanelHotKey(rawValue: s) { panelHotKey = k }
+        registerPanelHotKey()
+        // Once the launch itself has settled. The very first launch also shows the panel: it hangs
+        // from the icon, and that is how a new user finds out where the app lives.
+        let firstLaunch = isInstalledCopy && d.object(forKey: "lastRunVersion") == nil
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.preparePanel()
+            if firstLaunch, !self.panelIsOpen { self.openPanel(takesFocus: false) }
+        }
         // Rebuilding the MCP picture is expensive (`claude mcp list` plus a tools/list round trip
         // per server) so it gets its own slow timer rather than riding the 0.4s render tick.
         Timer.scheduledTimer(withTimeInterval: Self.mcpRefreshInterval, repeats: true) {
@@ -690,4 +703,5 @@ if let output = ProcessInfo.processInfo.environment["CONTROL_BAR_RENDER_USAGE"] 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let controller = StatusController()
+app.delegate = controller
 app.run()

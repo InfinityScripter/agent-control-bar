@@ -18,7 +18,7 @@ enum SettingsTopic: CaseIterable {
     case services
     case accounts, claudeLimits, codexLimits, antigravityLimits, grok, opencode, resetOdds
     case appearance, activity, idle
-    case blocks, layout, motion, servers
+    case blocks, layout, shortcut, motion, servers
     case menuIcon, claudePet, codexPet
     case attention, chime, notifications
     case analytics, access
@@ -45,6 +45,7 @@ enum SettingsTopic: CaseIterable {
         case .idle: return (.menuBar, "When idle", "keep in menu bar always open quit оставлять значок выход простой")
         case .blocks: return (.panel, "Panel sections", "usage limits reset odds chance card sessions live MCP servers and tools show all sections панель сброс лимиты сессии")
         case .layout: return (.panel, "Limits layout", "show providers strip rows tabs switcher stack appearance вид лимиты строки")
+        case .shortcut: return (.panel, "Keyboard shortcut", "open the panel from any app global hotkey hot key keys горячая клавиша сочетание клавиш открыть панель")
         case .motion: return (.panel, "Motion", "panel animations reduce movement level off subtle expressive анимация движение")
         case .servers: return (.panel, "Codex MCP servers", "include codex servers tools start сервер инструменты")
         case .menuIcon: return (.icons, "Claude menu bar icon", "color system orange crab walking claude spark code spinner pet значок цвет краб питомец")

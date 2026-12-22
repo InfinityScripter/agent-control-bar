@@ -67,7 +67,9 @@ extension StatusController {
         openPanel(showLive: showLive)
     }
 
-    func openPanel(showLive: Bool = false) {
+    /// `takesFocus` is false only for the panel that opens by itself on the first launch: it must
+    /// not take the keyboard from whatever the person is typing in.
+    func openPanel(showLive: Bool = false, takesFocus: Bool = true) {
         quickOpenID = nil
         // Opening the panel is the moment the picture gets looked at, so it is the moment to
         // notice it has gone stale. Not on EVERY open, though: a check costs about 34 seconds and
@@ -117,10 +119,14 @@ extension StatusController {
         // earlier open remembered.
         let front = NSWorkspace.shared.frontmostApplication
         panelOpenedOver = front?.processIdentifier == getpid() ? nil : front
-        // An accessory app is not active, and a panel opened from an inactive app never takes the
-        // keyboard — the switches would work and every shortcut would not.
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        if takesFocus {
+            // An accessory app is not active, and a panel opened from an inactive app never takes
+            // the keyboard — the switches would work and every shortcut would not.
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            window.orderFrontRegardless()
+        }
         startPanelWatch()
         if Motion.enabled, let layer = window.contentView?.layer {
             // It comes out of the status item it belongs to: the offset points back up at the
@@ -171,11 +177,19 @@ extension StatusController {
     /// clicked their editor again. Not part of closePanel(): that also runs for a click past the
     /// panel and for a session row, where the focus is already on its way to the app the person
     /// picked and handing it back here would take it from that app.
-    private func handPanelFocusBack() {
+    func handPanelFocusBack() {
         let previous = panelOpenedOver
         panelOpenedOver = nil     // once per open: Esc followed by a quick click must not repeat it
-        guard let previous,
-              PanelFocus.handsBack(appActive: NSApp.isActive,
+        guard let previous else {
+            // Finder and Spotlight make this app active before the panel opens. Hiding the app
+            // returns the keyboard to the one in front before that. Not with Settings, Usage or
+            // What's New open: they would go too.
+            if NSApp.isActive, !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) {
+                NSApp.hide(nil)
+            }
+            return
+        }
+        guard PanelFocus.handsBack(appActive: NSApp.isActive,
                                    previousRunning: !previous.isTerminated,
                                    settingsVisible: settingsWindow?.isVisible == true)
         else { return }
