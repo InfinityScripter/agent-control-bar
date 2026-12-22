@@ -10,7 +10,7 @@ private extension SettingsPage {
         case .menuBar: return ("menubar.rectangle", .blue, "Choose what stays visible next to the clock.")
         case .panel: return ("rectangle.split.2x1.fill", .purple, "Choose what opens when you click the menu bar icon.")
         case .icons: return ("pawprint.fill", .pink, "Pick an icon or an animated pet. Changes appear immediately.")
-        case .sounds: return ("bell.fill", .red, "Choose when to hear a sound and manage macOS notifications.")
+        case .sounds: return ("bell.fill", .red, "Choose when to hear a sound or see a banner.")
         case .privacy: return ("hand.raised.fill", .blue, "See where session data and account keys are stored.")
         case .about: return ("info.circle.fill", .gray, "Check your installed version and see what changed.")
         }
@@ -213,6 +213,7 @@ private struct SettingsSection: View {
                 Text("Off").tag("")
                 ForEach(NeedsYouSound.choices, id: \.self) { name in Text(name).tag(name) }
             }
+            Toggle("Show a banner", isOn: store.needsYouBanner)
         case .chime:
             Picker("Chime", selection: store.soundThreshold) {
                 Text("Off").tag(0.0)
@@ -563,11 +564,11 @@ private struct SettingsSection: View {
         case .claudePet, .codexPet:
             return "Choose Default to use the agent’s logo. Reopen Settings to find new pets from ~/.codex/pets, Codex or ChatGPT."
         case .attention:
-            return "Choose a sound to preview it. You’ll hear it when a session needs a reply, unless you’re already looking at its window."
+            return "Choose a sound to preview it. Both come when a session needs a reply, unless you’re already looking at its window. Click the banner to open the session. T3 Code shows banners for its own sessions."
         case .chime:
             return "Play a chime only after work takes this long. Shorter turns stay quiet."
         case .notifications:
-            return "macOS controls banners for MCP server changes, Claude sign-in problems and app updates."
+            return "macOS controls banners for sessions that need you, MCP server changes, Claude sign-in problems and app updates."
         case .analytics:
             if store.analyticsBlockedByEnvironment {
                 return "\(AnalyticsPing.optOutVariable) is set. The app won’t send reports."

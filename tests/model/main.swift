@@ -2588,6 +2588,21 @@ do {
                      frontmost: { "com.t3tools.t3code" }, frontmostHosts: { $0.pid == 21 }).needsYou,
           "while a session the app in front did not start cues as before")
 }
+do {
+    var waiting = Session(json: ["project": "checkout-api", "provider": "codex", "entrypoint": "cli"], id: "a:1")
+    check(NeedsYouBanner(waiting)?.title == "checkout-api needs you"
+          && NeedsYouBanner(waiting)?.body == "Codex is waiting for you", "the banner names the project and the agent")
+    waiting.branch = "main"
+    waiting.displayName = "shop/checkout-api"
+    check(NeedsYouBanner(waiting)?.title == "shop/checkout-api needs you"
+          && NeedsYouBanner(waiting)?.body == "Codex is waiting for you on main",
+          "two projects of one name are told apart the way the panel does it")
+    waiting.entrypoint = "t3-code"
+    check(NeedsYouBanner(waiting) == nil, "T3 Code posts the banner for its own sessions")
+    check(NeedsYouBanner.sessionKey(in: NeedsYouBanner.id(for: "codex:a:1")) == "codex:a:1"
+          && NeedsYouBanner.sessionKey(in: UUID().uuidString) == nil,
+          "a click finds the session its banner is about, and other banners name none")
+}
 check(NeedsYouSound.choices.contains(NeedsYouSound.defaultChoice), "the default is one of the choices")
 check(NeedsYouSound.choices.allSatisfy { NSSound(named: NSSound.Name($0)) != nil },
       "every offered sound loads by name — the way the app plays it")
@@ -4116,7 +4131,7 @@ do {
     questionBoard.reload([file("codex", "q")], read: read) { _ in "" }
     let asked = questionBoard.tick(now: now, rules: rules,
                                   pidAlive: { alive.contains($0) }, frontmost: { "com.other" })
-    check(asked.needsYou && asked.lead?.eff == "permission",
+    check(asked.asking == ["codex:q"] && asked.lead?.eff == "permission",
           "a blocking Codex Question cues and leads while the raw hook state is tool")
     check(!questionBoard.tick(now: now + 1, rules: rules,
                               pidAlive: { alive.contains($0) }, frontmost: { "com.other" }).needsYou,
@@ -5873,7 +5888,7 @@ do {
         ("Sessions in local T3 Code", .cursor), ("Fetch predictions from whenreset.app", .resetOdds),
         ("Rotate thinking words", .activity), ("Show all sections", .blocks),
         ("Open notification settings", .notifications), ("Set key", .accounts),
-        ("Check limits with Anthropic", .claudeLimits), ("Check limits with agy", .antigravityLimits)
+        ("Show a banner", .attention), ("Check limits with Anthropic", .claudeLimits), ("Check limits with agy", .antigravityLimits)
     ]
     for (label, topic) in visibleLabels {
         check(results(label).contains(topic), "Settings finds the visible label \(label)")

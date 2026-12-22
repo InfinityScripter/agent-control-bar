@@ -262,7 +262,7 @@ extension StatusController {
         refreshSessionOwners(now: now)
         let agents = agentDisplay
         let rules = SessionBoard.Rules(soundThreshold: soundThreshold, stalePruneAge: stalePruneAge,
-                                       thinkingWords: thinkingWords, needsYou: !needsYouSound.isEmpty,
+                                       thinkingWords: thinkingWords, needsYou: !needsYouSound.isEmpty || needsYouBanner,
                                        leads: agents.iconOnly ? [] : nil,
                                        hiddenModelServices: agents.hiddenServices)
         let tick = board.tick(now: now, rules: rules, pidAlive: pidAlive,
@@ -298,6 +298,7 @@ extension StatusController {
         git.keep(only: Set(sessions.values.map(\.cwd)))
         if tick.chime { completionSound?.play() }
         if tick.needsYou { playNeedsYou() }   // one cue per tick however many sessions asked at once
+        updateNeedsYouBanners(asking: tick.asking)
 
         renderMenuBar(now: now)
     }

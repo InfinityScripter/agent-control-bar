@@ -219,6 +219,8 @@ For a custom pet, put `pet.json` and a transparent PNG or WebP sprite sheet in `
 
 In **Sounds & Alerts › When a turn finishes**, choose a chime for every turn or only for turns that took at least 1, 5 or 15 minutes. It’s off by default. **When a session needs you** plays a sound when a selected agent needs your input. It stays quiet if that session’s app or terminal is in front. Pick a sound to hear it once.
 
+At the same moment a banner says which project is waiting and in which branch. Click it to go straight to the session. The banner disappears when the session gets its answer. macOS asks for permission the first time. To turn banners off, clear **Show a banner**. Sessions inside T3 Code get no banner here, because T3 Code shows its own.
+
 ## Privacy
 
 Session history, project paths, and token calculations stay on your Mac. The app contacts GitHub and Homebrew for updates and reads LiteLLM's public model prices. Depending on the checks you enable, it can also contact your subscription providers, whenreset.app, and your MCP servers.
