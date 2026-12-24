@@ -131,4 +131,5 @@ on an older DMG install.
 
 ## License
 
-MIT, same as upstream. Copyright for the original work remains with Mick Cesanek.
+Modifications by InfinityScripter are under [MITNC-1.0](LICENSE); upstream code remains under the
+MIT license in the same file. Copyright for the original work remains with Mick Cesanek.

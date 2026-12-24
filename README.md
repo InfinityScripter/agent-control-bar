@@ -13,7 +13,7 @@
   <a href="#privacy">Privacy</a> ·
   <a href="README.ru.md">Русский</a>
 </p>
-<p align="center">macOS 13+ · Apple silicon and Intel · MIT</p>
+<p align="center">macOS 13+ · Apple silicon and Intel · <a href="LICENSE">MITNC-1.0, upstream code MIT</a></p>
 
 <p align="center">
   <picture>
@@ -36,7 +36,7 @@ You need **Node.js**, **Python 3** at `/usr/bin/python3` and one supported agent
 
 ### Gatekeeper
 
-The current release does not have Apple notarization. If macOS blocks it, check the source and compare `shasum -a 256 ~/Downloads/claude-control-bar.dmg` with the digest on the [release page](https://github.com/InfinityScripter/agent-control-bar/releases/latest). If you trust the file, follow [Apple’s instructions for opening a downloaded app](https://support.apple.com/en-us/102445).
+The current release does not have Apple notarization. If macOS blocks it, check the source and compare `shasum -a 256 ~/Downloads/claude-control-bar.dmg` with the digest on the [release page](https://github.com/InfinityScripter/agent-control-bar/releases/latest). If you trust the file, open the app once and let macOS refuse it. Then go to **System Settings › Privacy & Security**, scroll down to **Security** and click **Open Anyway**. See also [Apple’s instructions for opening a downloaded app](https://support.apple.com/en-us/102445).
 
 <details>
 <summary>Install as a Claude Code plugin</summary>
