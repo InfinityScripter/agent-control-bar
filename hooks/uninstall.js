@@ -123,6 +123,20 @@ if (!hooksOnly) {
   try { cp.execSync(`launchctl bootout gui/${process.getuid()}/${AGENT_LABEL}`, { stdio: "ignore" }); } catch {}
   if (fs.existsSync(agentPlist)) { fs.rmSync(agentPlist); console.log("Removed desktop watcher LaunchAgent."); }
   try { cp.execSync("pkill -x ClaudeControlBar", { stdio: "ignore" }); } catch {}
+  // Emptied, not removed: an integration of the user's own, or a session still open, goes on calling
+  // them. They must neither start the app again nor fail on every event. The app puts them back.
+  for (const script of ownScripts) {
+    try { if (fs.existsSync(script)) fs.writeFileSync(script, ""); } catch {}
+  }
+  // The sessions of agents that report under a name of their own. Cursor's and Antigravity's
+  // went above, and stay if their hook entry could not be removed; Codex's are left as before.
+  let names = [];
+  try { names = fs.readdirSync(sbDir); } catch {}
+  for (const name of names) {
+    if (!/^[a-z0-9-]{1,32}$/.test(name) || ["codex", "cursor", "antigravity"].includes(name)) continue;
+    // A file of that shape has no state.d under it, and saying so is not a failed uninstall.
+    try { fs.rmSync(path.join(sbDir, name, "state.d"), { recursive: true, force: true }); } catch {}
+  }
 }
 
 if (!fs.existsSync(settingsPath)) { console.log("No settings.json; nothing to do."); process.exit(process.exitCode || 0); }

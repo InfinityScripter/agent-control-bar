@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Maps an agent's hook event to this session's file: ~/.claude/control-bar/state.d/<session_id>.json
 // for Claude Code, ~/.claude/control-bar/codex/state.d/<session_id>.json for Codex CLI.
-// Usage: node update.js <prompt|pre|post|notify|permreq|stop> [--provider codex]
+// Usage: node update.js <prompt|pre|post|notify|permreq|stop> [--provider <name>]
+// Any name but codex is another agent's own: it writes <name>/state.d from session_id, cwd,
+// tool_name and pid alone, and nothing of Claude's is read, written or swept for it.
 
 const fs = require("fs");
 const os = require("os");
@@ -18,8 +20,21 @@ const event = process.argv[2] || "";
 // one nobody notices. The provider only ever changes which directory and which transcript
 // parser is used; the state file's shape is deliberately identical.
 const providerFlag = process.argv.indexOf("--provider");
-const codex = providerFlag > 0 && process.argv[providerFlag + 1] === "codex";
-const stateDir = codex ? path.join(dir, "codex", "state.d") : path.join(dir, "state.d");
+const agent = providerFlag > 0 ? process.argv[providerFlag + 1] || "" : "";
+const codex = agent === "codex";
+const other = providerFlag > 0 && !codex;
+// The name becomes a folder, so no dot or slash. Taken: agents with readers of their own, and
+// the files of ours in that folder that such a name could spell. lifecycle.js has the same list.
+const TAKEN = ["claude", "cursor", "antigravity", "grok",
+  "usage", "tcc-backup", "quit-intent", "self-heal-probed", "statusline-inner-command"];
+if (other && (!/^[a-z0-9-]{1,32}$/.test(agent) || TAKEN.includes(agent))) process.exit(0);
+// Only the two-word spelling is read; the other would pass for Claude's own event.
+if (process.argv.some((arg) => arg.startsWith("--provider="))) process.exit(0);
+const stateDir = providerFlag > 0 ? path.join(dir, agent, "state.d") : path.join(dir, "state.d");
+// Another agent's text is cut by code point: half an emoji makes the app reject the whole file.
+const cut = (s, length) => typeof s === "string" ? Array.from(s).slice(0, length).join("") : "";
+// Its pid comes from the payload: our parent may be a shell that is gone a moment later.
+const agentPid = (pid) => Number.isInteger(pid) && pid > 0 && pid < 2 ** 31 ? pid : 0;
 
 const TOOL_LABELS = {
   Bash: "Running command", Edit: "Editing", Write: "Writing", MultiEdit: "Editing",
@@ -383,6 +398,11 @@ process.stdin.on("data", (d) => (raw += d));
 process.stdin.on("end", () => {
   let p = {};
   try { p = JSON.parse(raw || "{}"); } catch {}
+  if (other) {
+    if (!p?.session_id || typeof p.session_id !== "string") return;
+    // Only the contract's fields go further: a transcript_path is never opened.
+    p = { session_id: p.session_id, cwd: cut(p.cwd, 1024), tool_name: cut(p.tool_name, 80), pid: p.pid };
+  }
 
   // Off by default; CONTROL_BAR_DEBUG=1 logs every hook invocation to hooks.log.
   if (process.env.CONTROL_BAR_DEBUG === "1") {
@@ -515,7 +535,7 @@ process.stdin.on("end", () => {
   // Carried over from prev when this event's transcript is unreadable (a compaction rewrites the
   // file, and a read landing mid-rewrite finds no usage record) — a momentarily missing number
   // would otherwise blank the context bar and read as "context freed".
-  const ctx = contextFromStatusLine(sid, ts)
+  const ctx = other ? {} : contextFromStatusLine(sid, ts)
     || (transcript && contextOf(transcript))
     || {
       pct: prev.pct, tokens: prev.tokens, window: prev.window, model: prev.model, assumed: prev.assumed,
@@ -526,7 +546,7 @@ process.stdin.on("end", () => {
   // ancestors with `ps` on every event (22 ms measured) only to arrive at the same empty answer.
   const tty = typeof prev.tty === "string" ? prev.tty : ttyDev();
   const out = { state, label, tool: p.tool_name || "", project, cwd, sessionId: p.session_id || "", transcript, entrypoint, term_program: termProgram, term_bundle: termBundle, t3_thread: t3Thread, tty, pid: process.ppid, started: true, startedAt, ts, ...ctx,
-    ...costFromStatusLine(sid, prev), dirty: typeof prev.dirty === "number" ? prev.dirty : null };
+    ...(other ? {} : costFromStatusLine(sid, prev)), dirty: typeof prev.dirty === "number" ? prev.dirty : null };
   if (codex) {
     // The app keys its session map by "<provider>:<id>" and draws the pill from this field, so
     // an old file without it has to keep reading as Claude's — hence a field rather than a
@@ -550,6 +570,11 @@ process.stdin.on("end", () => {
     // completion as this one's — the one way this net could end a turn that is still running. An
     // event without an id leaves it empty, and the app falls back to comparing clocks.
     out.turn_id = typeof p.turn_id === "string" ? p.turn_id : "";
+  } else if (other) {
+    // The entrypoint and the T3 thread above came from the environment, which an agent started
+    // inside a Claude session inherits from it.
+    Object.assign(out, { provider: agent, modelService: "custom", entrypoint: "", t3_thread: "",
+      project: cut(project, 80), pid: agentPid(p.pid) });
   } else {
     out.modelService = claudeModelService();
     // Read at the turn's two ends only, and carried through the tool events in between.

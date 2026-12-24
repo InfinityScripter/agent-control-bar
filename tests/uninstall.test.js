@@ -124,6 +124,24 @@ test("a statusLine restore that fails says how to finish it, and the hooks still
   assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath(home), "utf8")).hooks, {});
 });
 
+test("a full uninstall leaves scripts that do nothing for whoever still calls them", (t) => {
+  const home = sandbox(t);
+  writeSettings(home, { hooks: {} });
+  fs.mkdirSync(barDir(home), { recursive: true });
+  for (const name of ["update", "lifecycle"]) fs.copyFileSync(scripts[name], path.join(barDir(home), name + ".js"));
+  assert.equal(uninstall(home, ["--hooks-only"]).status, 0);
+  assert.notEqual(fs.statSync(path.join(barDir(home), "update.js")).size, 0, "the plugin's lease keeps them");
+
+  assert.equal(uninstall(home).status, 0);
+  const before = fs.readdirSync(barDir(home));
+  for (const [name, event] of [["lifecycle", "start"], ["update", "prompt"]]) {
+    const res = run(path.join(barDir(home), name + ".js"), home,
+      { argv: [event, "--provider", "demo"], stdin: JSON.stringify({ session_id: "s1" }) });
+    assert.equal(res.status, 0, res.stderr);
+  }
+  assert.deepEqual(fs.readdirSync(barDir(home)), before);
+});
+
 test("a full uninstall stops the app and removes the desktop watcher", (t) => {
   const home = sandbox(t);
   writeSettings(home, { hooks: {} });
