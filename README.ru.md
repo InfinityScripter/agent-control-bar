@@ -256,6 +256,8 @@ Claude ждёт разрешения. Codex запускает тесты. Curso
 
 [Другие решения, журналы и диагностика](TROUBLESHOOTING.md)
 
+Не помогло? [Сообщите о проблеме](https://github.com/InfinityScripter/agent-control-bar/issues/new?template=bug_report.yml) или выберите **Settings › About & Updates › Report a problem**. Нужен другой агент? [Предложите его](https://github.com/InfinityScripter/agent-control-bar/issues/new?template=feature_request.yml).
+
 ## Удаление
 
 **Плагин Claude Code.** Выполните `/plugin uninstall claude-control-bar` в Claude Code. Затем запустите в Терминале скрипт из приложения, чтобы удалить оставшиеся хуки.

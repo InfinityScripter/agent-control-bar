@@ -58,7 +58,7 @@ enum SettingsTopic: CaseIterable {
         case .notifications: return (.sounds, "Notifications", "open notification settings system alerts macos permission banners уведомления")
         case .analytics: return (.privacy, "Anonymous usage ping", "send an anonymous daily report analytics telemetry opt out privacy статистика аналитика приватность")
         case .access: return (.privacy, "Data and permissions", "local network access privacy review terminal session hooks limit checks соединения данные разрешения")
-        case .version: return (.about, "Version", "about release notes what's what’s new версия изменения")
+        case .version: return (.about, "Version", "about release notes what's what’s new report a problem bug issue feedback github версия изменения сообщить о проблеме ошибка")
         case .updates: return (.about, "Updates", "check now download release what's what’s new обновления скачать")
         }
     }

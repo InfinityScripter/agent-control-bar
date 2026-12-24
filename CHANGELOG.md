@@ -28,6 +28,8 @@ from, and are kept so the history reads continuously.
   Done; see docs/integrations/opencode.md.
 - **OpenCode in T3 Code.** Turn on Settings › Agents › OpenCode › Sessions in local T3 Code to see
   its chats. With the OpenCode plugin installed too, a chat is still one row.
+- **Report a problem from the app.** Settings › About & Updates has a link to the bug report form
+  on GitHub. It opens your browser and sends nothing by itself.
 
 ### Changed
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update

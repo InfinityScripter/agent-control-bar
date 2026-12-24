@@ -129,6 +129,9 @@ private struct SettingsSection: View {
         }
     }
 
+    private static let bugReport = URL(string:
+        "https://github.com/InfinityScripter/agent-control-bar/issues/new?template=bug_report.yml")!
+
     private var provider: Provider? {
         switch topic {
         case .claude, .claudeLimits, .claudePet, .menuIcon: return .claude
@@ -241,6 +244,7 @@ private struct SettingsSection: View {
         case .version:
             LabeledContent(store.appName, value: store.version)
             Button("What’s new in \(store.version)") { store.showWhatsNew() }
+            Link("Report a problem", destination: Self.bugReport)
         case .updates: updates
         }
     }
@@ -580,7 +584,9 @@ private struct SettingsSection: View {
                 return "\(AnalyticsPing.optOutVariable) is set. The app won’t send reports."
             }
             return "Sends the app version, macOS version, chip and installation method without an identifier. The first report waits a day. Turn this off to stop reports."
-        case .access, .version:
+        case .version:
+            return "Report a problem opens a form on GitHub in your browser. The app fills in and sends nothing."
+        case .access:
             return nil
         case .updates:
             return "The app checks GitHub releases once a day."
