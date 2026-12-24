@@ -62,7 +62,7 @@ Open **Settings › Agents** from the panel. **Agents** connects the apps on you
 | **Codex** | Under **Codex**, use **Show file** to inspect this app’s commands in `~/.codex/hooks.json`. If you trust them, click **Approve** and send a prompt in a new session. |
 | **Cursor** | Under **Cursor**, turn on **Editor and terminal sessions**. Send a prompt. For T3 Code, enable **Sessions in local T3 Code** separately. A Cursor API key is only needed for [subscription limits](#usage-limits). |
 | **Antigravity** | Under **Antigravity**, enable **Sessions in local T3 Code** or the experimental **Terminal sessions (agy)**. For the terminal, restart `agy` and send a prompt. This adds one named hook to `~/.gemini/config/hooks.json` and keeps the others. |
-| **OpenCode** | Copy one plugin file into OpenCode 2: see [OpenCode](docs/integrations/opencode.md). |
+| **OpenCode** | Copy one plugin file into OpenCode 2: see [OpenCode](docs/integrations/opencode.md). For T3 Code, enable **OpenCode › Sessions in local T3 Code**. |
 
 **Any other agent** can report its sessions through the same hooks: see [Connect your own agent](docs/integrations.md). Its rows follow **Other services**, and all such agents share one menu bar icon while they work or wait.
 

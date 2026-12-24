@@ -136,7 +136,7 @@ private struct SettingsSection: View {
         case .cursor: return .cursor
         case .antigravity, .antigravityLimits: return .antigravity
         case .grok: return .grok
-        case .opencode: return .opencode
+        case .opencode, .openCodeSessions: return .opencode
         default: return nil
         }
     }
@@ -148,6 +148,7 @@ private struct SettingsSection: View {
         case .codex: codexSetup
         case .cursor: cursorSetup
         case .antigravity: antigravitySetup
+        case .openCodeSessions: Toggle("Sessions in local T3 Code", isOn: store.t3OpenCode)
         case .terminal:
             Toggle("Open the exact terminal tab", isOn: store.exactTerminalFocus)
         case .repair: repairHooks
@@ -518,6 +519,8 @@ private struct SettingsSection: View {
             return "Editor and terminal sessions use ~/.cursor/hooks.json. T3 Code uses local thread status. You only need a key for account limits."
         case .antigravity:
             return "T3 Code reads local thread status. Terminal support is experimental. Restart agy after enabling it. Other apps using ~/.gemini/config/hooks.json may also report sessions."
+        case .openCodeSessions:
+            return "T3 Code reads local thread status. For OpenCode in a terminal, add the plugin from docs/integrations/opencode.md. These rows follow Other services."
         case .terminal:
             return "Terminal and iTerm can open the tab running your session. macOS will ask for Automation access on the next click. Other terminals open their last window."
         case .repair:

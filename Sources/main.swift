@@ -40,6 +40,7 @@ final class StatusController: NSObject, NSWindowDelegate {
     var nextT3Poll: Double = 0
     var t3CursorEnabled = UserDefaults.standard.bool(forKey: "t3CursorEnabled")
     var t3AntigravityEnabled = UserDefaults.standard.bool(forKey: "t3AntigravityEnabled")
+    var t3OpenCodeEnabled = UserDefaults.standard.bool(forKey: "t3OpenCodeEnabled")
     /// How many of this app's hooks Codex lists at all, from the same file. Nil when the file was
     /// written before the count was recorded — see CodexHookTrust.
     var codexHooksListed: Int?

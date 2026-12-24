@@ -26,6 +26,8 @@ from, and are kept so the history reads continuously.
   agents share one menu bar icon while they work or wait.
 - **OpenCode sessions.** A small plugin shows your OpenCode 2 sessions as Working, Needs you or
   Done; see docs/integrations/opencode.md.
+- **OpenCode in T3 Code.** Turn on Settings › Agents › OpenCode › Sessions in local T3 Code to see
+  its chats. With the OpenCode plugin installed too, a chat is still one row.
 
 ### Changed
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update

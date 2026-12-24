@@ -1,7 +1,7 @@
 import Foundation
 import SQLite3
 
-/// A read-only view of the local T3 server's current runs of the session-only agents. Its
+/// A read-only view of the local T3 server's current runs of Cursor, Antigravity and OpenCode. Its
 /// projection is private to T3: a missing server or unsupported schema must never turn old
 /// history into a live session.
 struct T3RunSnapshot {
@@ -15,7 +15,7 @@ struct T3RunSnapshot {
 
     /// T3's driver names this app can show. They are the providers' own ids, so a row's provider is
     /// its driver and its key cannot collide with the other agent's run of the same thread.
-    static let drivers: Set<String> = [Provider.cursor.id, Provider.antigravity.id]
+    static let drivers: Set<String> = [Provider.cursor.id, Provider.antigravity.id, Provider.opencode.id]
 
     /// Every home at once: only a directory with a running server contributes rows.
     static func read(homes: [String], drivers: Set<String>) -> Self {

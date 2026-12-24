@@ -452,6 +452,9 @@ same way. Turning the switch off removes the app's entry and its local session r
 including each thread's title. The monitor holds its snapshot in memory. It does not read message
 bodies. Neither part contacts a server.
 
+**Sessions in local T3 Code** for OpenCode, off by default, reads the same metadata of T3 Code's
+`opencode` driver from the same database, in read-only mode, including each thread's title.
+
 **Antigravity limits** is off by default and does nothing until agy is installed; it runs
 `agy usage`, which does contact Google, as described under Network.
 

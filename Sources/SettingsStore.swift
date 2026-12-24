@@ -247,6 +247,15 @@ final class SettingsStore: ObservableObject {
         }, or: false)
     }
 
+    /// OpenCode's rows follow Other services, which is nobody's source to switch back on.
+    var t3OpenCode: Binding<Bool> {
+        bind({ $0.t3OpenCodeEnabled }, { controller, value in
+            controller.t3OpenCodeEnabled = value
+            UserDefaults.standard.set(value, forKey: "t3OpenCodeEnabled")
+            controller.pollT3(now: Date().timeIntervalSince1970, force: true)
+        }, or: false)
+    }
+
     func approveCodexHooks() { controller?.approveCodexHooks() }
     func revealCodexHooks() { controller?.revealCodexHooks() }
 

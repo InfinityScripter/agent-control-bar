@@ -6297,7 +6297,7 @@ do {
         ("Show elapsed time", .activity), ("Panel animations", .motion),
         ("Send an anonymous daily report", .analytics), ("Open the exact terminal tab", .terminal),
         ("Include Codex servers", .servers), ("Reinstall hooks and approve in Codex", .repair),
-        ("Sessions in local T3 Code", .cursor), ("Fetch predictions from whenreset.app", .resetOdds),
+        ("Sessions in local T3 Code", .cursor), ("Sessions in local T3 Code", .openCodeSessions), ("Fetch predictions from whenreset.app", .resetOdds),
         ("Rotate thinking words", .activity), ("Show all sections", .blocks),
         ("Open notification settings", .notifications), ("Set key", .accounts),
         ("Show a banner", .attention), ("Open the panel from any app", .shortcut), ("Check limits with Anthropic", .claudeLimits), ("Check limits with agy", .antigravityLimits),
@@ -10506,7 +10506,7 @@ do {
         INSERT INTO orchestration_v2_projection_threads VALUES('c','project','2026-12-01T10:00:00Z',NULL,NULL,'{}','pt-c');
         INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt-a','a','cursor','{"nativeThreadRef":{"nativeId":"native-a"}}','custom-cursor');
         INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt-b','b','antigravity','{"nativeThreadRef":{"nativeId":"cascade-b"}}','custom-antigravity');
-        INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt-c','c','opencode','{"nativeThreadRef":{"nativeId":"native-c"}}','opencode');
+        INSERT INTO orchestration_v2_projection_provider_threads VALUES('pt-c','c','opencode','{"nativeThreadRef":{"nativeId":"ses_c"}}','opencode');
         INSERT INTO orchestration_v2_projection_runs VALUES('run-a','a',1,'pt-a','custom-cursor','running','2026-12-01T10:00:00Z',NULL,'{}');
         INSERT INTO orchestration_v2_projection_runs VALUES('run-b','b',1,'pt-b','custom-antigravity','running','2026-12-01T10:00:00Z',NULL,'{"modelSelection":{"model":"gemini-4-neon"}}');
         INSERT INTO orchestration_v2_projection_runs VALUES('run-c','c',1,'pt-c','opencode','running','2026-12-01T10:00:00Z',NULL,'{}');
@@ -10529,9 +10529,23 @@ do {
             && gravityOnly.nativeIDs.keys.sorted() == ["antigravity:t3:b"],
           "a driver switched off is left out of the read")
     let none = try T3RunSnapshot.read(directory: dir, development: false, drivers: [])
-    let stranger = try T3RunSnapshot.read(directory: dir, development: false, drivers: ["opencode"])
+    let stranger = try T3RunSnapshot.read(directory: dir, development: false, drivers: ["codex"])
     check(none.sessions.isEmpty && stranger.sessions.isEmpty,
           "no enabled driver reads nothing, and a driver this app does not show is never read")
+    // The OpenCode plugin reports the same chat from inside T3 Code, under OpenCode's session id.
+    let all = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
+    let plugin = SessionBoard(engine: SessionEngine())
+    plugin.reload([SessionBoard.File(key: "opencode:ses_c", path: "c", provider: "opencode", id: "ses_c",
+                                     mtime: Date(timeIntervalSince1970: 1))],
+                  read: { _ in ["state": "thinking", "ts": 1, "pid": 42, "modelService": "custom"] },
+                  branch: { _ in "" })
+    plugin.reloadExternal(all.sessions, nativeIDs: all.nativeIDs)
+    let openCode = plugin.sessions.values.filter { $0.provider == "opencode" }
+    check(openCode.map(\.key) == ["opencode:t3:c"] && openCode.first?.isT3Run == true
+            && openCode.first.map(SessionFormat.surfaceTag) == "T3"
+            && openCode.first?.modelService == .custom && Provider.agentTitle("opencode") == "OpenCode"
+            && plugin.sessions.count == 3,
+          "an OpenCode chat in T3 Code is one row, on Other services, with the plugin's row or without")
     let kept = both.restricted(to: ["antigravity"])
     check(Set(kept.sessions.keys) == ["antigravity:t3:b"] && kept.nativeIDs.keys.sorted() == ["antigravity:t3:b"]
             && kept.links.keys.sorted() == ["antigravity:t3:b"],
