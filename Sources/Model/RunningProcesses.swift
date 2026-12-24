@@ -125,15 +125,20 @@ enum RunningProcesses {
     /// otherwise close a loop. Thirty-two levels is several times any real shell nesting.
     static func descends(_ pid: pid_t, from ancestor: pid_t,
                          parent: (pid_t) -> pid_t? = parentPid) -> Bool {
-        guard ancestor > 1 else { return false }
+        nearest(pid, parent: parent) { $0 == ancestor ? true : nil } ?? false
+    }
+
+    /// What `match` says of the first of these processes, from this one up, that it knows.
+    static func nearest<Found>(_ pid: pid_t, parent: (pid_t) -> pid_t? = parentPid,
+                               match: (pid_t) -> Found?) -> Found? {
         var current = pid
         for _ in 0..<32 {
-            guard current > 1 else { return false }
-            if current == ancestor { return true }
-            guard let next = parent(current) else { return false }
+            guard current > 1 else { return nil }
+            if let found = match(current) { return found }
+            guard let next = parent(current) else { return nil }
             current = next
         }
-        return false
+        return nil
     }
 
     /// nil for a process that is gone, which ends the walk above.

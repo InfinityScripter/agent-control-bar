@@ -52,6 +52,8 @@ final class SessionBoard {
     }
 
     let engine: SessionEngine
+    /// Whether the app with this bundle id is a T3 Code build. Builds have ids of their own.
+    private let isT3App: (String) -> Bool
     private(set) var sessions: [String: Session] = [:]
     /// Keyed like `sessions`, "<provider>:<id>". Cleared together in `forget(_:)` and nowhere
     /// else, so a session cannot leave one of them behind.
@@ -64,8 +66,10 @@ final class SessionBoard {
     private var words: [String: String] = [:]
     private var turnStart: [String: Double] = [:]
 
-    init(engine: SessionEngine, dismissals: [String: String] = [:]) {
+    init(engine: SessionEngine, dismissals: [String: String] = [:],
+         isT3App: @escaping (String) -> Bool = { _ in false }) {
         self.engine = engine
+        self.isT3App = isT3App
         self.dismissals = dismissals
     }
 
@@ -137,9 +141,8 @@ final class SessionBoard {
             guard !s.isT3Run else { return false }
             if conversations.contains(s.key) { return true }
             // A terminal or editor started from T3 inherits its thread id too.
-            return s.termBundle == "com.t3tools.t3code" && s.termProgram.isEmpty && s.tty.isEmpty
-                && s.surface.isEmpty
-                && threads.contains(s.provider + ":" + s.t3Thread)
+            return s.termProgram.isEmpty && s.tty.isEmpty && s.surface.isEmpty
+                && threads.contains(s.provider + ":" + s.t3Thread) && isT3App(s.termBundle)
         }
         for (key, session) in mirroredHooks where !mirrored(session) {
             sessions[key] = session
@@ -158,6 +161,15 @@ final class SessionBoard {
             session.eff = sessions[key]?.eff ?? ""
             sessions[key] = session
         }
+    }
+
+    /// The app a row's session file recorded. A T3 run has no file of its own, so this asks the
+    /// hook rows it replaced; "" when none of them named a T3 Code build.
+    func recordedBundle(of session: Session) -> String {
+        guard session.isT3Run else { return session.termBundle }
+        return mirroredHooks.values.first {
+            $0.provider == session.provider && $0.t3Thread == session.t3Thread && isT3App($0.termBundle)
+        }?.termBundle ?? ""
     }
 
     /// Branches otherwise refresh only on hook events; the panel asks again when it opens, to

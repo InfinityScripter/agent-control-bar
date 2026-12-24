@@ -146,12 +146,16 @@ final class StatusController: NSObject, NSWindowDelegate {
     var sessionDismissalError: String?
     lazy var dismissalPath = (root as NSString).appendingPathComponent("dismissed-sessions.json")
     lazy var board: SessionBoard = {
+        let isT3App: (String) -> Bool = {
+            StatusController.app($0, claims: "t3code") || StatusController.app($0, claims: "t3code-dev")
+        }
         do {
-            return SessionBoard(engine: SessionEngine(), dismissals: try SessionDismissals.load(at: dismissalPath))
+            return SessionBoard(engine: SessionEngine(), dismissals: try SessionDismissals.load(at: dismissalPath),
+                                isT3App: isT3App)
         } catch {
             sessionDismissalError = "Could not read removed sessions. Previously removed rows may reappear."
             NSLog("ClaudeControlBar: could not read session dismissals: \(error)")
-            return SessionBoard(engine: SessionEngine())
+            return SessionBoard(engine: SessionEngine(), isT3App: isT3App)
         }
     }()
     var cursorEditorSeenAt = -Double.infinity

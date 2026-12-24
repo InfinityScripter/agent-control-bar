@@ -8,12 +8,30 @@ struct T3RunSnapshot {
     var sessions: [String: Session] = [:]
     var nativeIDs: [String: String] = [:]
     var links: [String: URL] = [:]
+    /// The server's process, a child of the T3 Code app the row runs in.
+    var servers: [String: pid_t] = [:]
 
     enum ReadError: Error { case unavailable }
 
     /// T3's driver names this app can show. They are the providers' own ids, so a row's provider is
     /// its driver and its key cannot collide with the other agent's run of the same thread.
     static let drivers: Set<String> = [Provider.cursor.id, Provider.antigravity.id]
+
+    /// Every home at once: only a directory with a running server contributes rows.
+    static func read(homes: [String], drivers: Set<String>) -> Self {
+        var result = Self()
+        for home in homes {
+            result.merge(read(home: URL(fileURLWithPath: home, isDirectory: true), drivers: drivers))
+        }
+        return result
+    }
+
+    private mutating func merge(_ other: Self) {
+        sessions.merge(other.sessions) { first, _ in first }
+        nativeIDs.merge(other.nativeIDs) { first, _ in first }
+        links.merge(other.links) { first, _ in first }
+        servers.merge(other.servers) { first, _ in first }
+    }
 
     /// `drivers` are the ones the user switched on; the others are not read at all.
     static func read(home: URL, drivers: Set<String>) -> Self {
@@ -23,9 +41,7 @@ struct T3RunSnapshot {
             // any live rows, but must not hide the other server or preserve an old snapshot.
             guard let source = try? read(directory: home.appendingPathComponent(directory),
                                          development: directory == "dev", drivers: drivers) else { continue }
-            result.sessions.merge(source.sessions) { first, _ in first }
-            result.nativeIDs.merge(source.nativeIDs) { first, _ in first }
-            result.links.merge(source.links) { first, _ in first }
+            result.merge(source)
         }
         return result
     }
@@ -38,6 +54,7 @@ struct T3RunSnapshot {
             kept.sessions[key] = session
             kept.nativeIDs[key] = nativeIDs[key]
             kept.links[key] = links[key]
+            kept.servers[key] = servers[key]
         }
         return kept
     }
@@ -60,13 +77,37 @@ struct T3RunSnapshot {
         }
     }
 
+    static func isServing(_ directory: URL) -> Bool { server(of: directory) != nil }
+
+    private static func server(of directory: URL) -> pid_t? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("server-runtime.json")),
+              let runtime = try? JSONDecoder().decode(Runtime.self, from: data), runtime.isLive else { return nil }
+        return runtime.pid
+    }
+
+    static func has(thread: String, in directory: URL) -> Bool {
+        var db: OpaquePointer?
+        let opened = sqlite3_open_v2(directory.appendingPathComponent("statev2.sqlite").path,
+                                     &db, SQLITE_OPEN_READONLY, nil)
+        defer { sqlite3_close(db) }
+        guard opened == SQLITE_OK else { return false }
+        sqlite3_busy_timeout(db, 200)
+        var statement: OpaquePointer?
+        let prepared = sqlite3_prepare_v2(
+            db, "SELECT 1 FROM orchestration_v2_projection_threads WHERE thread_id = ?1", -1, &statement, nil)
+        defer { sqlite3_finalize(statement) }
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        guard prepared == SQLITE_OK, sqlite3_bind_text(statement, 1, thread, -1, transient) == SQLITE_OK
+        else { return false }
+        return sqlite3_step(statement) == SQLITE_ROW
+    }
+
     static func read(directory: URL, development: Bool, drivers: Set<String>) throws -> Self {
         // Spelled into the SQL rather than bound: only names from the fixed list above get here.
         let names = Self.drivers.intersection(drivers).sorted()
         let driverList = names.map { "'" + $0 + "'" }.joined(separator: ",")
         guard !names.isEmpty,
-              let data = try? Data(contentsOf: directory.appendingPathComponent("server-runtime.json")),
-              let runtime = try? JSONDecoder().decode(Runtime.self, from: data), runtime.isLive,
+              let server = server(of: directory),
               let env = try? String(contentsOf: directory.appendingPathComponent("environment-id"), encoding: .utf8),
               let environment = SessionFormat.urlPathComponent(env.trimmingCharacters(in: .whitespacesAndNewlines))
         else { return Self() }
@@ -130,6 +171,7 @@ struct T3RunSnapshot {
             session.version = [environment, string(1), string(7), state].joined(separator: "|")
             snapshot.sessions[session.key] = session
             snapshot.nativeIDs[session.key] = string(5)
+            snapshot.servers[session.key] = server
             if let component = SessionFormat.urlPathComponent(thread) {
                 let scheme = development ? "t3code-dev" : "t3code"
                 snapshot.links[session.key] = URL(string: "\(scheme)://threads/\(environment)/\(component)")
