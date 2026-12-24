@@ -412,7 +412,7 @@ def build(target, timeout=240):
 
     proc = subprocess.Popen(["/bin/bash", script], stdout=subprocess.DEVNULL,
                             stderr=subprocess.PIPE, text=True,
-                            env={**os.environ, "CONTROL_BAR_APP": target},
+                            env={**os.environ, "CONTROL_BAR_APP": target, "CONTROL_BAR_NATIVE": "1"},
                             start_new_session=True)
     try:
         _, stderr = proc.communicate(timeout=timeout)
