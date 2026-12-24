@@ -212,8 +212,9 @@ extension StatusController {
     /// in flight for more than a minute passes a bare minute and is still refused there, and the
     /// rollover marked meanwhile was never asked for again.
     func pollLimitsIfRolledOver(now: Double) {
-        guard oauthLimits, ClaudeLimitsPoll.mayStart(now: now, lastStart: lastLimitsPoll,
-                                                     running: claudeLimitsRunning, force: false),
+        guard oauthLimits, agentDisplay.inPanel(Provider.claude.id),
+              ClaudeLimitsPoll.mayStart(now: now, lastStart: lastLimitsPoll,
+                                        running: claudeLimitsRunning, force: false),
               let newest = limits?.set.rolledOver(since: rolledOverHandled, at: now)
         else { return }
         rolledOverHandled = newest
@@ -227,8 +228,9 @@ extension StatusController {
     /// already on its way (ClaudeLimitsPoll). The file is still picked up by the tick's mtime
     /// gate; the completion only clears the flag and tells the Usage window, if there is one.
     func pollClaudeLimits(now: Double, force: Bool = false) {
-        guard oauthLimits, ClaudeLimitsPoll.mayStart(now: now, lastStart: lastLimitsPoll,
-                                                     running: claudeLimitsRunning, force: force)
+        guard oauthLimits, agentDisplay.inPanel(Provider.claude.id),
+              ClaudeLimitsPoll.mayStart(now: now, lastStart: lastLimitsPoll,
+                                        running: claudeLimitsRunning, force: force)
         else { return }
         lastLimitsPoll = now
         claudeLimitsRunning = true

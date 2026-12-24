@@ -82,7 +82,8 @@ extension StatusController: UNUserNotificationCenterDelegate {
     func notifyLimitsSignedOut() {
         guard !limitsNoticeSent,
               LimitsStatus.signedOutBannerDue(limitsStatus, oauthLimits: oauthLimits,
-                                              figuresTs: limits?.ts, launchedAt: launchedAt)
+                                              figuresTs: limits?.ts, launchedAt: launchedAt,
+                                              claudeShown: agentDisplay.inPanel(Provider.claude.id))
         else { return }
         limitsNoticeSent = true
         notify(title: "Claude Code is signed out",

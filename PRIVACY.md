@@ -26,7 +26,7 @@ checks until the next launch.
   Anthropic and to no other host: the request refuses redirects outright, so a `30x` answer from
   the endpoint, a proxy or a future move of the API cannot carry the token to another origin —
   it is reported as a failed poll instead. Switch **Check limits with Anthropic** off in Settings → Limits & Keys and
-  this request never happens.
+  this request never happens. It is not sent while Anthropic is hidden in Settings → Services either.
 - **Current Codex limits every five minutes and on panel opens**, with at least a minute between
   requests: the app calls `account/rateLimits/read` through a read-only `codex app-server` process.
   Codex handles the request to OpenAI and its own authentication. The app does not read Codex's

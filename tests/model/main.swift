@@ -1660,6 +1660,10 @@ check(LimitsStatus.signedOutShown(signedOut, oauthLimits: false, figuresTs: nil)
 check(LimitsStatus.signedOutShown(pollFailed, oauthLimits: true, figuresTs: nil) == false
       && LimitsStatus.signedOutShown(pollEmpty, oauthLimits: true, figuresTs: nil) == false,
       "a failed or empty poll is not a sign-out")
+check(!LimitsStatus.signedOutShown(signedOut, oauthLimits: true, figuresTs: nil, claudeShown: false)
+      && !LimitsStatus.signedOutBannerDue(signedOut, oauthLimits: true, figuresTs: nil,
+                                          launchedAt: polledAt - 10, claudeShown: false),
+      "a hidden Anthropic gets neither the signed-out mark nor the banner")
 check(LimitsStatus.signedOutShown(pollOK, oauthLimits: true, figuresTs: nil) == false
       && LimitsStatus.signedOutShown(nil, oauthLimits: true, figuresTs: nil) == false,
       "ok and no status file show no sign")

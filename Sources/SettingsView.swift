@@ -521,7 +521,7 @@ private struct SettingsSection: View {
         case .repair:
             return "Use this if new sessions don’t appear. The app checks Node and repairs its entries in ~/.claude/settings.json and ~/.codex/hooks.json. Clicking also approves this app’s hooks in Codex."
         case .services:
-            return "Hiding a service hides its sessions and limits. It pauses checks for keys you added here. To stop Claude or Codex limit checks, turn them off in Limits & Keys."
+            return "Hiding a service hides its sessions and limits. It pauses Claude limit checks and checks for keys you added here. To stop Codex limit checks, turn them off in Limits & Keys."
         case .accounts:
             return "Keys are stored in macOS Keychain and sent only to their own service. Visible accounts refresh every five minutes and when the panel opens. Hide a service in Services to pause checks."
         case .claudeLimits:
