@@ -84,6 +84,15 @@ struct Session {
     var waitingSince: Double = 0
     var branch: String = ""      // git branch (or short SHA when detached); "" outside a repo
     var displayName: String = "" // project, parent-qualified when two live sessions share a name
+    var title: String           // the chat's own name, as its agent records it; "" when it has none
+
+    /// The project as a row and a banner call it.
+    var projectName: String {
+        if !displayName.isEmpty { return displayName }
+        return project.isEmpty ? "session" : project
+    }
+    /// What a row and a banner lead with.
+    var name: String { title.isEmpty ? projectName : title }
 
     static let cursorEditorBundleID = "com.todesktop.230313mzl4w4u92"
     var ownedByCursorEditor: Bool {
@@ -105,6 +114,7 @@ struct Session {
         self.state = o["state"] as? String ?? "idle"
         self.label = o["label"] as? String ?? ""
         self.project = o["project"] as? String ?? ""
+        self.title = o["title"] as? String ?? ""
         self.transcript = o["transcript"] as? String ?? ""
         self.cwd = o["cwd"] as? String ?? ""
         self.entrypoint = o["entrypoint"] as? String ?? ""

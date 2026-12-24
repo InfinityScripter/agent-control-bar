@@ -266,3 +266,12 @@ test("a running app is probed, found and left alone", (t) => {
   assert.deepEqual(spawnLog(down),
     ["open -g -b io.github.infinityscripter.claude-control-bar"]);
 });
+
+test("the hook and the history read chat titles from the same records, in the same order", () => {
+  const fields = (file, start) => {
+    const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+    return source.slice(source.indexOf(start) + start.length).match(/"[^"]+"/g).slice(0, 8);
+  };
+  assert.deepEqual(fields("hooks/update.js", "const TITLE_FIELDS ="),
+    fields("scripts/mcpbar.py", "CLAUDE_TITLE_FIELDS ="));
+});

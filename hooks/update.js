@@ -339,6 +339,45 @@ function usageInTail(fd, size, span, models) {
   return null;
 }
 
+// The chat's own name, by the record priority Claude Code's /resume picker uses — mirrors
+// CLAUDE_TITLE_FIELDS in scripts/mcpbar.py. No prompt fallback: message text never goes into the
+// session file.
+const TITLE_FIELDS = [["agent-name", "agentName"], ["custom-title", "customTitle"],
+  ["ai-title", "aiTitle"], ["summary", "summary"]];
+// Claude Code's own list reads the same 64 KB at each end of a transcript.
+const TITLE_WINDOW = 65536;
+
+function titleOf(transcript) {
+  let fd;
+  try {
+    fd = fs.openSync(transcript, "r");
+    const size = fs.fstatSync(fd).size;
+    const read = (length, at) => {
+      const buf = Buffer.alloc(length);
+      return buf.toString("utf8", 0, fs.readSync(fd, buf, 0, length, at));
+    };
+    // A line the window cuts in half fails to parse and is skipped with the rest.
+    const text = size <= 2 * TITLE_WINDOW ? read(size, 0)
+      : read(TITLE_WINDOW, 0) + "\n" + read(TITLE_WINDOW, size - TITLE_WINDOW);
+    const found = {};
+    for (const line of text.split("\n")) {
+      if (!TITLE_FIELDS.some(([, field]) => line.includes(`"${field}"`))) continue;
+      let rec;
+      try { rec = JSON.parse(line); } catch { continue; }
+      const [, field] = TITLE_FIELDS.find(([type]) => rec?.type === type) || [];
+      if (field && typeof rec[field] === "string" && rec[field].trim()) found[field] = rec[field];
+    }
+    const name = TITLE_FIELDS.map(([, field]) => found[field]).find(Boolean) || "";
+    // Half an emoji is a lone surrogate, and the app's JSON parser rejects the whole file over one:
+    // drop those already there, and cut by code point.
+    return Array.from(name.replace(/\p{Cs}/gu, "").trim().replace(/\s+/g, " ")).slice(0, 80).join("");
+  } catch {
+    return "";
+  } finally {
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch {} }
+  }
+}
+
 let raw = "";
 process.stdin.on("data", (d) => (raw += d));
 process.stdin.on("end", () => {
@@ -513,6 +552,9 @@ process.stdin.on("end", () => {
     out.turn_id = typeof p.turn_id === "string" ? p.turn_id : "";
   } else {
     out.modelService = claudeModelService();
+    // Read at the turn's two ends only, and carried through the tool events in between.
+    const title = ((event === "prompt" || event === "stop") && titleOf(transcript)) || prev.title;
+    if (title) out.title = title;
   }
   let written = false;
   const write = (next) => {

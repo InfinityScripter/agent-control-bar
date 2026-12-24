@@ -197,11 +197,15 @@ out of its config.
 Showing what Claude is doing means reading a few things that belong to you. None of it leaves the
 Mac, and all of it is listed here rather than left to be discovered.
 
-- **Session transcripts** (`~/.claude/projects/**/*.jsonl`). Four reasons. The context percentage
+- **Session transcripts** (`~/.claude/projects/**/*.jsonl`). Five reasons. The context percentage
   is computed from the token counts the transcript records, since Claude Code hands that figure
   to a `statusLine` command and to nothing else. The last few KB are parsed for the interrupt
   marker Claude Code writes when a turn is cut short, which is how the app notices a turn that
-  ended without an event. Both read the file; neither copies it anywhere. Opening **Claude** history
+  ended without an event. Both read the file; neither copies it anywhere. When a prompt is sent
+  and when a turn ends, the hook also reads up to 64 KB at each end for the chat's title, the one
+  Claude Code's `/resume` list shows, and keeps up to 80 characters of it in the session file, so
+  that the row and the banner can name the chat. It never takes the text of a message, but a title
+  is often written from the first request and may repeat its words. Opening **Claude** history
   reads up to 64 KB at each end of the 200 most recent transcripts for their title, folder, branch
   and client, and reads further into one only to confirm it holds a message when neither end
   does. What it keeps is listed under **Claude history** below, and never a message. And the
@@ -291,9 +295,10 @@ Mac, and all of it is listed here rather than left to be discovered.
 Everything of its own lives under `~/.claude/control-bar/`. The complete list:
 
 - **Per session:** one small JSON file in `state.d/` (state, working directory, transcript path,
-  pid, context figures), and the context percentage the session's status line reported in
+  pid, context figures, and the chat's title when Claude Code has one), and the context percentage the session's status line reported in
   `context.d/`. The SessionEnd hook removes them. A Codex session's file is the same shape, in
-  `codex/state.d/`, plus which surface it runs on. The file holds no copy of the transcript.
+  `codex/state.d/`, plus which surface it runs on. The file holds no copy of the transcript; the
+  title, which may repeat the first request, is the one piece of its wording there.
 - **If SessionEnd never arrives**, hiding the row leaves the working directory and transcript
   path on disk. A later SessionStart for the same agent checks the recorded process. If it has
   exited and the app is closed, the hook can remove the file immediately. While the app is
@@ -414,10 +419,10 @@ arguments and results are discarded. Turning the switch off removes the app's en
 its local session records.
 
 **Sessions in local T3 Code** reads local thread and run metadata from the running T3 server's
-SQLite database in read-only mode. It looks for that server in `~/.t3` and in folders named
-`~/.t3-*`, or only under `$T3CODE_HOME` when it is set. The monitor holds its snapshot in memory.
-It does not read message bodies or send thread metadata to a server. Clicking a T3 Code session
-reads the same folders to build its link.
+SQLite database in read-only mode, including each thread's title. It looks for that server in
+`~/.t3` and in folders named `~/.t3-*`, or only under `$T3CODE_HOME` when it is set. The monitor
+holds its snapshot in memory. It does not read message bodies or send thread metadata to a server.
+Clicking a T3 Code session reads the same folders to build its link.
 
 ### Optional local Antigravity sessions
 
@@ -435,8 +440,9 @@ same way. Turning the switch off removes the app's entry and its local session r
 
 **Sessions in local T3 Code** for Antigravity reads thread and run metadata of T3 Code's
 `antigravity` driver from the running T3 server's SQLite database (`statev2.sqlite` in
-`userdata` or `dev` under `~/.t3` and `~/.t3-*`, or under `$T3CODE_HOME`) in read-only mode. The monitor holds its
-snapshot in memory. It does not read message bodies. Neither part contacts a server.
+`userdata` or `dev` under `~/.t3` and `~/.t3-*`, or under `$T3CODE_HOME`) in read-only mode,
+including each thread's title. The monitor holds its snapshot in memory. It does not read message
+bodies. Neither part contacts a server.
 
 **Antigravity limits** is off by default and does nothing until agy is installed; it runs
 `agy usage`, which does contact Google, as described under Network.

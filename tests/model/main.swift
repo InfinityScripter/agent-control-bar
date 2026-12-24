@@ -652,6 +652,11 @@ do {
     let one = LiveSessionSearch(rows, query: "  CODEX  cafe  NOTIF  CLI  ")
     check(one.rows == [question] && one.target == question && one.hiddenAttention == 1,
           "search words can span agent, name, branch and surface without case or accent differences")
+    var titled = liveRow("e6", .claude, "Fix the cart total", "idle")
+    titled.project = "storefront"
+    check(LiveSessionSearch([titled, working], query: "storefront").target == titled
+          && titled.place == "storefront · fix/notifications" && working.place == "fix/notifications",
+          "a row led by its title is still found by its project and shows it beside the branch")
     check(LiveSessionSearch(rows, query: "q1 model-123 /projects/panel openai").target == question,
           "a session ID, model, directory and service can identify the same chat")
     check(LiveSessionSearch(rows, query: opus).target == waiting,
@@ -2701,6 +2706,20 @@ do {
     check(NeedsYouBanner(waiting)?.title == "shop/checkout-api needs you"
           && NeedsYouBanner(waiting)?.body == "Codex is waiting for you on main",
           "two projects of one name are told apart the way the panel does it")
+    var other = waiting
+    waiting.title = "Fix the cart total"
+    other.title = "Add a coupon field"
+    check(waiting.name == "Fix the cart total" && other.name != waiting.name
+          && waiting.projectName == "shop/checkout-api",
+          "two chats of one project and branch get two row names, and the project stays at hand")
+    check(NeedsYouBanner(waiting)?.title == "Fix the cart total needs you"
+          && NeedsYouBanner(other)?.title == "Add a coupon field needs you"
+          && NeedsYouBanner(waiting)?.body == "Codex is waiting for you in shop/checkout-api on main",
+          "their banners differ too, and name the project below the title")
+    check(Session(json: ["project": "checkout-api", "title": "Fix the cart total"], id: "s").name == "Fix the cart total"
+          && Session(json: ["project": "checkout-api"], id: "s").name == "checkout-api"
+          && Session(json: [:], id: "s").name == "session",
+          "the title comes from the session file, and a session without one is named as before")
     waiting.entrypoint = "t3-code"
     check(NeedsYouBanner(waiting) == nil, "T3 Code posts the banner for its own sessions")
     check(NeedsYouBanner.sessionKey(in: NeedsYouBanner.id(for: "codex:a:1")) == "codex:a:1"
@@ -10086,6 +10105,11 @@ do {
           "a row knows the server it came from, so a click can open that build")
     check(live.links[key]?.absoluteString == "t3code://threads/test-environment/a",
           "the link uses the environment from the same directory as the snapshot")
+    check(live.sessions[key]?.title == "" && live.sessions[key]?.name == "test-repo",
+          "a thread without a title keeps its row")
+    sqlite3_exec(db, "UPDATE orchestration_v2_projection_threads SET payload_json='{\"title\":\"Tidy the cart\"}'", nil, nil, nil)
+    let named = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
+    check(named.sessions[key]?.name == "Tidy the cart", "a T3 row is named by its thread's title")
     sqlite3_exec(db, "UPDATE orchestration_v2_projection_runtime_requests SET payload_json='{}' WHERE node_id='new-node'", nil, nil, nil)
     let blocked = try T3RunSnapshot.read(directory: dir, development: true, drivers: T3RunSnapshot.drivers)
     check(blocked.sessions[key]?.state == "permission" && blocked.links[key]?.scheme == "t3code-dev",

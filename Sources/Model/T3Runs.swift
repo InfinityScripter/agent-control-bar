@@ -135,7 +135,8 @@ struct T3RunSnapshot {
                      WHERE q.thread_id = t.thread_id AND n.run_id = r.run_id AND q.status = 'pending'
                        AND q.resolved_at IS NULL
                        AND COALESCE(json_extract(q.payload_json, '$.responseCapability.type'), '') <> 'message'),
-              pt.driver
+              pt.driver,
+              json_extract(t.payload_json, '$.title')
             FROM orchestration_v2_projection_runs r
             JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
             JOIN orchestration_v2_projection_provider_threads pt ON pt.provider_thread_id = r.provider_thread_id
@@ -168,6 +169,7 @@ struct T3RunSnapshot {
                 "ts": sqlite3_column_double(statement, 7), "state": state,
             ], id: "t3:" + thread)
             session.branch = string(3)
+            session.title = string(11)
             session.version = [environment, string(1), string(7), state].joined(separator: "|")
             snapshot.sessions[session.key] = session
             snapshot.nativeIDs[session.key] = string(5)

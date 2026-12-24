@@ -235,6 +235,11 @@ function run() {
         if (modelService) seed.modelService = modelService;
       } else {
         seed.modelService = claudeModelService();
+        // A compaction restarts the session mid-turn, and the next read of the title is a turn away.
+        try {
+          const { title } = JSON.parse(fs.readFileSync(statePath, "utf8"));
+          if (title) seed.title = title;
+        } catch {}
       }
       writeAtomic(statePath, seed);
     } catch {}
