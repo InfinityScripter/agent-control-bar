@@ -733,6 +733,14 @@ do {
           "a waiting row says for how long, from one minute on")
     event("new", "thinking", at: now - 2, started: now - 450)
     check(board.sessions["claude:new"]?.waitingSince == 0, "an answered request ends the wait")
+    disk["new"]?["state"] = "permission"
+    stamps["new"] = Date(timeIntervalSince1970: now)
+    board.reload(stamps.map {
+        SessionBoard.File(key: "claude:" + $0.key, path: $0.key, provider: "claude", id: $0.key, mtime: $0.value)
+    }, read: { disk[$0] }) { _ in "" }
+    _ = board.tick(now: now + 60, rules: rules, pidAlive: { _ in true }, frontmost: { nil })
+    check(board.sessions["claude:new"]?.waitingSince == now + 60,
+          "a wait starts when it is first seen, not at the last event before it")
 }
 
 // Which sessions the panel lists. Each rule answers a reported bug, and until now all of them
@@ -768,6 +776,17 @@ do {
           "a session that needs the user is never hidden for its age")
     check(keys([resting, row("older", age: 2000)]) == ["claude:r"],
           "the most recent session stays when every one is resting, so the panel is never empty")
+    func hidden(_ sessions: [Session], prune: Double = 900) -> Int {
+        SessionRows.hiddenIdle(sessions, now: now, agents: .both, stalePruneAge: prune)
+    }
+    check(hidden([resting, row("older", age: 2000), row("n", age: 10), opened]) == 2
+          && hidden([resting, row("older", age: 2000)]) == 1 && hidden([resting], prune: 0) == 0,
+          "the hidden count is the idle rows left out for their age, without the one kept as a fallback")
+    func label(_ s: Session) -> String { SessionFormat.rowStatus(s, now: now, working: "") }
+    check(label(row("f", age: 240, ["state": "done"])) == "Done · 4m ago"
+          && label(row("f", ["state": "done"])) == "Done"
+          && label(row("i", age: 240, ["state": "thinking"])) == "Idle",
+          "a finished turn says so and when; an interrupted or untouched session reads Idle")
     check(keys([resting], prune: 0) == ["claude:r"] && keys([row("x", age: 5000), resting], prune: 0).count == 2,
           "hide-idle switched off hides nothing")
     let codexRow = row("c", ["provider": "codex"])

@@ -12,8 +12,9 @@ extension StatusController {
 
     // MARK: sessions
 
-    /// The sessions a user should see, in the order they should see them.
-    func panelSessions(now: Double) -> [PanelSession] {
+    /// The sessions a user should see, in the order they should see them, and how many idle ones
+    /// are folded away. `showIdle` lists those too.
+    func panelSessions(now: Double, showIdle: Bool = false) -> (rows: [PanelSession], hiddenIdle: Int) {
         // Which sessions, and in what order, is decided in the model — see SessionRows. It reads
         // the effective state off the session, so one read since the last tick gets its state here.
         let known = sessions.mapValues { session -> Session in
@@ -21,10 +22,13 @@ extension StatusController {
             s.eff = engine.displayState(s, now: now)
             return s
         }
-        return SessionRows.visible(Array(known.values), now: now, agents: agentDisplay,
-                                   stalePruneAge: stalePruneAge)
+        let prune = showIdle ? 0 : stalePruneAge
+        let rows = SessionRows.visible(Array(known.values), now: now, agents: agentDisplay,
+                                       stalePruneAge: prune)
             .compactMap { known[$0] }
             .map { panelSession($0, now: now) }
+        return (rows, SessionRows.hiddenIdle(Array(known.values), now: now, agents: agentDisplay,
+                                             stalePruneAge: prune))
     }
 
     private func panelSession(_ s: Session, now: Double) -> PanelSession {

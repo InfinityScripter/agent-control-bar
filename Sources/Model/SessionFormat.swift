@@ -167,7 +167,12 @@ enum SessionFormat {
             let seconds = (now - (s.waitingSince > 0 ? s.waitingSince : s.ts)).clampedInt
             return seconds < 60 ? "Needs you" : "Needs you · " + elapsed(seconds)
         case "thinking", "tool": return working
-        default: return "Idle"
+        default:
+            // Only the Stop hook writes "done": an interrupted turn and a chat that was merely
+            // opened both stay "Idle".
+            guard s.state == "done" else { return "Idle" }
+            let seconds = (now - s.ts).clampedInt
+            return seconds < 60 ? "Done" : "Done · " + elapsed(seconds) + " ago"
         }
     }
 

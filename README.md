@@ -76,7 +76,7 @@ Two local scripts, `~/.claude/control-bar/update.js` and `lifecycle.js`, run on 
 
 ## Read and open sessions
 
-**Needs you** puts questions and permission requests first, the longest wait at the top, and shows how long a permission request has waited. **Working** shows the current task and its timer, the oldest turn first. **Idle** holds the remaining sessions. Expand a row to see the model, branch and context usage when available.
+**Needs you** puts questions and permission requests first, the longest wait at the top, and shows how long a permission request has waited. **Working** shows the current task and its timer, the oldest turn first. **Idle** holds the remaining sessions: a finished turn reads **Done** with its age. Sessions idle for 15 minutes fold into one line under the list, and **Show** lists them until you close the panel. Expand a row to see the model, branch and context usage when available.
 
 Click a row to bring its app forward. Supported T3 Code and Codex desktop sessions open their conversation directly. Local Cursor sessions raise the editor. For Terminal and iTerm, enable **Settings › Agents › Open the exact terminal tab** to select the original tab. macOS will ask for Automation permission.
 

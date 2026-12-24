@@ -29,6 +29,13 @@ enum SessionRows {
         return visible.sorted { place($0) < place($1) }.map(\.key)
     }
 
+    /// How many resting sessions `visible` leaves out for their age alone.
+    static func hiddenIdle(_ sessions: [Session], now: Double, agents: AgentDisplay,
+                           stalePruneAge: Double) -> Int {
+        visible(sessions, now: now, agents: agents, stalePruneAge: 0).count
+            - visible(sessions, now: now, agents: agents, stalePruneAge: stalePruneAge).count
+    }
+
     /// Needs you runs from the longest wait and Working from the oldest turn, so a tool call does
     /// not move a row. Idle runs newest first.
     private static func place(_ s: Session) -> (Int, Double, String) {

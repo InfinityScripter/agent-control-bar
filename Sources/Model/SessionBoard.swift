@@ -190,11 +190,12 @@ final class SessionBoard {
             let previousEffective = s.eff
             s.eff = engine.effectiveState(s, now: now)   // once per tick; the menu and tooltip reuse it
             s.asyncQuestion = engine.asyncQuestion(s)
-            // The first tick after a launch has only the last event's time to go by.
+            // From this tick, not from the file: Codex writes nothing when it asks. The first look
+            // after a launch has only the last event's time to go by.
             if SessionActivityGroup(state: s.eff, asyncQuestion: s.asyncQuestion) != .needsYou {
                 s.waitingSince = 0
             } else if s.waitingSince == 0 {
-                s.waitingSince = s.ts
+                s.waitingSince = previousEffective.isEmpty ? s.ts : now
             }
             // Reap on PROCESS death, not idle time: a session leaves only when its process is gone
             // (closed or crashed terminal, quit app), so an idle-but-open session stays and the
