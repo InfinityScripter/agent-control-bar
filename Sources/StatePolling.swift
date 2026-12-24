@@ -185,6 +185,7 @@ extension StatusController {
         // slot without a length by it), also before the Usage window has ever opened.
         usage.files.reloadAccounts(root: root)
         notifyPace(now: now)   // after every provider's limits are loaded
+        notifyLimitBack(now: now)
         loadCodexHooks()
         loadCodexAttention()
         pollCodexAttention(now: now)

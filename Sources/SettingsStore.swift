@@ -118,6 +118,9 @@ final class SettingsStore: ObservableObject {
     var paceAlerts: Binding<Bool> {
         bind({ $0.paceAlertsOn }, { $0.applyPaceAlerts($1) }, or: true)
     }
+    var limitBack: Binding<Bool> {
+        bind({ $0.limitBackOn }, { $0.applyLimitBack($1) }, or: true)
+    }
     var oauthLimits: Binding<Bool> {
         bind({ $0.oauthLimits }, { $0.applyOAuthLimits($1) }, or: true)
     }

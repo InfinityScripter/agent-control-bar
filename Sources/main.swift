@@ -373,6 +373,8 @@ final class StatusController: NSObject, NSWindowDelegate {
     var resetOddsOn = true          // whenreset.app's odds of an early limit reset
     var paceAlertsOn = true         // banners when a weekly limit runs ahead of its week
     var paceAlertTracker = PaceAlertTracker()
+    var limitBackOn = true          // a banner when a five-hour limit that ran low resets
+    var limitBackTracker = LimitBackTracker()
     var resetOdds: ResetOdds?
     var resetOddsFetchedAt: Double = 0
     var resetOddsProblem: String?
@@ -453,6 +455,8 @@ final class StatusController: NSObject, NSWindowDelegate {
         if d.object(forKey: "resetOdds") != nil { resetOddsOn = d.bool(forKey: "resetOdds") }
         if d.object(forKey: "paceAlerts") != nil { paceAlertsOn = d.bool(forKey: "paceAlerts") }
         paceAlertTracker = PaceAlertTracker(json: d.dictionary(forKey: "paceAlertLedger"))
+        if d.object(forKey: "limitBack") != nil { limitBackOn = d.bool(forKey: "limitBack") }
+        limitBackTracker = LimitBackTracker(json: d.dictionary(forKey: "limitBackLedger"))
         loadResetOddsCache()
         if d.object(forKey: "soundThreshold") != nil { soundThreshold = d.double(forKey: "soundThreshold") }
         if let s = d.string(forKey: "needsYouSound") { needsYouSound = s }
