@@ -545,6 +545,14 @@ final class StatusController: NSObject, NSWindowDelegate {
                     NSApp.terminate(nil)
                 }
             }
+        // CONTROL_BAR_DIAGNOSE=idle-cpu is the performance check: it opens the panel, closes it,
+        // measures what the app burns for twenty seconds with nothing on screen but the icon, and
+        // exits non-zero over IdleCPU.budgetPercent. A hidden window that keeps drawing does not
+        // show up anywhere else — nobody looks at a closed panel.
+        } else if ProcessInfo.processInfo.environment["CONTROL_BAR_DIAGNOSE"] == "idle-cpu" {
+            Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+                self?.runIdleCPUCheck()
+            }
         } else if ProcessInfo.processInfo.environment["CONTROL_BAR_DIAGNOSE"] != nil {
             Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
                 guard let self else { return }

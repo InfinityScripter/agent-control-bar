@@ -11309,5 +11309,15 @@ func usageChecksEveryProvider() {
 }
 usageChecksEveryProvider()
 
+check(IdleCPU.percent(cpuSeconds: 0.5, wallSeconds: 20) == 2.5,
+      "idle cost is CPU seconds over wall seconds, in percent of one core")
+check(IdleCPU.percent(cpuSeconds: 1, wallSeconds: 0) == 0
+        && IdleCPU.percent(cpuSeconds: -1, wallSeconds: 10) == 0
+        && IdleCPU.percent(cpuSeconds: .nan, wallSeconds: 10) == 0,
+      "a broken measurement reads as zero, not as a crash or a negative cost")
+check(IdleCPU.withinBudget(IdleCPU.budgetPercent) && !IdleCPU.withinBudget(IdleCPU.budgetPercent + 0.1)
+        && !IdleCPU.withinBudget(40),
+      "the budget is inclusive, and the hidden-panel cost of 40 % is far over it")
+
 print(failures == 0 ? "\nall model checks passed" : "\n\(failures) failed")
 exit(failures == 0 ? 0 : 1)

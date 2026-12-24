@@ -113,7 +113,21 @@ extension StatusController {
         stopPanelDismissWatch()
         panelClosedAt = Date().timeIntervalSince1970
         mcpSwitchRefusal = nil    // it explained a click made in the panel that is now gone
-        panelWindow?.orderOut(nil)
+        guard let window = panelWindow else { return }
+        window.orderOut(nil)
+        // A closed panel is thrown away, not kept hidden. An ordered-out window still owns its
+        // SwiftUI graph, and AppKit still lays it out whenever that graph asks: a hidden panel was
+        // measured spending 40–80 % of a core on layout for hours with nobody looking at it
+        // (sample: NSHostingView.layout under the display cycle, 84 % of the main thread). Opening
+        // already builds a window on the first click, so every open now takes that same path.
+        // Released on the next turn: closePanel runs from the window's own callbacks (Esc,
+        // resigning key), and the window must not be freed under its own stack frame. A reopen in
+        // between keeps the window it reopened.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.panelWindow === window, !window.isVisible else { return }
+            window.delegate = nil
+            self.panelWindow = nil
+        }
     }
 
     /// Esc and a second click on the icon close the panel without choosing another app, and an
