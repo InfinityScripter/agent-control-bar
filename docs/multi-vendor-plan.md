@@ -33,12 +33,15 @@ ACP, HTTP OpenCode). Сессии, начатые в терминале поль
 | Группа | Агенты | Что нужно |
 |---|---|---|
 | A. Хуки в формате Claude | Qwen Code (`~/.qwen/settings.json`), Factory Droid (`~/.factory/settings.json`), GitHub Copilot CLI (`~/.copilot/hooks/*.json`), Qoder, CodeBuddy, OpenClaude, Devin, Kimi, Grok, ZCode, Muse | Путь конфига, список событий, имя бинаря. Тот же stdin JSON (`session_id`, `cwd`, `tool_name`, `transcript_path`), тот же `update.js` |
-| B. Свои события | Gemini CLI (`~/.gemini/settings.json`: BeforeAgent, AfterAgent, BeforeTool, AfterTool), Cursor Agent (`~/.cursor/hooks.json`: beforeSubmitPrompt, preToolUse, postToolUse, stop; хук обязан ответить JSON), Kiro, Jcode | Своя таблица «событие → наш глагол». Ожидание разрешения у Gemini и Cursor хуком не приходит — у Orca оно берётся с экрана, нам это недоступно |
+| B. Свои события | Cursor Agent (`~/.cursor/hooks.json`: beforeSubmitPrompt, preToolUse, postToolUse, stop; хук обязан ответить JSON), Kiro, Jcode | Своя таблица «событие → наш глагол». Ожидание разрешения у Cursor хуком не приходит — у Orca оно берётся с экрана, нам это недоступно |
 | C. Плагин, а не хук | OpenCode (JS-плагин), Amp, Hermes, Pi | Свой файл плагина, который вызывает `update.js`. Отдельная работа на агента |
 | D. Только процесс | Aider, Goose, Cline, Crush, Continue и др. | Хуков нет. Можно показать «запущен» по процессу, без состояния. Не делаем в первой волне |
 
 У каждого нового агента свой источник показателей. Для этой части сначала проверяем официальный
 контракт, вид ключа и доступность нужных показателей.
+
+Gemini CLI в таблице нет: с 18 июня 2026 он не работает с личными аккаунтами, а замену (`agy`)
+приложение уже поддерживает. [Объявление Google](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
 
 MCP-переключатели: ни t3code, ни Orca не умеют их для других агентов. Не входит.
 
@@ -47,7 +50,7 @@ MCP-переключатели: ни t3code, ни Orca не умеют их дл
 1. **Реестр провайдеров.** `Provider` становится таблицей: id, имя, значок, каталог состояния,
    конфиг, бинарь, `features` (limits, mcp, resetOdds). Claude и Codex — как сейчас. Новые агенты
    получают только сессии. В Node — тот же реестр: путь конфига, формат, события.
-2. **Группа A + Gemini CLI.** Установка/снятие хуков (`install.js`, `uninstall.js`, только если
+2. **Группа A.** Установка/снятие хуков (`install.js`, `uninstall.js`, только если
    каталог агента существует, чужие записи не трогаем, неизменённый файл не переписываем), разбор
    событий в `update.js`/`lifecycle.js`, тесты на каждый формат.
 3. **Отображение.** Сессии новых агентов — в панели со своим значком. В строке меню — см. вопрос 2.
@@ -59,7 +62,6 @@ MCP-переключатели: ни t3code, ни Orca не умеют их дл
 1. Какие агенты в первой волне.
 2. Как показывать новых агентов в строке меню: отдельный блок на агента, пока у него есть сессии,
    или общий блок «Other».
-3. Шаблон PR говорит «Other agents are still out of scope» — поменять вместе с первой волной.
 
 ## Риски
 
