@@ -115,6 +115,9 @@ final class SettingsStore: ObservableObject {
     var thinkingWords: Binding<Bool> {
         bind({ $0.useThinkingWords }, { $0.applyThinkingWords($1) }, or: true)
     }
+    var paceAlerts: Binding<Bool> {
+        bind({ $0.paceAlertsOn }, { $0.applyPaceAlerts($1) }, or: true)
+    }
     var oauthLimits: Binding<Bool> {
         bind({ $0.oauthLimits }, { $0.applyOAuthLimits($1) }, or: true)
     }

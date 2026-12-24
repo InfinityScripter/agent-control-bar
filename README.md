@@ -222,6 +222,8 @@ In **Sounds & Alerts › When a turn finishes**, choose a chime for every turn o
 
 At the same moment a banner says which chat or project is waiting and in which branch. Click it to go straight to the session. The banner disappears when the session gets its answer. macOS asks for permission the first time. To turn banners off, clear **Show a banner**. Sessions inside T3 Code get no banner here, because T3 Code shows its own.
 
+When a weekly limit is being spent faster than the week passes, the app sends a notification: at 30% used, at 50% used and with 10% left, once each per week and per agent. It says how much of the week is still ahead and when the limit resets. To stop these, turn off **Settings › Sounds & Alerts › Warn when a week is spent too fast**.
+
 ## Privacy
 
 Session history, project paths, and token calculations stay on your Mac. The app contacts GitHub for updates and reads LiteLLM's public model prices. Depending on the checks you enable, it can also contact your subscription providers, whenreset.app, and your MCP servers.

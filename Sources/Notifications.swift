@@ -90,6 +90,36 @@ extension StatusController: UNUserNotificationCenterDelegate {
                body: "Limits stopped updating. Open the panel to sign in.")
     }
 
+    /// Up to three banners a week per agent: a third of the weekly limit gone, half of it, and
+    /// a tenth left — each only while the limit is being spent faster than the week passes, and
+    /// each once. The line on the limit bar says the same to someone looking at the panel; this
+    /// is for someone who is not, while there is still time to slow down.
+    ///
+    /// Asked on every tick, like the signed-out banner: the figures arrive from two files on
+    /// their own schedules, and the tracker answers with nothing unless a mark was just passed.
+    func notifyPace(now: Double) {
+        guard paceAlertsOn else { return }
+        let shown = limitsBoard.shown(at: now).map { (provider: $0.set.provider, windows: $0.windows) }
+        let due = paceAlertTracker.consume(shown, now: now)
+        guard !due.isEmpty else { return }
+        // Saved before anything is posted, so a relaunch cannot say it again.
+        UserDefaults.standard.set(paceAlertTracker.json, forKey: "paceAlertLedger")
+        for alert in due {
+            notify(title: alert.title(agent: Provider.named(alert.provider).title),
+                   body: alert.body(resetsIn: UsageLimitText.duration(alert.resets - now)))
+        }
+    }
+
+    /// Off forgets what was said, so switching it back on speaks about the week as it stands.
+    func applyPaceAlerts(_ on: Bool) {
+        paceAlertsOn = on
+        UserDefaults.standard.set(on, forKey: "paceAlerts")
+        if !on {
+            paceAlertTracker = PaceAlertTracker()
+            UserDefaults.standard.removeObject(forKey: "paceAlertLedger")
+        }
+    }
+
     /// Notifications were posted without permission ever being asked for — `requestAuthorization`
     /// appears nowhere in this project's history — so macOS declined every one of them: an app
     /// sitting at `.notDetermined` is not prompted on delivery, the request simply fails, and the
