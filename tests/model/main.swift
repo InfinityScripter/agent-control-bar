@@ -4407,11 +4407,11 @@ do {
     check(display(reopen(), cursor: false).barProviders.contains("cursor"),
           "turning a Cursor source on keeps an explicit show")
     // A provider whose native service is forgotten falls back to Anthropic, which would tie the
-    // new agent's visibility to Claude's switch and make Claude an automatic agent.
+    // new agent's visibility to Claude's switch.
     let nativeServices = Provider.sessionProviders.map { ModelService.native(for: $0.id) }
     check(Set(nativeServices).count == nativeServices.count
-          && !SubscriptionSelection.agents.contains(.anthropic),
-          "every session provider has its own service, and Claude never follows detection")
+          && SubscriptionSelection.agents.contains(.anthropic),
+          "every session provider has its own service, and Claude follows detection too")
     released.set(.cursor, visible: false, defaults: defaults)
     released.clearHide(.cursor, defaults: defaults)
     check(!display(reopen(), cursor: false).barProviders.contains("cursor"),
@@ -4424,6 +4424,45 @@ do {
           && display(reopen()).barProviders == ["claude", "codex", "cursor"]
           && display(reopen(), antigravity: true, grok: true, opencode: true).hiddenServices == [.zai],
           "a saved subscription list is respected and the agents it does not name follow detection")
+}
+
+// Claude is detected like the other agents: none of its signs means nothing is said about it.
+do {
+    let home = "/Users/someone"
+    func found(_ paths: Set<String> = [], session: Bool = false, desktop: Bool = false) -> Bool {
+        ClaudePresence.found(home: home, liveSession: session, desktopRunning: desktop) { paths.contains($0) }
+    }
+    let suite = "ClaudePresence-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    func display(claude: Bool) -> AgentDisplay {
+        SubscriptionSelection(defaults: defaults)
+            .display(available: { $0 == .anthropic ? claude : $0 == .openai }, iconOnly: false)
+    }
+
+    let codexOnly = display(claude: found([home + "/.claude", home + "/.claude/settings.json"]))
+    let noLogin = LimitsStatus(json: ["state": "no-login", "ts": 100])
+    check(!codexOnly.inPanel("claude") && codexOnly.barProviders == ["codex"]
+          && !LimitsStatus.signedOutBannerDue(noLogin, oauthLimits: true, figuresTs: nil, launchedAt: 0,
+                                              claudeShown: codexOnly.inPanel("claude")),
+          "a Codex-only Mac hears nothing about Claude, and our own ~/.claude is not a sign of it")
+    let signs = ClaudePresence.codePaths(home: home) + ClaudePresence.desktopPaths(home: home)
+    check(signs.allSatisfy { found([$0]) } && found(session: true) && found(desktop: true),
+          "any one sign of Claude is enough")
+    check(display(claude: true).barProviders == ["claude", "codex"], "with Claude found all is as before")
+    check(ClaudePresence.desktopPaths(home: home).allSatisfy { path in
+              !ClaudePresence.codeFound(home: home, liveSession: false) { $0 == path }
+          }, "the desktop app alone is not Claude Code, so there are no MCP servers to ask about")
+
+    for pick in ["claude", "both", "hidden", "all"] {
+        defaults.set(pick, forKey: "agentDisplay")
+        check(display(claude: false).inPanel("claude"), "an old \"\(pick)\" pick keeps Claude without a sign of it")
+    }
+    var prefs = SubscriptionSelection(defaults: defaults)
+    prefs.set(.anthropic, visible: false, defaults: defaults)
+    check(!display(claude: true).inPanel("claude"), "an explicit hide of Anthropic beats detection")
+    prefs.set(.anthropic, visible: true, defaults: defaults)
+    check(display(claude: false).inPanel("claude"), "an explicit show of Anthropic holds without a sign of Claude")
 }
 
 // The agent setting reaches the session board as two sets: who may lead the menu bar, and whose

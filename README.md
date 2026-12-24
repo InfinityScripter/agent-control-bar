@@ -54,7 +54,7 @@ Open a new Claude Code session. The first build can take a few minutes. Pick one
 
 ## Connect an agent
 
-Open **Settings › Agents** from the panel. **Agents** connects the apps on your Mac. **Services** controls which subscriptions appear. For example, to see a Claude Code session running on Z.ai, select Z.ai in **Services**.
+Open **Settings › Agents** from the panel. **Agents** connects the apps on your Mac. **Services** controls which subscriptions appear. An agent the app doesn’t find on this Mac, Claude Code included, stays out until the app finds it or you turn it on there. For example, to see a Claude Code session running on Z.ai, select Z.ai in **Services**.
 
 | Agent | How to get the first row in Live |
 | --- | --- |

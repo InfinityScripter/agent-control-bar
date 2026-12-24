@@ -571,7 +571,8 @@ extension PanelMCP {
         // Each agent's half only while the agent setting shows that agent: a Codex-only panel
         // listing Claude's servers would be the one place the other agent was still in view.
         let agents = c.agentDisplay
-        let claudeShown = agents.inPanel(Provider.claude.id)
+        // Claude's half also needs Claude Code: without it the last picture is never refreshed.
+        let claudeShown = agents.inPanel(Provider.claude.id) && c.claudeCodeInUse
         let codexShown = c.codexServers && agents.inPanel(Provider.codex.id)
         let shown = (claudeShown ? c.mcp.visible : []) + (codexShown ? c.codexMCP.visible : [])
         live = shown.filter { $0.state == "ok" }.count

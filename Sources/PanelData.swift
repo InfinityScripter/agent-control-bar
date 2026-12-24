@@ -76,8 +76,10 @@ extension StatusController {
     /// Nothing is said during the first look after launch: it takes a fraction of a second, and a
     /// "checking" line that flashes on every launch would teach the reader to ignore the block.
     func panelHooks() -> PanelHooks? {
-        // A missing Python stops every agent's figures, so it is said with Claude hidden too.
-        guard agentDisplay.inPanel(Provider.claude.id) || hookHealth == .noPython,
+        // Only an explicit hide silences it: the installer serves every hooked agent, and a Mac
+        // where nothing is found yet is exactly where a missing Node has to be said. A missing
+        // Python stops every agent's figures, so that one is said with Claude hidden too.
+        guard !subscriptionSelection.hidden.contains(.anthropic) || hookHealth == .noPython,
               let problem = hookHealth.problem else { return nil }
         return PanelHooks(title: problem.title, reason: problem.reason, hint: problem.hint,
                           checking: hookCheckRunning)

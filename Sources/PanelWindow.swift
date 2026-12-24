@@ -74,8 +74,10 @@ extension StatusController {
         // Opening the panel is the moment the picture gets looked at, so it is the moment to
         // notice it has gone stale. Not on EVERY open, though: a check costs about 34 seconds and
         // nearly all of it is `claude mcp list` starting every configured server and waiting for
-        // each to answer. Two minutes means a burst of opens costs one check.
-        if !mcpBusy, Date().timeIntervalSince1970 - mcp.checkedAt > Self.mcpOpenStaleAfter {
+        // each to answer. Two minutes means a burst of opens costs one check. Without Claude Code
+        // its file is never written again, so the age is that of Codex's.
+        let checkedAt = (claudeCodeInUse ? mcp : codexMCP).checkedAt
+        if !mcpBusy, Date().timeIntervalSince1970 - checkedAt > Self.mcpOpenStaleAfter {
             refreshMCP()
         }
         // Opening is the moment the figures get looked at, so they are asked for afresh — the

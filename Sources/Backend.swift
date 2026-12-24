@@ -68,7 +68,9 @@ extension StatusController {
     func refreshMCP(of providers: Set<String>) {
         // Codex's check starts every configured Codex server to ask it for its tools. Gated on
         // the switch AND on Codex being installed, so a Mac without it spawns nothing.
-        let wanted = codexServers && codexInstalled ? providers : providers.subtracting(["codex"])
+        var wanted = codexServers && codexInstalled ? providers : providers.subtracting(["codex"])
+        // Without Claude Code the check can only fail, in a tab someone else's agent is using.
+        if !claudeCodeInUse { wanted.remove("claude") }
         let starting = mcpRefresh.begin(wanted)
         guard !starting.isEmpty else { return }
         let started = ProcessInfo.processInfo.systemUptime

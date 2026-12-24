@@ -493,7 +493,10 @@ extension StatusController {
             refreshServiceUsage(service)
         }
         // Checks were paused while it was hidden; see applyOAuthLimits for why not wait.
-        if visible, service == .anthropic { pollClaudeLimits(now: Date().timeIntervalSince1970) }
+        if visible, service == .anthropic {
+            pollClaudeLimits(now: Date().timeIntervalSince1970)
+            refreshMCP(of: ["claude"])
+        }
         renderMenuBar(now: Date().timeIntervalSince1970)
         refreshCounts()
     }

@@ -321,8 +321,18 @@ final class StatusController: NSObject, NSWindowDelegate {
     var limitsProvider = "claude"
     var subscriptionSelection = SubscriptionSelection(defaults: .standard)
     var hiddenModelServices: Set<ModelService> { agentDisplay.hiddenServices }
+    private var liveClaudeSession: Bool { sessions.values.contains { $0.provider == Provider.claude.id } }
+    /// Claude Code is here, or the user said to show it: its MCP check is worth running. Not tied to
+    /// Anthropic being visible, as Claude Code also runs on other services.
+    var claudeCodeInUse: Bool {
+        subscriptionSelection.shown.contains(.anthropic)
+            || ClaudePresence.codeFound(home: NSHomeDirectory(), liveSession: liveClaudeSession) {
+                FileManager.default.fileExists(atPath: $0)
+            }
+    }
     /// Whether this Mac has a source for an agent left on detection. Read several times per tick,
-    /// so it stays cheap: state in memory plus one stat of ~/.codex (codexInstalled), at most three
+    /// so it stays cheap: state in memory plus a few stats for Claude (the first hits where Claude
+    /// Code has run), one of ~/.codex (codexInstalled), at most three
     /// of agy's install paths (antigravityInstalled), three of grok's and two of OpenCode's files.
     ///
     /// A Grok or OpenCode Go whose check came back empty (no plan limit, no subscription) is still
@@ -330,6 +340,9 @@ final class StatusController: NSObject, NSWindowDelegate {
     /// checks too, and a plan bought later would never show up.
     private func agentAvailable(_ service: ModelService) -> Bool {
         switch service {
+        case .anthropic:
+            return ClaudePresence.found(home: NSHomeDirectory(), liveSession: liveClaudeSession,
+                                        desktopRunning: desktopRunning) { FileManager.default.fileExists(atPath: $0) }
         case .openai: return codexInstalled
         case .cursor:
             return cursorHooksEnabled == true || t3CursorEnabled || serviceUsage[.cursor].status.hasKey
