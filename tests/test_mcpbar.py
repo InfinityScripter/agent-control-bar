@@ -8,6 +8,8 @@
 import glob
 import base64
 import hashlib
+import contextlib
+import io
 import json
 import os
 import plistlib
@@ -611,6 +613,15 @@ class StatusLineObject(unittest.TestCase):
         mcpbar.statusline_install()
         mcpbar.statusline_uninstall()
         self.assertEqual(self.read()["statusLine"], self.ORIGINAL)
+
+    def test_откат_при_нечитаемом_settings_сообщает_кодом_выхода(self):
+        """uninstall.js узнаёт только код выхода: при нуле приложение уехало бы в Корзину,
+        а строка состояния осталась бы звать удалённую обёртку."""
+        mcpbar.statusline_install()
+        with open(self.settings, "w") as fh:
+            fh.write("{")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(mcpbar.main(["statusline", "--uninstall"]), 1)
 
     def test_откат_без_исходного_statusline_убирает_ключ(self):
         with open(self.settings, "w") as fh:

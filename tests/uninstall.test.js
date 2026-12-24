@@ -117,8 +117,8 @@ test("a statusLine restore that fails says how to finish it, and the hooks still
   fs.writeFileSync(path.join(barDir(home), "statusline-inner-command"), "echo");
 
   const res = uninstall(home, [], { EXECFILE_FAIL: "1" });
-  assert.equal(res.status, 0, res.stderr);
-  assert.match(res.stderr, /Could not restore the statusLine command/);
+  assert.equal(res.status, 1, "the app must not go to the Trash over this");
+  assert.match(res.stderr, /^Could not restore the statusLine command: stubbed failure$/m);
   assert.ok(res.stderr.includes(`/usr/bin/python3 "${mcpbar}" statusline --uninstall`),
     "the exact command to run by hand");
   assert.deepEqual(JSON.parse(fs.readFileSync(settingsPath(home), "utf8")).hooks, {});
@@ -157,6 +157,30 @@ test("a full uninstall stops the app and removes the desktop watcher", (t) => {
   assert.ok(log.includes("pkill -x ClaudeControlBar"));
 });
 
+test("the app's own uninstall removes every command of ours and leaves the rest alone", (t) => {
+  const home = sandbox(t);
+  const ours = ourCommand(home, "update.js", "stop");
+  const theirs = "echo mine";
+  writeSettings(home, { model: "opus", hooks: { Stop: [{ hooks: [
+    { type: "command", command: ours }, { type: "command", command: theirs }] }] } });
+  fs.mkdirSync(path.dirname(codexHooksPath(home)), { recursive: true });
+  fs.writeFileSync(codexHooksPath(home), JSON.stringify({ hooks: { Stop: [
+    { hooks: [{ type: "command", command: ours }] }, { hooks: [{ type: "command", command: theirs }] }] } }));
+  const cursorPath = path.join(home, ".cursor", "hooks.json");
+  fs.mkdirSync(path.dirname(cursorPath), { recursive: true });
+  fs.writeFileSync(cursorPath, JSON.stringify({ version: 1, hooks: { stop: [
+    { command: `/usr/bin/python3 '${path.join(barDir(home), "cursor.py")}' stop` }, { command: theirs }] } }));
+
+  const res = uninstall(home, ["--keep-app"]);
+  assert.equal(res.status, 0, res.stderr);
+  for (const file of [settingsPath(home), codexHooksPath(home), cursorPath]) {
+    const text = fs.readFileSync(file, "utf8");
+    assert.ok(!text.includes("control-bar"), file);
+    assert.ok(text.includes(theirs), file);
+  }
+  assert.ok(!execLog(home).includes("pkill -x ClaudeControlBar"), "the app quits itself");
+});
+
 test("a codex hooks file that does not parse is not rewritten by an uninstall", (t) => {
   // Same rule as settings.json: removing hooks from a file we cannot read means rewriting it
   // from a guess. tests/install.test.js pins this for the install side.
@@ -166,7 +190,9 @@ test("a codex hooks file that does not parse is not rewritten by an uninstall", 
   const garbage = `{"hooks": {"Stop": [ ${ourCommand(home, "update.js", "stop")}`;
   fs.writeFileSync(codexHooksPath(home), garbage);
 
-  assert.equal(uninstall(home).status, 0);
+  const res = uninstall(home);
+  assert.equal(res.status, 1, res.stderr);
+  assert.match(res.stderr, /Could not remove the hooks from ~\/\.codex\/hooks\.json/);
   assert.equal(fs.readFileSync(codexHooksPath(home), "utf8"), garbage);
 });
 

@@ -29,6 +29,9 @@ const settingsPath = path.join(home, ".claude", "settings.json");
 // needs when it claims the lease: the app itself must keep running and keep drawing, only its
 // duplicate set of hooks has to go.
 const hooksOnly = process.argv.includes("--hooks-only");
+// The Uninstall button runs this from inside the app, which reads the result and quits itself.
+// Whatever could not be undone exits non-zero, so the app stays instead of going to the Trash.
+const keepApp = process.argv.includes("--keep-app");
 
 // Antigravity goes before Cursor: `--antigravity` carries no --hooks-only, so the Cursor block
 // below would otherwise take Cursor's hooks and sessions with it. The Cursor switch and the
@@ -86,7 +89,14 @@ if (!hooksOnly) {
     }
   } catch {
     // No Codex, no hooks file, or one that does not parse: nothing to remove, and a file we
-    // cannot read is one we must not rewrite from a guess.
+    // cannot read is one we must not rewrite from a guess. One that names our folder still
+    // holds our hooks, and that is a failure to report.
+    let left = "";
+    try { left = fs.readFileSync(codexHooksPath, "utf8"); } catch {}
+    if (left.includes(".claude/control-bar/")) {
+      console.error("Could not remove the hooks from ~/.codex/hooks.json.");
+      process.exitCode = 1;
+    }
   }
 }
 
@@ -106,13 +116,16 @@ if (!hooksOnly) {
       const mcpbar = path.join(__dirname, ...rel);
       if (!fs.existsSync(mcpbar)) continue;
       try {
-        cp.execFileSync("/usr/bin/python3", [mcpbar, "statusline", "--uninstall"], { stdio: "ignore" });
+        cp.execFileSync("/usr/bin/python3", [mcpbar, "statusline", "--uninstall"], { stdio: "pipe" });
       } catch (e) {
         // Said out loud, not swallowed: this is exactly the case the block exists for. The
         // app is about to be trashed, and a status line still pointing at its wrapper would
         // exec a dead path on every redraw with the user's own command stranded in the sidecars.
-        console.error(`Could not restore the statusLine command (${e.message}). Run before trashing the app:`);
-        console.error(`  /usr/bin/python3 "${mcpbar}" statusline --uninstall`);
+        // The reason first and on the same line: it is all the app's alert has room for.
+        const why = [e.stderr, e.stdout].map((said) => String(said || "").trim().split("\n").pop()).find(Boolean);
+        console.error(`Could not restore the statusLine command: ${why || e.message}`);
+        console.error(`Run before trashing the app: /usr/bin/python3 "${mcpbar}" statusline --uninstall`);
+        process.exitCode = 1;
       }
       break;
     }
@@ -122,7 +135,7 @@ if (!hooksOnly) {
   const agentPlist = path.join(home, "Library", "LaunchAgents", AGENT_LABEL + ".plist");
   try { cp.execSync(`launchctl bootout gui/${process.getuid()}/${AGENT_LABEL}`, { stdio: "ignore" }); } catch {}
   if (fs.existsSync(agentPlist)) { fs.rmSync(agentPlist); console.log("Removed desktop watcher LaunchAgent."); }
-  try { cp.execSync("pkill -x ClaudeControlBar", { stdio: "ignore" }); } catch {}
+  if (!keepApp) try { cp.execSync("pkill -x ClaudeControlBar", { stdio: "ignore" }); } catch {}
   // Emptied, not removed: an integration of the user's own, or a session still open, goes on calling
   // them. They must neither start the app again nor fail on every event. The app puts them back.
   for (const script of ownScripts) {
@@ -160,7 +173,8 @@ const resolveSettingsPath = () => {
 };
 const writeSettingsAtomic = (text, readAt) => {
   if (stamp() !== readAt) {
-    console.log("settings.json changed while we were working on it — nothing removed.");
+    console.error("settings.json changed while we were working on it — nothing removed.");
+    process.exitCode = 1;
     return false;
   }
   let mode;

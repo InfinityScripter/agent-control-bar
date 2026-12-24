@@ -335,6 +335,7 @@ final class SettingsStore: ObservableObject {
         updateOffer == .none ? nil : UserDefaults.standard.string(forKey: "latestVersion")
     }
 
+    func uninstall() { controller?.confirmUninstall() }
     func showWhatsNew() { controller?.showWhatsNewCurrent() }
     func showLatestNotes() { controller?.showWhatsNewLatest() }
     func checkForUpdate() { controller?.checkForUpdate(force: true) }

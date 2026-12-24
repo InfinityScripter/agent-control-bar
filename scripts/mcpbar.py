@@ -2643,7 +2643,11 @@ def main(argv):
         if "--install" in rest:
             print(statusline_install())
         elif "--uninstall" in rest:
-            print(statusline_uninstall())
+            said = statusline_uninstall()
+            print(said)
+            # Not restored: uninstall.js must not report the app as safe to remove.
+            if said == t("sl.busy"):
+                return 1
         elif "--heal" in rest:
             print(statusline_heal())
         else:

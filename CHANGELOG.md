@@ -30,6 +30,9 @@ from, and are kept so the history reads continuously.
   its chats. With the OpenCode plugin installed too, a chat is still one row.
 - **Report a problem from the app.** Settings › About & Updates has a link to the bug report form
   on GitHub. It opens your browser and sends nothing by itself.
+- **Uninstall from Settings.** About & Updates › Uninstall… removes the app’s hooks, restores your
+  status line and moves the app to the Trash. If something can’t be undone, it says what and
+  stays.
 
 ### Changed
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update

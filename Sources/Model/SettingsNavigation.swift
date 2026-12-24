@@ -22,7 +22,7 @@ enum SettingsTopic: CaseIterable {
     case menuIcon, claudePet, codexPet
     case attention, chime, paceAlerts, notifications
     case analytics, access
-    case version, updates
+    case version, updates, uninstall
 
     private var info: (page: SettingsPage, title: String, terms: String) {
         switch self {
@@ -60,6 +60,7 @@ enum SettingsTopic: CaseIterable {
         case .access: return (.privacy, "Data and permissions", "local network access privacy review terminal session hooks limit checks соединения данные разрешения")
         case .version: return (.about, "Version", "about release notes what's what’s new report a problem bug issue feedback github версия изменения сообщить о проблеме ошибка")
         case .updates: return (.about, "Updates", "check now download release what's what’s new обновления скачать")
+        case .uninstall: return (.about, "Uninstall", "uninstall remove delete the app and its hooks move to trash удалить удаление приложение хуки корзина")
         }
     }
 
