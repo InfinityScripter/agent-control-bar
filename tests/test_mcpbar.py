@@ -3627,6 +3627,42 @@ class FindCodex(unittest.TestCase):
             self.assertEqual(mcpbar_codex.find_codex(), "")
 
 
+class FindClaude(unittest.TestCase):
+    """Приложение запускает скрипт с коротким PATH, а Claude Code из npm лежит в папках nvm или
+    в своём глобальном префиксе."""
+
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.home = self._dir.name
+        real = os.access
+        # Claude этого Mac в /usr/local и /opt/homebrew тест видеть не должен.
+        for patch in (mock.patch.object(mcpbar, "HOME", self.home),
+                      mock.patch("os.access", lambda p, m: p.startswith(self.home) and real(p, m)),
+                      mock.patch.dict(os.environ, {"PATH": "/usr/bin:/bin"})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def install(self, *parts):
+        path = os.path.join(self.home, *parts, "claude")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w") as fh:
+            fh.write("#!/usr/bin/env node\n")
+        os.chmod(path, 0o755)
+        return path
+
+    def test_самая_новая_версия_nvm_и_node_рядом_в_PATH(self):
+        self.install(".nvm", "versions", "node", "v9.11.2", "bin")
+        newest = self.install(".nvm", "versions", "node", "v20.19.0", "bin")
+        self.assertEqual(mcpbar.find_claude(), newest)
+        self.assertEqual(os.environ["PATH"].split(":"), [
+            "/usr/bin", "/bin", os.path.dirname(newest), "/opt/homebrew/bin", "/usr/local/bin"])
+
+    def test_глобальная_папка_npm(self):
+        path = self.install(".npm-global", "bin")
+        self.assertEqual(mcpbar.find_claude(), path)
+
+
 class CodexMCP(unittest.TestCase):
     """Серверы MCP Codex читаются двумя командами самого Codex и пишутся в форме mcp.json.
 
