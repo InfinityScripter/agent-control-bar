@@ -57,7 +57,7 @@ enum SettingsTopic: CaseIterable {
         case .analytics: return (.privacy, "Anonymous usage ping", "send an anonymous daily report analytics telemetry opt out privacy статистика аналитика приватность")
         case .access: return (.privacy, "Data and permissions", "local network access privacy review terminal session hooks limit checks соединения данные разрешения")
         case .version: return (.about, "Version", "about release notes what's what’s new версия изменения")
-        case .updates: return (.about, "Updates", "check now download release Homebrew what's what’s new обновления скачать")
+        case .updates: return (.about, "Updates", "check now download release what's what’s new обновления скачать")
         }
     }
 

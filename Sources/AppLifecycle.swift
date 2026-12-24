@@ -60,10 +60,10 @@ extension StatusController: NSApplicationDelegate {
         }
     }
 
-    // Two bundles can carry one id (the plugin builds into ~/Applications, brew installs into
+    // Two bundles can carry one id (the plugin builds into ~/Applications, the DMG is dragged into
     // /Applications) and macOS will happily run both — one id, two menu bar items, and `open -b`
-    // picking between them at random. The copy in /Applications wins because that is the one
-    // brew updates; a plugin build stands down rather than fighting it.
+    // picking between them at random. The copy in /Applications wins because the user put it
+    // there; a plugin build stands down rather than fighting it.
     func enforceSingleInstance() {
         // A bare binary — which is how the diagnostic modes and ad-hoc builds run — has no bundle
         // identifier, and `nil == nil` matched every OTHER bundle-less process on the machine. The

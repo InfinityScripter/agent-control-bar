@@ -53,6 +53,10 @@ extension StatusController {
         let owner = (root as NSString).appendingPathComponent("owner.json")
         let json = (try? Data(contentsOf: URL(fileURLWithPath: owner)))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        // No cask is published, but a copy someone installed through their own is still counted so.
+        let caskroom = "Caskroom/claude-control-bar"
+        let brewManaged = ["/opt/homebrew/", "/usr/local/"]
+            .contains { FileManager.default.fileExists(atPath: $0 + caskroom) }
         return AnalyticsPing.channel(brewManaged: brewManaged, ownerChannel: json?["channel"] as? String)
     }
 

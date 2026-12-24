@@ -1,6 +1,6 @@
 import Cocoa
 
-// The update channels: the daily GitHub/Homebrew check, the what's-new window, and the
+// The update channels: the daily GitHub check, the what's-new window, and the
 // build-from-source self-update. Lifted out of main.swift; StatusController's stored state
 // stays there (an extension cannot hold it).
 extension StatusController {
@@ -10,7 +10,7 @@ extension StatusController {
     /// The version of the bundle sitting on disk, read fresh from the file rather than from the
     /// Info.plist the process cached at launch.
     ///
-    /// A DMG install or `brew upgrade --cask` replaces the bundle under a live process, and macOS
+    /// A DMG install or a plugin rebuild replaces the bundle under a live process, and macOS
     /// keeps the running executable image alive until the app is restarted. Measured on the
     /// development machine: a 0.5.1 bundle in /Applications and a 0.5.0 process in the menu bar,
     /// for two hours, with nothing anywhere saying so. And it is worse than cosmetic — a process
@@ -22,43 +22,24 @@ extension StatusController {
         let plist = bundle.appendingPathComponent("Contents/Info.plist")
         return NSDictionary(contentsOf: plist)?["CFBundleShortVersionString"] as? String
     }
-    // Homebrew: the cask lags a GitHub release by up to ~a day (autobump), so brew-managed
-    // installs gate "update available" on the CASK version, so the copy command always works
-    // when offered. Public JSON, nothing sent anywhere (same privacy story as the GitHub check).
-    // The trailing `open` matters: brew only copies the app, and the first launch of the new copy
-    // is what installs hooks and removes the old-named bundle (0.4.0 rename transition).
-    var brewManaged: Bool {
-        FileManager.default.fileExists(atPath: "/opt/homebrew/Caskroom/claude-control-bar")
-            || FileManager.default.fileExists(atPath: "/usr/local/Caskroom/claude-control-bar")
-    }
-
     /// What this copy can be offered right now. The banner, the About page, the notification and
     /// the Install button all ask here; the rules, and the model check that holds them, are in
     /// Sources/Model/UpdateOffer.swift.
     func updateOffer() -> UpdateOffer {
         let d = UserDefaults.standard
         return UpdateOffer.resolve(current: currentVersion, latest: d.string(forKey: "latestVersion"),
-                                   onDisk: installedVersion, brewManaged: brewManaged,
-                                   caskVersion: d.string(forKey: "brewCaskVersion"))
+                                   onDisk: installedVersion)
     }
 
     /// Once per version, ever: the point is "an update exists, the panel explains it", not a
     /// daily drumbeat. The plugin channel gets this too — it will update itself on its own
     /// schedule, but a heads-up with readable notes beats a silent swap.
-    ///
-    /// Asked after each of the check's two answers, GitHub's and the cask's: they arrive in
-    /// either order, and a Homebrew install has nothing to announce until the cask's says the
-    /// command will work. Announced from GitHub's alone, the notification landed in exactly the
-    /// window where the panel showed no update, and was never repeated once the cask caught up.
     func announceUpdateOffer() {
-        let offer = updateOffer()
-        guard let version = offer.announcedVersion,
+        guard let version = updateOffer().announcedVersion,
               UserDefaults.standard.string(forKey: "updateNotifiedVersion") != version else { return }
         UserDefaults.standard.set(version, forKey: "updateNotifiedVersion")
-        let body: String
-        if case .brew = offer { body = "The panel has the Homebrew command that installs it." }
-        else { body = "The panel has \u{201C}What\u{2019}s new in \(version)\u{201D} and the update." }
-        notify(title: "\(appName) \(version) is available", body: body)
+        notify(title: "\(appName) \(version) is available",
+               body: "The panel has \u{201C}What\u{2019}s new in \(version)\u{201D} and the update.")
     }
 
     // Once/day: cache GitHub's latest release tag in UserDefaults. Nothing sent to us.
@@ -70,7 +51,7 @@ extension StatusController {
         let now = Date().timeIntervalSince1970
         if !force, now - d.double(forKey: "lastUpdateCheck") < 86400 { return }
         // Stamped here, before the requests, not in the success handler. Written on success only,
-        // an unreachable GitHub meant every subsequent menu open fired both requests again — the
+        // an unreachable GitHub meant every subsequent menu open fired the request again — the
         // opposite of the once-a-day check PRIVACY.md promises, and worst exactly when the network
         // is already in trouble. An attempt is what the throttle counts; the outcome is separate.
         d.set(now, forKey: "lastUpdateCheck")
@@ -102,14 +83,6 @@ extension StatusController {
             }
             self?.announceUpdateOffer()
             self?.updateCheckFinished(problem: nil)
-        }.resume()
-        guard let brewURL = URL(string: brewCaskAPIURL) else { return }
-        URLSession.shared.dataTask(with: URLRequest(url: brewURL)) { [weak self] data, _, _ in
-            guard let data = data,
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let ver = obj["version"] as? String else { return }
-            UserDefaults.standard.set(ver, forKey: "brewCaskVersion")
-            self?.announceUpdateOffer()
         }.resume()
     }
 
@@ -190,10 +163,8 @@ extension StatusController {
         let d = UserDefaults.standard
         if let latest = d.string(forKey: "latestVersion"),
            let notes = d.string(forKey: "latestReleaseNotes"), !notes.isEmpty {
-            // The button belongs to the DMG and source channels only: a brew-managed bundle is
-            // brew's to replace, and the menu's copyable command is the way there.
             showWhatsNewWindow(version: latest, markdown: notes, date: nil,
-                               install: brewManaged ? nil : (self, #selector(installLatestUpdate)))
+                               install: (self, #selector(installLatestUpdate)))
         } else {
             openLatestRelease()
         }

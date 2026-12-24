@@ -345,18 +345,15 @@ extension StatusController {
     /// The banner across the top of the panel, or nil when this copy is current.
     ///
     /// Which of them, and in what order they are checked, is decided in
-    /// Sources/Model/UpdateOffer.swift. A Homebrew install whose cask has not caught up gets no
-    /// banner: there is nothing in it to click yet.
+    /// Sources/Model/UpdateOffer.swift.
     func panelUpdate() -> PanelUpdate? {
         switch updateOffer() {
-        case .none, .brewPending:
+        case .none:
             return nil
         case .restart(let version):
-            return PanelUpdate(kind: .restart, version: version, stage: nil, command: nil)
-        case .brew(let version):
-            return PanelUpdate(kind: .brew, version: version, stage: nil, command: brewUpgradeCommand)
+            return PanelUpdate(kind: .restart, version: version, stage: nil)
         case .available(let version):
-            return PanelUpdate(kind: .available, version: version, stage: updateStage, command: nil)
+            return PanelUpdate(kind: .available, version: version, stage: updateStage)
         }
     }
 }

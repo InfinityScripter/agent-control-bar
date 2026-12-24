@@ -224,7 +224,7 @@ At the same moment a banner says which project is waiting and in which branch. C
 
 ## Privacy
 
-Session history, project paths, and token calculations stay on your Mac. The app contacts GitHub and Homebrew for updates and reads LiteLLM's public model prices. Depending on the checks you enable, it can also contact your subscription providers, whenreset.app, and your MCP servers.
+Session history, project paths, and token calculations stay on your Mac. The app contacts GitHub for updates and reads LiteLLM's public model prices. Depending on the checks you enable, it can also contact your subscription providers, whenreset.app, and your MCP servers.
 
 By default, the app sends its version, macOS major version, CPU architecture, and installation method to the developer. The first ping runs after 24 hours and subsequent pings run at most once a day. They contain no device identifier. Turn off **Settings › Privacy › Send an anonymous daily report** or set the `CONTROL_BAR_NO_ANALYTICS` environment variable to disable them. [Network requests, local files, and permissions](PRIVACY.md).
 

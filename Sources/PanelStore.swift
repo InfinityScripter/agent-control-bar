@@ -92,8 +92,7 @@ final class PanelStore: ObservableObject {
 
     private func stagedUpdate(_ c: StatusController) -> PanelUpdate? {
         guard let base = updateBase else { return nil }
-        return PanelUpdate(kind: base.kind, version: base.version,
-                           stage: c.updateStage, command: base.command)
+        return PanelUpdate(kind: base.kind, version: base.version, stage: c.updateStage)
     }
 
     /// Both switches are pure forwards: the controller answers the click locally before the
@@ -496,18 +495,15 @@ struct PanelTool: Equatable, Identifiable {
     var id: String { name }
 }
 
-/// The one banner the panel is allowed to show above the tabs, in the three shapes an out-of-date
-/// copy can take: a release to fetch, one already on disk waiting for a restart, and a Homebrew
-/// install where the fetching is brew's job and ours is to hand over the command.
+/// The one banner the panel is allowed to show above the tabs, in the two shapes an out-of-date
+/// copy can take: a release to fetch, and one already on disk waiting for a restart.
 struct PanelUpdate: Equatable {
-    enum Kind: Equatable { case available, restart, brew }
+    enum Kind: Equatable { case available, restart }
 
     let kind: Kind
     let version: String
     /// "Downloading… 43%" while an install is running; nil when it has not started.
     let stage: String?
-    /// The brew command to copy. Only `.brew` carries one.
-    let command: String?
 }
 
 // MARK: - assembling it
