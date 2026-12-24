@@ -427,6 +427,11 @@ class WorkingNode(unittest.TestCase):
         os.chmod(path, 0o755)
         return path
 
+    def _good(self):
+        path = self._exe("good-node", "exit 0\n")
+        subprocess.run([path])  # macOS scans a new file on its first start: up to 3 s on a busy Mac
+        return path
+
     def _log(self):
         try:
             with open(os.path.join(bootstrap.ROOT, "problems.log")) as fh:
@@ -436,7 +441,7 @@ class WorkingNode(unittest.TestCase):
 
     def test_пропускает_исполняемый_но_не_запускающийся(self):
         broken = self._exe("broken-node", "exit 1\n")
-        good = self._exe("good-node", "exit 0\n")
+        good = self._good()
         self.assertEqual(bootstrap.first_working_node([broken, good]), good)
         self.assertIn(broken + ": exited with code 1", self._log())
 
@@ -445,7 +450,7 @@ class WorkingNode(unittest.TestCase):
         self.assertIsNone(bootstrap.first_working_node([broken]))
 
     def test_отсутствующий_кандидат_не_пробуется_и_не_логируется(self):
-        good = self._exe("good-node", "exit 0\n")
+        good = self._good()
         missing = os.path.join(self._dir.name, "no-such-node")
         self.assertEqual(bootstrap.first_working_node([missing, good]), good)
         self.assertEqual(self._log(), "")
@@ -459,7 +464,7 @@ class WorkingNode(unittest.TestCase):
         link = os.path.join(self._dir.name, "bin", "node")
         os.makedirs(os.path.dirname(link))
         os.symlink(target, link)
-        good = self._exe("good-node", "exit 0\n")
+        good = self._good()
 
         self.assertEqual(bootstrap.first_working_node([link, good]), good)
         log = self._log()
@@ -482,7 +487,7 @@ class WorkingNode(unittest.TestCase):
 
     def test_зависший_кандидат_бросается_по_таймауту(self):
         hung = self._exe("hung-node", "exec sleep 30\n")
-        good = self._exe("good-node", "exit 0\n")
+        good = self._good()
         started = time.monotonic()
         self.assertEqual(bootstrap.first_working_node([hung, good], timeout=0.5, budget=10), good)
         self.assertLess(time.monotonic() - started, 5)
@@ -493,7 +498,7 @@ class WorkingNode(unittest.TestCase):
         хуке нужен её запас, а lease подождёт следующей сессии."""
         first = self._exe("hung-a", "exec sleep 30\n")
         second = self._exe("hung-b", "exec sleep 30\n")
-        good = self._exe("good-node", "exit 0\n")
+        good = self._good()
         started = time.monotonic()
         self.assertIsNone(bootstrap.first_working_node([first, second, good], timeout=5, budget=0.6))
         self.assertLess(time.monotonic() - started, 3)
