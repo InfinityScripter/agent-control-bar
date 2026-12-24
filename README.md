@@ -63,6 +63,8 @@ Open **Settings › Agents** from the panel. **Agents** connects the apps on you
 | **Cursor** | Under **Cursor**, turn on **Editor and terminal sessions**. Send a prompt. For T3 Code, enable **Sessions in local T3 Code** separately. A Cursor API key is only needed for [subscription limits](#usage-limits). |
 | **Antigravity** | Under **Antigravity**, enable **Sessions in local T3 Code** or the experimental **Terminal sessions (agy)**. For the terminal, restart `agy` and send a prompt. This adds one named hook to `~/.gemini/config/hooks.json` and keeps the others. |
 
+**Any other agent** can report its sessions through the same hooks: see [Connect your own agent](docs/integrations.md). Its rows follow **Other services**, and all such agents share one menu bar icon while they work or wait.
+
 If the app hasn’t detected Codex, start it once and reopen Settings. **Agents › Repair session hooks** also asks Codex to approve this app’s hooks. Review the commands first. [Missing icon or empty panel?](#if-the-icon-is-missing)
 
 <details>

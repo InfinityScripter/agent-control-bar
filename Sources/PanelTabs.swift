@@ -286,9 +286,9 @@ struct PanelSessionRow: View {
     let session: PanelSession
     @ObservedObject var store: PanelStore
 
-    /// Cursor and Antigravity also spell out the agent next to the client tag.
+    /// Cursor, Antigravity and the other agents also spell out the agent next to the client tag.
     private var sessionOnly: Bool { !Provider.all.contains { $0.id == session.provider } }
-    private var agentTitle: String { Provider.named(session.provider).title }
+    private var agentTitle: String { Provider.agentTitle(session.provider) }
 
     private var open: Bool { store.expanded.contains(session.id) }
 

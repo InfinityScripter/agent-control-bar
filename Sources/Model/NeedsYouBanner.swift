@@ -11,7 +11,7 @@ struct NeedsYouBanner {
     init?(_ s: Session) {
         guard s.entrypoint != "t3-code" else { return nil }
         title = "\(s.name) needs you"
-        body = Provider.named(s.provider).title + " is waiting for you"
+        body = Provider.agentTitle(s.provider) + " is waiting for you"
             + (s.title.isEmpty ? "" : " in \(s.projectName)")
             + (s.branch.isEmpty ? "" : " on \(s.branch)")
     }
