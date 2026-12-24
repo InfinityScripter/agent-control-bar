@@ -2996,8 +2996,9 @@ do {
         NamedWindow(key: key, title: "7 days", badge: nil, minutes: minutes,
                     window: LimitWindow(used: used, resets: now + daysLeft * 86400))
     }
-    func shown(_ window: NamedWindow, _ provider: String = "claude") -> [(provider: String, windows: [NamedWindow])] {
-        [(provider: provider, windows: [window])]
+    func shown(_ window: NamedWindow, _ provider: String = "claude",
+               ts: Double = now) -> [(set: LimitsSet, windows: [NamedWindow])] {
+        [(set: LimitsSet(provider: provider, windows: [window], source: "poll", ts: ts, plan: nil), windows: [window])]
     }
 
     var tracker = PaceAlertTracker()
@@ -3019,7 +3020,7 @@ do {
     check(tracker.consume(shown(week(95, daysLeft: 4.0001)), now: now).isEmpty,
           "a reset time that moved by seconds is still the same week")
     // Five days on, a week that resets eleven days from the first reading is the next one.
-    check(tracker.consume(shown(week(35, daysLeft: 11)), now: now + 5 * 86400).map(\.stage) == [.third],
+    check(tracker.consume(shown(week(35, daysLeft: 11), ts: now + 5 * 86400), now: now + 5 * 86400).map(\.stage) == [.third],
           "a new week starts its warnings over")
 
     var jumped = PaceAlertTracker()
@@ -3044,16 +3045,22 @@ do {
           "Codex's own week is")
     check(others.consume(shown(week(60, daysLeft: -0.1)), now: now).isEmpty,
           "a window already past its reset has nothing left to slow down for")
+    check(others.consume(shown(week(60, daysLeft: 6), ts: now - 3601), now: now).isEmpty,
+          "a figure over an hour old may predate an early reset: no warning from it")
+    check(others.consume(shown(week(60, daysLeft: 6, key: "gemini-weekly"), "antigravity"), now: now).isEmpty,
+          "Antigravity's buckets are model quotas, not the account's week")
+    check(others.consume(shown(week(130, daysLeft: 6)), now: now).first?.used == 100,
+          "a figure past the limit is said as the limit, never as less than nothing left")
 
     // What was said survives a restart, or every launch would say it again.
     var restored = PaceAlertTracker(json: tracker.json)
-    check(restored.consume(shown(week(36, daysLeft: 11)), now: now + 5 * 86400).isEmpty,
+    check(restored.consume(shown(week(36, daysLeft: 11), ts: now + 5 * 86400), now: now + 5 * 86400).isEmpty,
           "the ledger round-trips: a relaunch does not repeat this week's warning")
     var forgetful = PaceAlertTracker()
-    check(forgetful.consume(shown(week(36, daysLeft: 11)), now: now + 5 * 86400).count == 1,
+    check(forgetful.consume(shown(week(36, daysLeft: 11), ts: now + 5 * 86400), now: now + 5 * 86400).count == 1,
           "which a tracker with no ledger would, so the check above is about the ledger")
-    check(PaceAlertTracker(json: ["version": 2, "windows": ["claude:seven_day": ["resets": 1.0, "stage": 30]]]).json["windows"] as? [String: Any] == nil
-            || (PaceAlertTracker(json: ["version": 2]).json["windows"] as? [String: Any])?.isEmpty == true,
+    var foreign = PaceAlertTracker(json: tracker.json.merging(["version": 2]) { $1 })
+    check(foreign.consume(shown(week(36, daysLeft: 11), ts: now + 5 * 86400), now: now + 5 * 86400).count == 1,
           "a ledger from a version this code does not know is not trusted")
     var broken = PaceAlertTracker(json: ["version": 1, "windows": ["claude:seven_day": ["resets": "soon", "stage": 31]]])
     check(broken.consume(shown(week(33, daysLeft: 6)), now: now).map(\.stage) == [.third],
@@ -3068,6 +3075,9 @@ do {
     check(alert.body(resetsIn: "3d 16h").contains("52% of the week is still ahead")
             && alert.body(resetsIn: "3d 16h").contains("3d 16h"),
           "the second line says how much of the week is ahead and when the limit comes back")
+    check(PaceAlert(provider: "codex", stage: .tenthLeft, used: 100, timeLeft: 40, resets: now)
+            .body(resetsIn: "3d 16h") == "It is used up with 40% of the week still ahead. It resets in 3d 16h.",
+          "a limit already gone is not said to run out")
 }
 
 // MARK: pace — where even spending would be by now

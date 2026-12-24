@@ -99,8 +99,7 @@ extension StatusController: UNUserNotificationCenterDelegate {
     /// their own schedules, and the tracker answers with nothing unless a mark was just passed.
     func notifyPace(now: Double) {
         guard paceAlertsOn else { return }
-        let shown = limitsBoard.shown(at: now).map { (provider: $0.set.provider, windows: $0.windows) }
-        let due = paceAlertTracker.consume(shown, now: now)
+        let due = paceAlertTracker.consume(limitsBoard.shown(at: now), now: now)
         guard !due.isEmpty else { return }
         // Saved before anything is posted, so a relaunch cannot say it again.
         UserDefaults.standard.set(paceAlertTracker.json, forKey: "paceAlertLedger")
