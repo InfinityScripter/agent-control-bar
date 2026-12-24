@@ -159,6 +159,18 @@ enum SessionFormat {
         return seconds >= 60 ? "\(seconds / 60)m \(seconds % 60)s" : "\(seconds)s"
     }
 
+    /// The row's own word for what the session is doing; `working` is the word for a running turn,
+    /// which depends on a setting. A wait is counted in whole minutes, from one minute on.
+    static func rowStatus(_ s: Session, now: Double, working: String) -> String {
+        switch s.eff {
+        case "permission":
+            let seconds = (now - (s.waitingSince > 0 ? s.waitingSince : s.ts)).clampedInt
+            return seconds < 60 ? "Needs you" : "Needs you · " + elapsed(seconds)
+        case "thinking", "tool": return working
+        default: return "Idle"
+        }
+    }
+
     static func elapsed(_ secs: Int) -> String {
         let minutes = secs / 60
         return minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"

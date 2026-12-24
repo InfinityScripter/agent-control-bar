@@ -120,6 +120,7 @@ final class SessionBoard {
             mirroredHooks[f.key] = nil
             s.eff = sessions[f.key]?.eff ?? ""
             s.asyncQuestion = sessions[f.key]?.asyncQuestion ?? false
+            s.waitingSince = sessions[f.key]?.waitingSince ?? 0
             // The directory a file was found in settles the provider, whatever the file says: a
             // hand-edited or truncated `provider` must not send the reap at another agent's
             // directory, and a file in codex/state.d is a Codex session by construction.
@@ -159,6 +160,7 @@ final class SessionBoard {
         for (key, var session) in snapshot {
             guard dismissals[key] != session.version, sessions[key]?.version != session.version else { continue }
             session.eff = sessions[key]?.eff ?? ""
+            session.waitingSince = sessions[key]?.waitingSince ?? 0
             sessions[key] = session
         }
     }
@@ -188,6 +190,12 @@ final class SessionBoard {
             let previousEffective = s.eff
             s.eff = engine.effectiveState(s, now: now)   // once per tick; the menu and tooltip reuse it
             s.asyncQuestion = engine.asyncQuestion(s)
+            // The first tick after a launch has only the last event's time to go by.
+            if SessionActivityGroup(state: s.eff, asyncQuestion: s.asyncQuestion) != .needsYou {
+                s.waitingSince = 0
+            } else if s.waitingSince == 0 {
+                s.waitingSince = s.ts
+            }
             // Reap on PROCESS death, not idle time: a session leaves only when its process is gone
             // (closed or crashed terminal, quit app), so an idle-but-open session stays and the
             // icon holds. Pre-upgrade files have no pid (0) — fall back to the idle+age prune so

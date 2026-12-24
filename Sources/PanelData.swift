@@ -37,7 +37,7 @@ extension StatusController {
             provider: s.provider,
             name: sessionName(s),
             branch: s.branch,
-            status: panelStatus(s, eff: eff),
+            status: SessionFormat.rowStatus(s, now: now, working: workingStatus(s)),
             eff: eff,
             asyncQuestion: s.asyncQuestion,
             startedAt: working ? s.startedAt : nil,
@@ -57,17 +57,12 @@ extension StatusController {
             modelService: s.modelService)
     }
 
-    /// The row's own word for what the session is doing. Unlike the menu bar label, a row always
-    /// says something: with thinking words switched off the bar shows no text because the icon and
-    /// the timer already carry the state, but a row reading "main ·  · 14s" reads as broken.
-    private func panelStatus(_ s: Session, eff: String) -> String {
-        switch eff {
-        case "permission": return "Needs you"
-        case "thinking", "tool":
-            let word = workingLabel(s).trimmingCharacters(in: CharacterSet(charactersIn: "… "))
-            return word.isEmpty ? (eff == "tool" ? "Working" : "Thinking") : word
-        default: return "Idle"
-        }
+    /// Unlike the menu bar label, a row always says something: with thinking words switched off the
+    /// bar shows no text because the icon and the timer already carry the state, but a row reading
+    /// "main ·  · 14s" reads as broken.
+    private func workingStatus(_ s: Session) -> String {
+        let word = workingLabel(s).trimmingCharacters(in: CharacterSet(charactersIn: "… "))
+        return word.isEmpty ? (s.eff == "tool" ? "Working" : "Thinking") : word
     }
 
     // MARK: hooks

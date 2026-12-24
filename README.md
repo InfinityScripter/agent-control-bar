@@ -76,7 +76,7 @@ Two local scripts, `~/.claude/control-bar/update.js` and `lifecycle.js`, run on 
 
 ## Read and open sessions
 
-**Needs you** puts questions and permission requests first. **Working** shows the current task and its timer. **Idle** holds the remaining sessions. Expand a row to see the model, branch and context usage when available.
+**Needs you** puts questions and permission requests first, the longest wait at the top, and shows how long a permission request has waited. **Working** shows the current task and its timer, the oldest turn first. **Idle** holds the remaining sessions. Expand a row to see the model, branch and context usage when available.
 
 Click a row to bring its app forward. Supported T3 Code and Codex desktop sessions open their conversation directly. Local Cursor sessions raise the editor. For Terminal and iTerm, enable **Settings › Agents › Open the exact terminal tab** to select the original tab. macOS will ask for Automation permission.
 
@@ -86,7 +86,7 @@ Click a row to bring its app forward. Supported T3 Code and Codex desktop sessio
 
 
 - In **Live**, press **⌘F** and type `codex checkout`. The words can match different fields, such as the agent and branch. **Return** opens the only match if the app knows its destination.
-- To open the panel from any app, pick a shortcut in **Settings › Panel › Keyboard shortcut**. It is off by default. The first session is already picked, so **Return** takes you to the one that needs you.
+- To open the panel from any app, pick a shortcut in **Settings › Panel › Keyboard shortcut**. It is off by default. The first session is already picked, so **Return** takes you to the one that has waited longest for you.
 - Or skip the mouse: **↑** and **↓** pick a session, **Return** opens it, **→** and **←** show and hide its details. **⌘1** and **⌘2** switch the tabs.
 - **Right-click** a session to copy its folder path, show the folder in Finder or remove the session from the list.
 - If a question is outside your results, click **Show all**. Opening the panel again also clears the Live search.

@@ -26,7 +26,17 @@ enum SessionRows {
             return !(stalePruneAge > 0 && resting && now - s.ts > stalePruneAge)
         }
         if visible.isEmpty, let lead = ordered.first { visible = [lead] }
-        return visible.map(\.key)
+        return visible.sorted { place($0) < place($1) }.map(\.key)
+    }
+
+    /// Needs you runs from the longest wait and Working from the oldest turn, so a tool call does
+    /// not move a row. Idle runs newest first.
+    private static func place(_ s: Session) -> (Int, Double, String) {
+        switch SessionActivityGroup(state: s.eff, asyncQuestion: s.asyncQuestion) {
+        case .needsYou: return (0, s.waitingSince > 0 ? s.waitingSince : s.ts, s.key)
+        case .working: return (1, s.startedAt > 0 ? s.startedAt : s.ts, s.key)
+        case .idle: return (2, -s.ts, s.key)
+        }
     }
 
     /// "Open Claude" stands in for an empty list, and only where it can lead somewhere: the
