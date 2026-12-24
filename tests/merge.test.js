@@ -70,7 +70,7 @@ test("the lease is reclaimed once the plugin directory is gone", () => {
   run(installerPath, home);
   const commands = Object.values(JSON.parse(fs.readFileSync(settingsPath(home), "utf8")).hooks)
     .flat().flatMap((e) => e.hooks || []).map((h) => h.command);
-  assert.equal(commands.length, 8, "all eight hooks reinstated");
+  assert.equal(commands.length, 9, "all nine hooks reinstated");
 });
 
 test("a second install run leaves settings.json byte-identical", () => {

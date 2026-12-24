@@ -31,7 +31,8 @@ instructions on the live agent.
   already named in PRIVACY.md.
 - Anything that costs money or needs an API key beyond what Claude Code itself has.
 - Heavy work in the per-event hooks — they run on every Claude event and must write one small
-  file and exit. (The slow-timer backend is where expensive work lives.)
+  file and exit. (The slow-timer backend is where expensive work lives.) The one exception is
+  `hooks/answer.js`: with its setting on it waits for a click, while the terminal's own prompt stays.
 - Undisclosed state changes: if it edits a file the user owns or opens a network connection,
   PRIVACY.md and the README must say so in the same PR.
 - Support for platforms other than macOS.

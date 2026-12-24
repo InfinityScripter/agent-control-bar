@@ -6,7 +6,7 @@ const path = require("path");
 const cp = require("child_process");
 
 const home = os.homedir();
-// The exact scripts our hook commands point at — both of them, so neither set is orphaned.
+// The exact scripts our hook commands point at — all of them, so that none is orphaned.
 // NOT the directory as a substring: that also matched a user's own "control-bar-extra" and any
 // command that merely reads a file out of our directory (see install.js, same contract and the
 // same anchoring: the bare spelling is bounded on the right or "update.js" swallows a
@@ -14,7 +14,7 @@ const home = os.homedir();
 // bootstrap.py mirrors all of this).
 const sbDir = path.join(home, ".claude", "control-bar");
 const shellQuote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;
-const ownScripts = [path.join(sbDir, "update.js"), path.join(sbDir, "lifecycle.js")];
+const ownScripts = ["update.js", "lifecycle.js", "answer.js"].map((name) => path.join(sbDir, name));
 const boundary = (ch) => ch === undefined || ch === " " || ch === "'" || ch === '"';
 const pointsAt = (command, script) => {
   for (let at = command.indexOf(script); at !== -1; at = command.indexOf(script, at + 1)) {
@@ -141,6 +141,8 @@ if (!hooksOnly) {
   for (const script of ownScripts) {
     try { if (fs.existsSync(script)) fs.writeFileSync(script, ""); } catch {}
   }
+  // The switch and the waiting commands of answer.js, which ends once its folder is gone.
+  try { fs.rmSync(path.join(sbDir, "asks.d"), { recursive: true, force: true }); } catch {}
   // The sessions of agents that report under a name of their own. Cursor's and Antigravity's
   // went above, and stay if their hook entry could not be removed; Codex's are left as before.
   let names = [];

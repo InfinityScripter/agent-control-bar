@@ -227,6 +227,9 @@ final class SettingsStore: ObservableObject {
     var cursorHooksBusy: Bool { controller?.cursorHooksBusy ?? false }
     var cursorHookError: String? { controller?.cursorHookError }
     func updateCursorHooks(_ enabled: Bool?) { controller?.updateCursorHooks(enabled: enabled) }
+    var answersPrompts: Binding<Bool> {
+        bind({ $0.answersPrompts }, { $0.setAnswersPrompts($1) }, or: false)
+    }
     var t3Cursor: Binding<Bool> {
         bind({ $0.t3CursorEnabled }, { controller, value in
             controller.t3CursorEnabled = value

@@ -23,7 +23,7 @@ extension StatusController: NSApplicationDelegate {
     /// of build/ is a development artifact and must keep its hands off the user's machine — it
     /// has no business installing hooks into settings.json or moving installed apps to the Trash
     /// just because someone launched it to look at the menu. (Learned the direct way: a dev run
-    /// wrote eight hooks into a live settings.json.)
+    /// wrote the hooks into a live settings.json.)
     ///
     /// Anchored at the front of the path, not searched anywhere inside it: a plain `contains`
     /// promoted `/tmp/Applications/scratch/…` and `~/projects/Applications/demo/…` to installed

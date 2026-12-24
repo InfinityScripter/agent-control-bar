@@ -26,7 +26,7 @@ enum SettingsTopic: CaseIterable {
 
     private var info: (page: SettingsPage, title: String, terms: String) {
         switch self {
-        case .claude: return (.agents, "Claude Code", "connect sessions install hooks setup агент сессии подключить хуки")
+        case .claude: return (.agents, "Claude Code", "connect sessions install hooks setup answer permission prompts in the panel allow deny агент сессии подключить хуки ответить разрешение")
         case .codex: return (.agents, "Codex", "connect sessions trust approve show file hooks.json подключить одобрить хуки")
         case .cursor: return (.agents, "Cursor", "connect editor and terminal sessions in local T3 Code hooks подключить редактор сессии")
         case .antigravity: return (.agents, "Antigravity", "agy terminal sessions in local T3 Code hooks подключить сессии")

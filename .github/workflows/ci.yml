@@ -182,6 +182,7 @@ jobs:
               ('hooks/lifecycle.js', [bundle, exe]),
               ('hooks/update.js', [bundle, exe]),
               ('hooks/uninstall.js', [exe]),
+              ('hooks/answer.js', [exe, ident['APP_NAME']]),
               ('hooks/install.js', [ident['STATE_DIR'].split('/')[-1]]),
           ]
           for path, needles in checks:

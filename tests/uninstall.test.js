@@ -127,12 +127,13 @@ test("a statusLine restore that fails says how to finish it, and the hooks still
 test("a full uninstall leaves scripts that do nothing for whoever still calls them", (t) => {
   const home = sandbox(t);
   writeSettings(home, { hooks: {} });
-  fs.mkdirSync(barDir(home), { recursive: true });
+  fs.mkdirSync(path.join(barDir(home), "asks.d"), { recursive: true });
   for (const name of ["update", "lifecycle"]) fs.copyFileSync(scripts[name], path.join(barDir(home), name + ".js"));
   assert.equal(uninstall(home, ["--hooks-only"]).status, 0);
   assert.notEqual(fs.statSync(path.join(barDir(home), "update.js")).size, 0, "the plugin's lease keeps them");
 
   assert.equal(uninstall(home).status, 0);
+  assert.equal(fs.existsSync(path.join(barDir(home), "asks.d")), false, "answers from the panel are off");
   const before = fs.readdirSync(barDir(home));
   for (const [name, event] of [["lifecycle", "start"], ["update", "prompt"]]) {
     const res = run(path.join(barDir(home), name + ".js"), home,

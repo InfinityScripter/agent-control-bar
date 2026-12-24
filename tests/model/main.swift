@@ -629,6 +629,27 @@ check(SessionFormat.clock(since: 100, now: 143.9) == "43s" && SessionFormat.cloc
       && SessionFormat.clock(since: 100, now: 90) == "0s",
       "a working row's clock counts whole seconds and never runs backwards")
 
+// The command a row offers to allow or deny.
+do {
+    let id = String(repeating: "0a", count: 16)
+    func ask(_ id: String, session: String = "s1", ts: Double = 10, command: String = "rm -rf build") -> PermissionAsk? {
+        PermissionAsk(json: ["id": id, "session": session, "pid": 42, "command": command, "ts": ts], name: id + ".json")
+    }
+    check(ask(id)?.command == "rm -rf build" && ask("../../x") == nil && ask(id, command: "") == nil
+          && PermissionAsk(json: ["id": id, "session": "s1", "pid": 42, "command": "ls", "ts": 1.0], name: "other.json") == nil,
+          "an ask is taken only under its own name and never names a path")
+    let old = ask(id)!, new = ask(String(repeating: "1b", count: 16), ts: 20)!
+    let other = ask(String(repeating: "2c", count: 16), session: "s2", ts: 30)!
+    func shown(_ provider: String = "claude", _ state: String = "permission") -> PermissionAsk? {
+        PermissionAsk.shown(in: [old, new, other], provider: provider, session: "s1", state: state)
+    }
+    check(shown() == new && shown("claude", "tool") == nil && shown("codex") == nil,
+          "a row offers its own session's newest command, and only while it needs you")
+    check(!PermissionAsk.takesClick(at: 10, movedAt: .infinity) && !PermissionAsk.takesClick(at: 10.6, movedAt: 10)
+          && PermissionAsk.takesClick(at: 10.8, movedAt: 10),
+          "a click that lands as the buttons move answers nothing")
+}
+
 // Live uses only the rows that passed the panel's visibility rules.
 do {
     func liveRow(_ id: String, _ agent: Provider, _ name: String, _ state: String,
@@ -6361,6 +6382,7 @@ do {
         ("Open notification settings", .notifications), ("Set key", .accounts),
         ("Show a banner", .attention), ("Open the panel from any app", .shortcut), ("Check limits with Anthropic", .claudeLimits), ("Check limits with agy", .antigravityLimits),
         ("Warn when a week is spent too fast", .paceAlerts), ("Say when the 5-hour limit is back", .limitBack),
+        ("Answer permission prompts in the panel", .claude),
         ("Report a problem", .version), ("Uninstall", .uninstall)
     ]
     for (label, topic) in visibleLabels {

@@ -303,6 +303,12 @@ Everything of its own lives under `~/.claude/control-bar/`. The complete list:
   gets the same kind of file in `<name>/state.d/`, with its working directory, pid and tool name, and
   the terminal or app it runs in. No transcript, title or context figures are read or kept. The app
   looks for these folders every five seconds and reads their files, and a full uninstall removes them.
+- **Answers from the panel**, only while **Settings › Agents › Answer permission prompts in the
+  panel** is on: `asks.d/` holds the Bash command a terminal session is asking about, its session id
+  and the hook's pid, readable by you alone, and then your click. Both files go when the prompt is
+  settled, or, after a Yes in the terminal, when the command ends; the hook gives up after ten
+  minutes, and what a killed hook left goes with the next question. Turning the setting off removes
+  the folder.
 - **The OpenCode plugin** ([docs/integrations/opencode.md](docs/integrations/opencode.md)) is a file
   you copy yourself. It takes a session's id and folder, the tool's name and the fact that a
   question is open from OpenCode, passes them to the hooks above and sends nothing anywhere.
@@ -418,6 +424,11 @@ in **Limits & Keys** to delete an entry, including before uninstalling the app.
 Once installed, the hook scripts in `~/.claude/control-bar/` run on every Claude Code event. That
 is how the app knows anything at all, and it makes those files trusted local code — worth keeping
 in a directory only you can write to.
+
+One of them, `answer.js`, can answer for you, and only with your click: with **Answer permission
+prompts in the panel** on, **Allow once** lets that one command run. It is off by default, and the
+hook then exits at once. Any program running under your account could write such an answer file
+itself, as it could edit Claude Code's own settings.
 
 ---
 Back to the [README](README.md).

@@ -348,6 +348,11 @@ struct PanelSessionRow: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
 
+            if let ask = session.ask {
+                // By its id: another command under buttons that stayed in place is a new pair of buttons.
+                PanelPermissionAsk(ask: ask, sessionName: session.name, store: store).id(ask.id)
+            }
+
             if open {
                 PanelSessionDetailView(detail: session.detail, pct: session.pct, assumed: session.assumed)
                 detailActions
@@ -502,6 +507,56 @@ struct PanelSessionRow: View {
                     }
                 }
         }
+    }
+}
+
+/// The whole command and its two answers. Mouse only: no key of the panel's presses them.
+private struct PanelPermissionAsk: View {
+    let ask: PermissionAsk
+    let sessionName: String
+    @ObservedObject var store: PanelStore
+    // Not the State attribute: see PanelEntrance.
+    private let moved = State(initialValue: Moved())
+
+    /// When the buttons were last put somewhere else. A class, so that noting it redraws nothing.
+    private final class Moved { var at = Double.infinity }
+
+    init(ask: PermissionAsk, sessionName: String, store: PanelStore) {
+        self.ask = ask
+        self.sessionName = sessionName
+        self.store = store
+    }
+
+    private var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    private func answer(allow: Bool) {
+        guard PermissionAsk.takesClick(at: now, movedAt: moved.wrappedValue.at) else { return }
+        store.answer(ask, allow: allow)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(ask.command)
+                .font(.system(size: 11, design: .monospaced))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                Button("Allow once") { answer(allow: true) }
+                    .accessibilityLabel("Allow once, \(sessionName)")
+                    .focusable(false)
+                Button("Deny") { answer(allow: false) }
+                    .accessibilityLabel("Deny, \(sessionName)")
+                    .focusable(false)
+            }
+            .buttonStyle(PanelButtonStyle())
+            .background(GeometryReader { geo in
+                Color.clear
+                    .onAppear { moved.wrappedValue.at = now }
+                    .onChange(of: geo.frame(in: .global).origin) { _ in moved.wrappedValue.at = now }
+            })
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 9)
     }
 }
 

@@ -182,6 +182,8 @@ final class PanelStore: ObservableObject {
         refresh()
     }
 
+    func answer(_ ask: PermissionAsk, allow: Bool) { controller?.answer(ask, allow: allow) }
+
     func dismissSession(_ session: PanelSession) {
         controller?.dismissSession(session)
         if !snapshot.sessions.contains(where: { $0.id == session.id }) { expanded.remove(session.id) }
