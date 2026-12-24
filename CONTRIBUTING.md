@@ -76,6 +76,9 @@ node --test tests/*.test.js
 swiftc -Onone -j "$(sysctl -n hw.ncpu)" Sources/Model/*.swift tests/model/main.swift -o /tmp/model -framework Cocoa && /tmp/model
 ```
 
+`tests/first-run.sh` shows the first launch without your own data: it builds a bare executable,
+runs it on a temporary home in a sandbox that keeps it off your files, and prints the panel.
+
 The panel's layout is drawn out at full size in `docs/panel-design.html`, and the two directions
 it was chosen over are in `docs/panel-directions.html` — open either in a browser. Motion has its
 own spec in `docs/motion.md`.
