@@ -45,9 +45,21 @@ struct Provider: Equatable {
     /// sessionProviders puts Cursor before Antigravity, and the strip has always drawn Antigravity first.
     static let limitsOrder = [claude, codex, antigravity, cursor, grok, opencode]
 
-    /// A file without a known provider is Claude's: it was written before Codex existed.
+    /// A file without a provider is Claude's: it was written before Codex existed. Any other name
+    /// is an agent's own, with a neutral mark and the folder the hooks write it to.
     static func named(_ id: String) -> Provider {
-        (sessionProviders + limitsOnly).first { $0.id == id } ?? claude
+        if let known = (sessionProviders + limitsOnly).first(where: { $0.id == id }) { return known }
+        guard !id.isEmpty else { return claude }
+        return Provider(id: id, title: id, glyph: "puzzlepiece.extension",
+                        stateDirPath: ".claude/control-bar/\(id)/state.d", configPath: "")
+    }
+
+    /// Whether the id is an agent that reports under a name of its own. OpenCode is one: it is
+    /// limits-only as OpenCode Go, and its sessions come in this way. The names hooks/update.js
+    /// refuses stay out.
+    static func isOther(_ id: String) -> Bool {
+        !(sessionProviders + [grok]).contains { $0.id == id }
+            && id.range(of: #"^[a-z0-9-]{1,32}\z"#, options: .regularExpression) != nil
     }
 
     /// Whether the provider's logo is a black mask drawn in the text colour. Antigravity's mark is
@@ -72,10 +84,12 @@ struct StateFileEntry: Equatable {
 }
 
 extension Provider {
-    /// The session files currently on disk, for every session provider (ignores the .tmp files mid-write).
+    /// The session files currently on disk, for every session provider and the `others` found by
+    /// OtherAgents (ignores the .tmp files mid-write).
     /// `list` is a directory listing; a directory that cannot be read lists as empty.
-    static func stateFiles(home: String, list: (String) -> [String]) -> [StateFileEntry] {
-        sessionProviders.flatMap { agent in
+    static func stateFiles(home: String, others: [String] = [],
+                           list: (String) -> [String]) -> [StateFileEntry] {
+        (sessionProviders + others.map(named)).flatMap { agent in
             let provider = agent.id, dir = agent.stateDir(home: home)
             return list(dir)
                 .filter { $0.hasSuffix(".json") }
@@ -88,9 +102,36 @@ extension Provider {
         }
     }
 
+    /// Any program can fill another agent's folder, so only its newest files are read.
+    static func newest(_ files: [SessionBoard.File]) -> [SessionBoard.File] {
+        guard files.contains(where: { isOther($0.provider) }) else { return files }
+        var count: [String: Int] = [:]
+        return files.sorted { $0.mtime > $1.mtime }.filter { file in
+            guard isOther(file.provider) else { return true }
+            count[file.provider, default: 0] += 1
+            return count[file.provider, default: 0] <= 100
+        }
+    }
+
     /// Where a session's own file lives — the one place that turns a session back into a path, so
     /// the reap cannot delete out of the wrong agent's directory.
     static func statePath(provider: String, id: String, home: String) -> String {
         (named(provider).stateDir(home: home) as NSString).appendingPathComponent(id + ".json")
+    }
+}
+
+/// The agents with names of their own that have session files. Looked for at most every five
+/// seconds; the files of a found one are still listed on every tick.
+struct OtherAgents {
+    private(set) var ids: [String] = []
+    private var lookedAt = -Double.infinity
+
+    mutating func refresh(now: Double, home: String, list: (String) -> [String]) {
+        guard abs(now - lookedAt) >= 5 else { return }
+        lookedAt = now
+        ids = Array(list(home + "/.claude/control-bar").filter { id in
+            Provider.isOther(id)
+                && list(Provider.named(id).stateDir(home: home)).contains { $0.hasSuffix(".json") }
+        }.sorted().prefix(16))
     }
 }

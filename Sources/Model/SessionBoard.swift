@@ -125,6 +125,7 @@ final class SessionBoard {
             // hand-edited or truncated `provider` must not send the reap at another agent's
             // directory, and a file in codex/state.d is a Codex session by construction.
             s.provider = f.provider
+            if Provider.isOther(s.provider) { s.cutText() }
             s.branch = branch(s.cwd)
             sessions[f.key] = s
         }

@@ -217,14 +217,15 @@ extension StatusController {
     // mtime changed.
     func reloadSessions() {
         let fm = FileManager.default
-        let listed = Provider.stateFiles(home: NSHomeDirectory()) { dir in
-            (try? fm.contentsOfDirectory(atPath: dir)) ?? []
-        }
+        let home = NSHomeDirectory()
+        let list = { (dir: String) in (try? fm.contentsOfDirectory(atPath: dir)) ?? [] }
+        otherAgents.refresh(now: Date().timeIntervalSince1970, home: home, list: list)
+        let listed = Provider.stateFiles(home: home, others: otherAgents.ids, list: list)
         let files = listed.compactMap { f -> SessionBoard.File? in
             guard let m = FileStamp(f.path)?.modified else { return nil }
             return SessionBoard.File(key: f.key, path: f.path, provider: f.provider, id: f.id, mtime: m)
         }
-        board.reload(files, read: { path in
+        board.reload(Provider.newest(files), read: { path in
             fm.contents(atPath: path).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         }, branch: freshBranch)
         board.reloadExternal(t3Sessions, nativeIDs: t3NativeIDs)

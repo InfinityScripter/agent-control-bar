@@ -163,6 +163,7 @@ final class StatusController: NSObject, NSWindowDelegate {
     var sessionOwnerProbeRunning = false
     var lastSessionOwnerProbe: Double = 0
     var engine: SessionEngine { board.engine }
+    var otherAgents = OtherAgents()
     var sessions: [String: Session] { board.sessions }  // "<provider>:<id>" -> latest parsed state
     let git = GitBranches()  // cwd -> branch, read out of .git/HEAD (Sources/Model)
     var uiConfigCache: (mtime: Date?, values: [String: Double])?
