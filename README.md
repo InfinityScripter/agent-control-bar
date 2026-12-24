@@ -88,15 +88,19 @@ The yellow dot marks a session waiting for permission or an answer. Expand a row
 
 Closed Codex CLI sessions disappear once a local process check confirms that their terminal client has exited, even if Codex's shared app-server is still running. A live client stays listed regardless of age. An incomplete check keeps the existing status until ownership can be confirmed. Desktop, IDE and non-interactive sessions keep their existing process checks. Automatically removed statuses stay removed after restart, even if their old PID is reused. New hook activity restores them. A failed cleanup save leaves the rows visible, reports the error and retries.
 
+The status file of a closed session is deleted at a later session start. While the app is running, that happens once the file has been silent for an hour, or for a day for a Codex CLI session.
+
+Cursor runs Claude Code hooks from `~/.claude/settings.json` for its own agent. Agent Control Bar ignores those events, so runs of Cursor's agent are not listed as Claude Code sessions. Claude Code running in Cursor's terminal or extension is listed as before.
+
 | State | What you see |
 | --- | --- |
 | Idle | A resting icon or pet. |
 | Thinking or running a tool | An animated icon, current activity and elapsed turn time. |
 | Needs you | A yellow dot and a waiting icon or pet. |
 
-Each row shows its project and branch, turn timer and context usage when available. The timer belongs to the current turn, not the whole session. Turning **Timer in menu bar** off leaves the row timers visible.
+Each row shows its project and branch, turn timer and context usage when available. A long branch name is shortened in the middle, so the status and the timer stay in view. The timer belongs to the current turn, not the whole session. Turning **Timer in menu bar** off leaves the row timers visible.
 
-Click a row to return to its terminal or editor. Codex desktop sessions open their conversation through a `codex://threads/` link when available. By default, a terminal click brings its app forward. **Settings → General → Exact terminal focus** targets the session's window and tab in Terminal or iTerm; it is off by default and requires macOS Automation permission.
+Click a row to return to its terminal or editor. Codex desktop sessions open their conversation through a `codex://threads/` link when available. A Claude Code session hosted by T3 Code opens its own thread there. By default, a terminal click brings its app forward. **Settings → General → Exact terminal focus** targets the session's window and tab in Terminal or iTerm; it is off by default and requires macOS Automation permission.
 
 **Live** groups sessions into **Needs you**, **Working**, and **Idle**. An unanswered Codex question appears at the top even while Codex keeps working. The amber count on **Sessions** is the number of conversations that need your attention.
 
@@ -111,6 +115,8 @@ In **Connected accounts**, choose **Set key…** to show the DeepSeek API balanc
 ## Usage limits
 
 The bars show what is left of each window, drawn the way T3 Code draws it. The solid part is the quota left. The hatched part is what has been spent and comes back at the reset. A line on the bar marks where even spending would be by now: if the solid part runs past the line, there is headroom; if it stops short of the line, the window runs out before it resets. In the panel an arrow beside the figure says the same thing: ↗ for spending faster than the window passes, → for on pace, ↘ for slower. The bars in the menu bar follow the same rules. A window that reports no reset time has no line and no hatch. The warning colours still start at 75% and 90% used.
+
+When a weekly limit is being spent faster than the week passes, the app sends a notification: at 30% used, at 50% used and with 10% left, once each per week and per agent. It says how much of the week is still ahead and when the limit resets. Turn **Warn when a week is spent too fast** off in General to stop these.
 
 Claude's limits include its 5-hour and 7-day windows, plus a separate Fable weekly window on plans that report one. Reset times appear in the panel. Codex reports its own window lengths; they are not always a 5-hour/week pair.
 

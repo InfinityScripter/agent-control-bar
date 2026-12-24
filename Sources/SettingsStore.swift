@@ -96,6 +96,9 @@ final class SettingsStore: ObservableObject {
     var resetOdds: Binding<Bool> {
         bind({ $0.resetOddsOn }, { $0.applyResetOdds($1) }, or: true)
     }
+    var paceAlerts: Binding<Bool> {
+        bind({ $0.paceAlertsOn }, { $0.applyPaceAlerts($1) }, or: true)
+    }
     /// How the last Claude poll ended, under the switch that starts it: "Last poll: ok · 4 min
     /// ago", or the cause and how old the figures on screen are. Empty until the backend has
     /// written a status at all, so an older backend shows no line rather than a wrong one.

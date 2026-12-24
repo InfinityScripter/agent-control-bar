@@ -253,6 +253,8 @@ final class StatusController: NSObject, NSWindowDelegate {
     }
     var analytics = true            // the anonymous daily ping (Sources/Analytics.swift); env var and endpoint also gate it
     var resetOddsOn = true          // whenreset.app's odds of an early limit reset
+    var paceAlertsOn = true         // banners when a weekly limit runs ahead of its week
+    var paceAlertTracker = PaceAlertTracker()
     var resetOdds: ResetOdds?
     var resetOddsFetchedAt: Double = 0
     var resetOddsProblem: String?
@@ -327,6 +329,8 @@ final class StatusController: NSObject, NSWindowDelegate {
         hiddenModelServices = Set((d.stringArray(forKey: "hiddenModelServices") ?? []).compactMap(ModelService.init(rawValue:)))
         if d.object(forKey: "analytics") != nil { analytics = d.bool(forKey: "analytics") }
         if d.object(forKey: "resetOdds") != nil { resetOddsOn = d.bool(forKey: "resetOdds") }
+        if d.object(forKey: "paceAlerts") != nil { paceAlertsOn = d.bool(forKey: "paceAlerts") }
+        paceAlertTracker = PaceAlertTracker(json: d.dictionary(forKey: "paceAlertLedger"))
         loadResetOddsCache()
         if d.object(forKey: "soundThreshold") != nil { soundThreshold = d.double(forKey: "soundThreshold") }
         if let s = d.string(forKey: "needsYouSound") { needsYouSound = s }

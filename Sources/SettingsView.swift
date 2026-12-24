@@ -103,10 +103,13 @@ private struct GeneralSettings: View {
         + "and 7d bars only move when a status line happens to write them.\n\n"
         + "Limit reset odds asks whenreset.app at most every 15 minutes for its estimate of an early "
         + "Claude or Codex limit reset, built from past vendor announcements. A plain public request "
-        + "with no key and nothing about you in it. Off removes the card and stops the request."
+        + "with no key and nothing about you in it. Off removes the card and stops the request.\n\n"
+        + "The warning is a notification when a weekly limit is being spent faster than the week "
+        + "passes: at 30% used, at 50% used and with 10% left, once each per week and per agent."
 
     private static let notificationsFooter: String = "Silent while this is off: MCP servers going "
-        + "down or coming back, a signed-out Claude Code account, app updates and the one-time "
+        + "down or coming back, a signed-out Claude Code account, a weekly limit spent too fast, "
+        + "app updates and the one-time "
         + "notice about the anonymous usage ping. macOS asks for permission once per app; after a "
         + "refusal only System Settings can switch them back on."
 
@@ -238,6 +241,7 @@ private struct GeneralSettings: View {
                         .foregroundStyle(.secondary)
                 }
                 Toggle("Limit reset odds", isOn: store.resetOdds)
+                Toggle("Warn when a week is spent too fast", isOn: store.paceAlerts)
             } header: {
                 Text("Limits")
             } footer: {

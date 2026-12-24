@@ -119,6 +119,7 @@ extension StatusController {
         pollLimitsIfRolledOver(now: now)
         loadCodexLimits()
         loadCodexLimitsStatus()
+        notifyPace(now: now)
         loadCodexHooks()
         loadCodexAttention()
         pollCodexAttention(now: now)

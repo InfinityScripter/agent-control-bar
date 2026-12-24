@@ -2503,6 +2503,92 @@ check(LimitsSet(codex: ["ts": 1.0, "source": "rollout"]) == nil, "a file with no
 check(LimitsSet(codex: ["windows": [["kind": "primary"] as [String: Any]] as [[String: Any]]]) == nil,
       "a window with no percentage is no window")
 
+// MARK: pace alerts — three warnings a week, each said once
+//
+// The line on a limit bar tells someone looking at the panel that the week is going too fast.
+// These are for someone who is not looking: at a third of the limit, at half, and with a tenth
+// left — and only while spending is ahead of the week, because half the limit gone on the fifth
+// day is how a week is supposed to go.
+do {
+    let now = 1_800_000_000.0
+    func week(_ used: Int, daysLeft: Double, key: String = "seven_day", minutes: Int? = 10080) -> NamedWindow {
+        NamedWindow(key: key, title: "7 days", badge: nil, minutes: minutes,
+                    window: LimitWindow(used: used, resets: now + daysLeft * 86400))
+    }
+    func shown(_ window: NamedWindow, _ provider: String = "claude") -> [(provider: String, windows: [NamedWindow])] {
+        [(provider: provider, windows: [window])]
+    }
+
+    var tracker = PaceAlertTracker()
+    check(tracker.consume(shown(week(20, daysLeft: 6)), now: now).isEmpty,
+          "under a third of the limit there is nothing to warn about, however fast it went")
+    // A day into the week (14% of it gone) with a third of the limit used.
+    let third = tracker.consume(shown(week(33, daysLeft: 6)), now: now)
+    check(third.map(\.stage) == [.third] && third.first?.used == 33 && third.first?.timeLeft == 86,
+          "a third of the limit gone a day into the week is the first warning, with both figures")
+    check(tracker.consume(shown(week(38, daysLeft: 6)), now: now).isEmpty,
+          "and it is said once: the next poll of the same week is silent")
+    check(tracker.consume(shown(week(55, daysLeft: 5)), now: now).map(\.stage) == [.half],
+          "half the limit is the second")
+    check(tracker.consume(shown(week(91, daysLeft: 4)), now: now).map(\.stage) == [.tenthLeft],
+          "and a tenth left is the third")
+    check(tracker.consume(shown(week(99, daysLeft: 4)), now: now).isEmpty, "after which the week has no more to say")
+
+    // The reset time read on two polls differs by seconds; a new week differs by a week.
+    check(tracker.consume(shown(week(95, daysLeft: 4.0001)), now: now).isEmpty,
+          "a reset time that moved by seconds is still the same week")
+    // Five days on, a week that resets eleven days from the first reading is the next one.
+    check(tracker.consume(shown(week(35, daysLeft: 11)), now: now + 5 * 86400).map(\.stage) == [.third],
+          "a new week starts its warnings over")
+
+    var jumped = PaceAlertTracker()
+    check(jumped.consume(shown(week(55, daysLeft: 6)), now: now).map(\.stage) == [.half],
+          "a limit that passed two marks between polls gets one warning, about the further one")
+    check(jumped.consume(shown(week(56, daysLeft: 6)), now: now).isEmpty,
+          "and the mark it skipped counts as said")
+
+    var calm = PaceAlertTracker()
+    // Five days into the week (71% of it gone) with half the limit used: under pace.
+    check(calm.consume(shown(week(50, daysLeft: 2)), now: now).isEmpty,
+          "half the limit on the fifth day is how a week is supposed to go: no warning")
+    check(calm.consume(shown(week(80, daysLeft: 1.9)), now: now).map(\.stage) == [.half],
+          "but the same mark is still owed once spending does run ahead")
+
+    var others = PaceAlertTracker()
+    check(others.consume(shown(week(60, daysLeft: 6, key: "seven_day_fable")), now: now).isEmpty
+            && others.consume(shown(week(60, daysLeft: 6, key: "reserve:weekly"), "codex"), now: now).isEmpty
+            && others.consume(shown(week(60, daysLeft: 0.2, key: "five_hour", minutes: 300)), now: now).isEmpty,
+          "a model's slice, a reserve pool and the five-hour window are not the account's week")
+    check(others.consume(shown(week(60, daysLeft: 6, key: "weekly"), "codex"), now: now).first?.provider == "codex",
+          "Codex's own week is")
+    check(others.consume(shown(week(60, daysLeft: -0.1)), now: now).isEmpty,
+          "a window already past its reset has nothing left to slow down for")
+
+    // What was said survives a restart, or every launch would say it again.
+    var restored = PaceAlertTracker(json: tracker.json)
+    check(restored.consume(shown(week(36, daysLeft: 11)), now: now + 5 * 86400).isEmpty,
+          "the ledger round-trips: a relaunch does not repeat this week's warning")
+    var forgetful = PaceAlertTracker()
+    check(forgetful.consume(shown(week(36, daysLeft: 11)), now: now + 5 * 86400).count == 1,
+          "which a tracker with no ledger would, so the check above is about the ledger")
+    check(PaceAlertTracker(json: ["version": 2, "windows": ["claude:seven_day": ["resets": 1.0, "stage": 30]]]).json["windows"] as? [String: Any] == nil
+            || (PaceAlertTracker(json: ["version": 2]).json["windows"] as? [String: Any])?.isEmpty == true,
+          "a ledger from a version this code does not know is not trusted")
+    var broken = PaceAlertTracker(json: ["version": 1, "windows": ["claude:seven_day": ["resets": "soon", "stage": 31]]])
+    check(broken.consume(shown(week(33, daysLeft: 6)), now: now).map(\.stage) == [.third],
+          "and a record that does not parse is no record, not a crash")
+
+    let alert = PaceAlert(provider: "codex", stage: .half, used: 66, timeLeft: 52, resets: now)
+    check(alert.title(agent: "Codex") == "Codex: 66% of the weekly limit used",
+          "the banner leads with the agent and what is used")
+    check(PaceAlert(provider: "codex", stage: .tenthLeft, used: 92, timeLeft: 40, resets: now)
+            .title(agent: "Codex") == "Codex: 8% of the weekly limit left",
+          "and near the end with what is left, which is the figure that matters by then")
+    check(alert.body(resetsIn: "3d 16h").contains("52% of the week is still ahead")
+            && alert.body(resetsIn: "3d 16h").contains("3d 16h"),
+          "the second line says how much of the week is ahead and when the limit comes back")
+}
+
 // MARK: pace — where even spending would be by now
 //
 // A percentage alone does not say whether it is a lot: 33% of the week gone on its second day is

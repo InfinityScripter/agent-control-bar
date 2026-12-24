@@ -7,6 +7,15 @@ Entries up to and including 0.4.3 belong to
 [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar), the project this was forked
 from, and are kept so the history reads continuously.
 
+## [Unreleased]
+
+### Added
+- A notification when a weekly limit is being spent faster than the week passes: at 30% used,
+  at 50% used and with 10% left, once each per week and per agent. It names what is used, how
+  much of the week is still ahead and when the limit resets. **Warn when a week is spent too
+  fast** in Settings > General switches it off. Fable's weekly window, Codex's reserve pool and
+  the 5-hour window give no such warning.
+
 ## [0.29.0] - 2026-11-19
 
 ### Changed
