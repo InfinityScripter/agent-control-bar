@@ -62,6 +62,7 @@ Claude ждёт разрешения. Codex запускает тесты. Curso
 | **Codex** | В разделе **Codex** нажмите **Show file** и проверьте команды приложения в `~/.codex/hooks.json`. Если вы им доверяете, нажмите **Approve** и отправьте сообщение в новой сессии. |
 | **Cursor** | Включите **Cursor › Editor and terminal sessions** и отправьте сообщение. Для T3 Code отдельно включите **Sessions in local T3 Code**. Ключ Cursor API нужен только для [лимитов подписки](#лимиты). |
 | **Antigravity** | В разделе **Antigravity** включите **Sessions in local T3 Code** или экспериментальный режим **Terminal sessions (agy)**. Для терминала перезапустите `agy` и отправьте сообщение. В `~/.gemini/config/hooks.json` добавится один хук, остальные сохранятся. |
+| **OpenCode** | Скопируйте один файл плагина в OpenCode 2: см. [OpenCode](docs/integrations/opencode.md) (на английском). |
 
 **Любой другой агент** может передавать свои сессии через те же хуки: см. [Connect your own agent](docs/integrations.md) (на английском). Его строки подчиняются выключателю **Other services**, а в строке меню у всех таких агентов один общий значок, пока кто-то из них работает или ждёт.
 

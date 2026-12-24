@@ -303,6 +303,9 @@ Everything of its own lives under `~/.claude/control-bar/`. The complete list:
   gets the same kind of file in `<name>/state.d/`, with its working directory, pid and tool name, and
   the terminal or app it runs in. No transcript, title or context figures are read or kept. The app
   looks for these folders every five seconds and reads their files, and a full uninstall removes them.
+- **The OpenCode plugin** ([docs/integrations/opencode.md](docs/integrations/opencode.md)) is a file
+  you copy yourself. It takes a session's id and folder, the tool's name and the fact that a
+  question is open from OpenCode, passes them to the hooks above and sends nothing anywhere.
 - **If SessionEnd never arrives**, hiding the row leaves the working directory and transcript
   path on disk. A later SessionStart for the same agent checks the recorded process. If it has
   exited and the app is closed, the hook can remove the file immediately. While the app is
