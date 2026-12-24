@@ -208,6 +208,9 @@ final class PanelStore: ObservableObject {
         controller?.openClaude()
     }
 
+    /// The copy that is running, selected in the Finder, ready to be dragged to Applications.
+    func revealApp() { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
+
     func checkMCPNow() { controller?.refreshMCP() }
     /// Stays open: the block the button sits in is what reports the answer.
     func checkHooks() { controller?.checkHooks() }
@@ -345,6 +348,8 @@ struct PanelSnapshot: Equatable {
     /// True when there is no live session but the desktop app is up — the panel offers a way back
     /// in rather than showing an empty tab.
     var offerOpenClaude = false
+    /// False for a copy outside Applications, which the empty list asks to be moved there.
+    var installedCopy = true
     /// True when Codex is skipping this app's hooks for want of trust AND no Codex session is
     /// showing. Both halves matter: the missing rows are the symptom a reader is looking at, and
     /// without the second half the line would appear beside Codex rows that are plainly there —
@@ -544,6 +549,7 @@ extension PanelSnapshot {
         sessionDismissalError = c.sessionDismissalError
         offerOpenClaude = SessionRows.offersOpenClaude(rows: sessions.count, desktopRunning: c.desktopRunning,
                                                        agents: agents)
+        installedCopy = c.isInstalledCopy
         // Every session the app knows about, not the rows above — SessionRows says why.
         codexHooksBlocked = SessionRows.codexHooksBlocked(untrusted: c.codexHooksUntrusted, agents: agents,
                                                           sessions: Array(c.sessions.values))

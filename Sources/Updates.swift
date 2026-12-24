@@ -129,9 +129,7 @@ extension StatusController {
     /// The first launch ever is silent: there is no previous version to have changed from,
     /// and greeting a fresh install with "updated!" would be noise.
     func announceVersionChange() {
-        let d = UserDefaults.standard
-        let last = d.string(forKey: "lastRunVersion")
-        d.set(currentVersion, forKey: "lastRunVersion")
+        let last = FirstRun.record(currentVersion, installed: isInstalledCopy, in: .standard)
         // Strictly newer, not merely different: a rollback (a dev branch, an older DMG put
         // back on purpose) announcing "Updated from 0.7.4" would be reporting the opposite
         // of what happened.

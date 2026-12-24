@@ -219,14 +219,22 @@ struct PanelSessionsTab: View {
             VStack(alignment: .leading, spacing: 7) {
                 Label("No live sessions", systemImage: "terminal")
                     .font(.system(size: 13, weight: .semibold))
-                Text("Send a prompt in a new chat. If it doesn’t appear here, check which agents are connected in Settings.")
+                Text(FirstRun.emptyHint(installed: store.snapshot.installedCopy))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
-                    Button("Set up agents…") { store.setUpAgents() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
+                    Group {
+                        if store.snapshot.installedCopy {
+                            Button("Set up agents…") { store.setUpAgents() }
+                        } else if !Bundle.main.bundlePath.contains("/AppTranslocation/") {
+                            // macOS runs a downloaded copy from a hidden folder of its own, and
+                            // that is what Finder would show.
+                            Button("Show in Finder") { store.revealApp() }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     if store.snapshot.offerOpenClaude { openClaudeButton }
                 }
             }

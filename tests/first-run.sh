@@ -15,11 +15,6 @@ swiftc -suppress-warnings -Onone -j "$(sysctl -n hw.ncpu)" Sources/*.swift Sourc
 
 mkdir -p "$state/state.d"
 now="$(date +%s)"
-# This script's pid: a session whose process is gone is removed.
-cat > "$state/state.d/first-run-demo.json" <<JSON
-{"state": "idle", "project": "first-run-demo", "cwd": "$home/first-run-demo",
- "started": true, "pid": $$, "startedAt": $now, "ts": $now}
-JSON
 # Prepared, because the app quits long before a real MCP check would answer.
 cat > "$state/mcp.json" <<JSON
 {"checked_at": $now, "auth": [], "servers": [
@@ -46,11 +41,26 @@ SB
 
 # The arguments are settings: no reset-odds request and no account keys to look up.
 # The alarm stops a copy that failed to quit by itself.
-panel="$(env -i HOME="$home" CFFIXED_USER_HOME="$home" TMPDIR="$tmp" PATH=/usr/bin:/bin \
-  CONTROL_BAR_NO_ANALYTICS=1 CONTROL_BAR_DUMP_MENU=1 \
-  /usr/bin/sandbox-exec -f "$tmp/sandbox.sb" /usr/bin/perl -e 'alarm 30; exec @ARGV' \
-  "$bin" -resetOdds NO -hiddenSubscriptions '("cursor", "deepseek", "zai")')"
+print_panel() {
+  env -i HOME="$home" CFFIXED_USER_HOME="$home" TMPDIR="$tmp" PATH=/usr/bin:/bin \
+    CONTROL_BAR_NO_ANALYTICS=1 CONTROL_BAR_DUMP_MENU=1 \
+    /usr/bin/sandbox-exec -f "$tmp/sandbox.sb" /usr/bin/perl -e 'alarm 30; exec @ARGV' \
+    "$bin" -resetOdds NO -hiddenSubscriptions '("cursor", "deepseek", "zai")'
+}
 
+echo "--- no session yet"
+empty="$(print_panel)"
+echo "$empty"
+
+# This script's pid: a session whose process is gone is removed.
+cat > "$state/state.d/first-run-demo.json" <<JSON
+{"state": "idle", "project": "first-run-demo", "cwd": "$home/first-run-demo",
+ "started": true, "pid": $$, "startedAt": $now, "ts": $now}
+JSON
+echo "--- with a session"
+panel="$(print_panel)"
 echo "$panel"
+
 echo "home: $home"
+grep -q 'to Applications' <<< "$empty" || { echo "FAIL: the empty list does not ask to move the app" >&2; exit 1; }
 grep -q first-run-demo <<< "$panel" || { echo "FAIL: the demo session is not in the panel" >&2; exit 1; }
