@@ -2,7 +2,7 @@ import Cocoa
 import SQLite3
 
 // Checks on the MCP model, the transcript reader and the desktop-session lookup:
-//   swiftc -O Sources/Model/*.swift tests/model/main.swift -o /tmp/t -framework Cocoa && /tmp/t
+//   swiftc -Onone -j 6 Sources/Model/*.swift tests/model/main.swift -o /tmp/t -framework Cocoa && /tmp/t
 // There is no test target in this project (it builds with a bare swiftc, no Xcode project), so
 // this is a plain executable that exits non-zero on the first failure.
 //

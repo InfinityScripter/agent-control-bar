@@ -108,9 +108,12 @@ jobs:
       # plain executable that exits non-zero on the first failure. Sources/Model/ is the whole
       # UI-free half by construction — a new model file is picked up without touching this list,
       # and a model file that reaches into the app fails to link here, which is the point.
+      # Unoptimized on purpose: the optimizer took two thirds of the compile, and the checks ask
+      # what the rules answer, not how fast. The app itself is still built with -O below.
       - name: Swift model checks
         run: |
-          swiftc -O Sources/Model/*.swift tests/model/main.swift -o "$RUNNER_TEMP/model" -framework Cocoa
+          swiftc -Onone -j "$(sysctl -n hw.ncpu)" Sources/Model/*.swift tests/model/main.swift \
+            -o "$RUNNER_TEMP/model" -framework Cocoa
           "$RUNNER_TEMP/model"
 
       - name: Cursor usage transport checks
