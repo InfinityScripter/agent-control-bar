@@ -9,8 +9,10 @@ the switch that stops it.
 
 Background checks can run without an active session. On first launch the app stays open
 for at least five minutes. **Settings → Menu Bar → Keep in menu bar when idle** keeps it
-running between sessions. In both cases, enabled account checks continue and MCP checks
-can start configured servers. Choose **Quit** in the panel to stop checks until the next launch.
+running between sessions. In both cases, enabled account checks continue. The regular MCP
+check pauses while there is no session and the panel is closed; the check at launch still
+starts configured servers, and so can opening the panel. Choose **Quit** in the panel to stop
+checks until the next launch.
 
 - **A usage poll to `api.anthropic.com` every five minutes**, authenticated with the OAuth token
   Claude Code keeps in your Keychain. It is one request (`/api/oauth/usage?cedar_ember=1`) and
@@ -172,9 +174,10 @@ this". That is the entire purpose, and the ping is shaped so it can answer nothi
   changelog says so.
 
 One indirect kind of traffic is worth naming: the MCP health check runs `claude mcp list` and a
-`tools/list` round trip, which **starts your configured MCP servers** — every ten minutes, and
-after a toggle. A remote (HTTP/SSE) server sees a connection each time; a corporate one may log
-it; a stdio server runs briefly as a local process. That is your own configuration doing what it
+`tools/list` round trip, which **starts your configured MCP servers** — at launch, every ten
+minutes while a session exists or the panel is open, when the panel opens on a result older than
+two minutes, on **Check MCP now**, and after a toggle. A remote (HTTP/SSE) server sees a
+connection each time; a corporate one may log it; a stdio server runs briefly as a local process. That is your own configuration doing what it
 does when a session starts, but the app is what triggers it on a schedule.
 
 One boundary inside that: this app never runs a command out of a project's own `.mcp.json`. That

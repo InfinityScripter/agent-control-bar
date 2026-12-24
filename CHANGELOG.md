@@ -13,6 +13,10 @@ from, and are kept so the history reads continuously.
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update
   check now goes only to GitHub; a copy installed through a Homebrew cask of your own is offered
   the same in-app update as a DMG copy.
+- **The plugin installs about twice as fast.** It now builds only for your Mac's processor, and
+  the build also works from a terminal running under Rosetta.
+- **MCP servers are left alone while nobody is working.** With no session and the panel closed,
+  the ten-minute MCP check no longer starts them; opening the panel still refreshes the list.
 
 ### Fixed
 - **Claude Code installed with npm is found.** The app now also looks in nvm's folders and in

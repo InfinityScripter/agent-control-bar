@@ -473,7 +473,10 @@ final class StatusController: NSObject, NSWindowDelegate {
         // Rebuilding the MCP picture is expensive (`claude mcp list` plus a tools/list round trip
         // per server) so it gets its own slow timer rather than riding the 0.4s render tick.
         Timer.scheduledTimer(withTimeInterval: Self.mcpRefreshInterval, repeats: true) {
-            [weak self] _ in self?.refreshMCP()
+            [weak self] _ in
+            guard let self, MCPRefreshPoll.timerDue(panelOpen: self.panelIsOpen,
+                                                    sessions: self.sessions.count) else { return }
+            self.refreshMCP()
         }
         refreshMCP()
         // Limits come from the same endpoint /usage reads, on their own cadence: the statusLine

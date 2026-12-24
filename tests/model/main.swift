@@ -5191,6 +5191,13 @@ check(!mcpRefresh.switchLanded("claude") && mcpRefresh.begin(["claude"]).isEmpty
         && !mcpRefresh.finish("codex") && mcpRefresh.finish("claude"),
       "the re-check follows the agent whose config was written, not the other one")
 
+// The ten-minute timer: an hour with the app running, no session and the panel closed is six ticks
+// and not one check.
+check((1...6).filter { _ in MCPRefreshPoll.timerDue(panelOpen: false, sessions: 0) }.isEmpty
+        && MCPRefreshPoll.timerDue(panelOpen: true, sessions: 0)
+        && MCPRefreshPoll.timerDue(panelOpen: false, sessions: 1),
+      "the timer starts MCP servers only for a session or an open panel")
+
 // Whether a switch's own re-read can be believed: only when no check of its agent ran beside it.
 // A check out at the click, one started while the switch was on its way, and one still out when it
 // lands may each have read the config before the write. The switch then orders its agent checked
