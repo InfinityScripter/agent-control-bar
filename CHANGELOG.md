@@ -9,6 +9,10 @@ from, and are kept so the history reads continuously.
 
 ## [Unreleased]
 
+### Added
+- **Done is not the same as Idle.** A finished turn reads Done with its age, and a line under the
+  list counts the idle sessions hidden for their age and shows them.
+
 ### Changed
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update
   check now goes only to GitHub; a copy installed through a Homebrew cask of your own is offered
@@ -19,6 +23,8 @@ from, and are kept so the history reads continuously.
   the ten-minute MCP check no longer starts them; opening the panel still refreshes the list.
 - **A question in another terminal tab is no longer silent.** When agents run in more than one
   tab, the sound and banner come even while that terminal is in front.
+- **The longest wait comes first.** Needs you starts with the session that has waited longest and
+  shows for how long, and rows no longer jump on every tool call.
 
 ### Fixed
 - **Claude Code installed with npm is found.** The app now also looks in nvm's folders and in

@@ -322,31 +322,30 @@ final class SessionBoard {
         for s in sessions.values where !s.project.isEmpty && !s.cwd.isEmpty {
             cwdsByProject[s.project, default: []].insert(s.cwd)
         }
+        // Once per project: asked for each row, fifty clones cost fifty times fifty paths a tick.
+        let qualifiers = cwdsByProject.filter { $0.value.count > 1 }.mapValues(SessionBoard.cloneQualifiers)
         for (key, s) in sessions {
-            if !s.cwd.isEmpty, let cwds = cwdsByProject[s.project], cwds.count > 1 {
-                let folder = SessionBoard.cloneQualifier(of: s.cwd, among: cwds)
-                sessions[key]?.displayName = folder.isEmpty ? s.project : folder + "/" + s.project
-            } else {
-                sessions[key]?.displayName = s.project
-            }
+            let folder = qualifiers[s.project]?[s.cwd] ?? ""
+            sessions[key]?.displayName = folder.isEmpty ? s.project : folder + "/" + s.project
         }
     }
 
-    /// The nearest folder above the project that is not the same for every clone. The parent alone
-    /// is not enough: two worktrees of one service end in the same `…/frontend/services/<name>`,
-    /// so both rows read "services/<name>" and only got longer. A clone whose path runs out before
-    /// that depth has no folder there and answers "".
-    private static func cloneQualifier(of cwd: String, among cwds: Set<String>) -> String {
-        func foldersUpward(_ path: String) -> [String] {
-            Array((path as NSString).pathComponents.filter { $0 != "/" }.dropLast().reversed())
-        }
-        let own = foldersUpward(cwd)
-        let all = cwds.map(foldersUpward)
-        for depth in 0..<(all.map(\.count).max() ?? 0) {
-            let foldersAtDepth = Set(all.map { depth < $0.count ? $0[depth] : "" })
-            if foldersAtDepth.count > 1 { return depth < own.count ? own[depth] : "" }
+    /// For each clone, the nearest folder above the project that is not the same for every one. The
+    /// parent alone is not enough: two worktrees of one service end in the same
+    /// `…/frontend/services/<name>`, so both rows read "services/<name>" and only got longer. A
+    /// clone whose path runs out before that depth has no folder there and gets "".
+    private static func cloneQualifiers(among cwds: Set<String>) -> [String: String] {
+        let folders = Dictionary(uniqueKeysWithValues: cwds.map { cwd in
+            (cwd, Array(cwd.split(separator: "/").dropLast().reversed()))
+        })
+        let deepest = folders.values.map(\.count).max() ?? 0
+        let differing = (0..<deepest).first { depth in
+            Set(folders.values.map { depth < $0.count ? $0[depth] : "" }).count > 1
         }
         // Paths that differ only in spelling ("/a/repo" and "/a/repo/") have no differing folder.
-        return own.first ?? ""
+        return folders.mapValues { own in
+            let depth = differing ?? 0
+            return depth < own.count ? String(own[depth]) : ""
+        }
     }
 }
