@@ -2556,6 +2556,41 @@ check(!NeedsYouSound.shouldCue(prevState: "tool", effective: "permission",
                                hostBundle: "com.googlecode.iterm2", frontmost: "com.googlecode.iterm2",
                                frontmostHosts: false),
       "the recorded bundle still silences a terminal whose process tree does not reach its window")
+check(!NeedsYouSound.shouldCue(prevState: "tool", effective: "permission",
+                               hostBundle: "com.apple.Terminal", frontmost: "com.apple.Terminal",
+                               tabsInHost: 1)
+      && NeedsYouSound.shouldCue(prevState: "tool", effective: "permission",
+                                 hostBundle: "com.apple.Terminal", frontmost: "com.apple.Terminal",
+                                 frontmostHosts: true, tabsInHost: 2),
+      "a terminal in front is silent with one agent tab and cues with two")
+check(!NeedsYouSound.shouldCue(prevState: "tool", effective: "permission",
+                               hostBundle: "com.microsoft.VSCode", frontmost: "com.microsoft.VSCode",
+                               tabsInHost: 2)
+      && !NeedsYouSound.shouldCue(prevState: "permission", effective: "permission",
+                                  hostBundle: "com.apple.Terminal", frontmost: "com.apple.Terminal",
+                                  tabsInHost: 2),
+      "an editor keeps its silence, and a second tab does not repeat a cue")
+do {
+    // The board counts the tabs: a dead process and a helper on the same tty are not one more.
+    func asks(beside: (tty: String, pid: Int)) -> Bool {
+        let board = SessionBoard(engine: SessionEngine())
+        let date = Date(timeIntervalSince1970: 1)
+        board.reload(["asking", "beside"].map {
+            SessionBoard.File(key: "claude:" + $0, path: $0, provider: "claude", id: $0, mtime: date)
+        }, read: { id in
+            ["term_bundle": "com.apple.Terminal", "ts": 10000,
+             "tty": id == "asking" ? "/dev/ttys001" : beside.tty,
+             "pid": id == "asking" ? 41 : beside.pid,
+             "state": id == "asking" ? "permission" : "idle"]
+        }, branch: { _ in "" })
+        return !board.tick(now: 10001, rules: SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 0, thinkingWords: [], needsYou: true),
+                           pidAlive: { $0 != 99 },
+                           frontmost: { "com.apple.Terminal" }).asking.isEmpty
+    }
+    check(asks(beside: ("/dev/ttys002", 42)), "another tab with a live agent makes the terminal ask aloud")
+    check(!asks(beside: ("/dev/ttys002", 99)) && !asks(beside: ("/dev/ttys001", 42)),
+          "a closed tab and a helper in the same tab do not count")
+}
 do {
     let parents: [pid_t: pid_t] = [40: 30, 30: 20, 20: 1, 50: 1, 60: 61, 61: 60]
     check(RunningProcesses.descends(40, from: 20) { parents[$0] }

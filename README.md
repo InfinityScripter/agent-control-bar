@@ -218,7 +218,7 @@ For a custom pet, put `pet.json` and a transparent PNG or WebP sprite sheet in `
 
 **Settings › Panel › Motion** controls panel transitions and session-row pets. Off stops those animations, Subtle (default) animates controls, and Expressive adds row entrances. macOS Reduce Motion limits movement and leaves panel pets still. Menu-bar status animations keep running; panel pets animate only while the panel is open.
 
-In **Sounds & Alerts › When a turn finishes**, choose a chime for every turn or only for turns that took at least 1, 5 or 15 minutes. It’s off by default. **When a session needs you** plays a sound when a selected agent needs your input. It stays quiet if that session’s app or terminal is in front. Pick a sound to hear it once.
+In **Sounds & Alerts › When a turn finishes**, choose a chime for every turn or only for turns that took at least 1, 5 or 15 minutes. It’s off by default. **When a session needs you** plays a sound when a selected agent needs your input. It stays quiet if that session’s app or terminal is in front, unless the terminal has agents in more than one tab. Pick a sound to hear it once.
 
 At the same moment a banner says which project is waiting and in which branch. Click it to go straight to the session. The banner disappears when the session gets its answer. macOS asks for permission the first time. To turn banners off, clear **Show a banner**. Sessions inside T3 Code get no banner here, because T3 Code shows its own.
 

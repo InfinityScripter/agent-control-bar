@@ -214,7 +214,8 @@ final class SessionBoard {
             if rules.needsYou, cues, s.eff == "permission", previousEffective != "permission",
                NeedsYouSound.shouldCue(prevState: previousEffective, effective: s.eff,
                                        hostBundle: s.termBundle, frontmost: frontmost(),
-                                       frontmostHosts: frontmostHosts(s)) {
+                                       frontmostHosts: frontmostHosts(s),
+                                       tabsInHost: liveTabs(of: s.termBundle, pidAlive: pidAlive)) {
                 out.asking.append(key)
             }
             prevState[key] = s.state
@@ -245,6 +246,14 @@ final class SessionBoard {
         nameClones()
         out.lead = lead(for: rules.leads, hiding: rules.hiddenModelServices)
         return out
+    }
+
+    /// Terminals of one app that hold a live agent. By tty, so a helper agent started by the one
+    /// in a tab does not make it two.
+    private func liveTabs(of bundle: String, pidAlive: (Int32) -> Bool) -> Int {
+        Set(sessions.values.filter {
+            $0.termBundle == bundle && !$0.tty.isEmpty && $0.pid > 0 && pidAlive($0.pid)
+        }.map(\.tty)).count
     }
 
     func lead(for providers: Set<String>? = nil, hiding hiddenServices: Set<ModelService> = []) -> Session? {

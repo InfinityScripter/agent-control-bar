@@ -563,7 +563,7 @@ private struct SettingsSection: View {
         case .claudePet, .codexPet:
             return "Choose Default to use the agent’s logo. Reopen Settings to find new pets from ~/.codex/pets, Codex or ChatGPT."
         case .attention:
-            return "Choose a sound to preview it. Both come when a session needs a reply, unless you’re already looking at its window. Click the banner to open the session. T3 Code shows banners for its own sessions."
+            return "Choose a sound to preview it. Both come when a session needs a reply. They stay quiet if its app is in front, unless that’s a terminal with agents in several tabs. Click the banner to open the session. T3 Code shows banners for its own sessions."
         case .chime:
             return "Play a chime only after work takes this long. Shorter turns stay quiet."
         case .notifications:
