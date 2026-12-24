@@ -46,6 +46,12 @@ struct PanelSession: Equatable, Identifiable {
     /// Where the session works: what stands under its name, ahead of the progress.
     var place: String { [project, branch].filter { !$0.isEmpty }.joined(separator: " · ") }
 
+    /// What VoiceOver says when an arrow picks the row: whose it is, its name and its state, without
+    /// the clock.
+    var spokenPick: String {
+        [Provider.agentTitle(provider), name, status, questionLabel].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     var activityText: String {
         [place, progressText()].filter { !$0.isEmpty }.joined(separator: " · ")
     }

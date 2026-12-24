@@ -62,6 +62,8 @@ from, and are kept so the history reads continuously.
   way no longer uses up the first launch of the installed copy.
 - **T3 Code sessions from another build.** The app now also finds T3 Code data in `~/.t3-*`
   folders, and a click opens the thread in the build that runs it.
+- **VoiceOver follows the arrow keys.** In the panel, picking a session with ↑ ↓ now says its name
+  and state.
 
 ## [0.35.0] - 2026-12-22
 
