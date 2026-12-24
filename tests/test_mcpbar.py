@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import plistlib
 import shutil
 import socket
 import stat
@@ -147,6 +148,23 @@ class Language(unittest.TestCase):
                 os.environ.pop("CONTROL_BAR_LANG", None)
             else:
                 os.environ["CONTROL_BAR_LANG"] = real
+
+    def test_приложение_просит_английский_на_русской_системе(self):
+        with tempfile.TemporaryDirectory() as home_dir:
+            prefs = os.path.join(home_dir, "Library", "Preferences")
+            os.makedirs(prefs)
+            with open(os.path.join(prefs, ".GlobalPreferences.plist"), "wb") as fh:
+                plistlib.dump({"AppleLanguages": ["ru-RU"]}, fh)
+            code = "import mcpbar; print(mcpbar.t('err.nobinary'))"
+            for extra, expected in (({}, "не нашла бинарь claude"),
+                                    ({"CONTROL_BAR_LANG": "en"}, "claude binary not found")):
+                done = subprocess.run(
+                    [sys.executable, "-c", code], capture_output=True, encoding="utf-8", timeout=60,
+                    cwd=os.path.dirname(mcpbar.__file__),
+                    env={"HOME": home_dir, "PYTHONIOENCODING": "utf-8",
+                         "PYTHONDONTWRITEBYTECODE": "1", **extra},
+                )
+                self.assertEqual(done.stdout.strip(), expected, done.stderr)
 
 
 class PatchStateAfterToggle(unittest.TestCase):

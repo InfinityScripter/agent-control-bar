@@ -80,7 +80,7 @@ enum HookInstall {
     /// `errorsOnly` drops standard output instead of collecting it: mcpbar.py answers through the
     /// files it writes and explains a failure on stderr, and its stdout must never become data.
     static func run(_ executable: String, _ arguments: [String], timeout: TimeInterval,
-                    errorsOnly: Bool = false) -> Run {
+                    errorsOnly: Bool = false, environment: [String: String] = [:]) -> Run {
         let fm = FileManager.default
         let log = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("control-bar-\(UUID().uuidString).log")
@@ -92,6 +92,7 @@ enum HookInstall {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: executable)
         task.arguments = arguments
+        task.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
         task.standardInput = FileHandle.nullDevice
         task.standardOutput = errorsOnly ? FileHandle.nullDevice : sink
         task.standardError = sink

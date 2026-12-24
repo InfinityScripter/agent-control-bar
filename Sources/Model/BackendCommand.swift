@@ -35,6 +35,11 @@ enum BackendCommand {
     /// command takes no id.
     case resetCredit(provider: String, creditId: String?)
 
+    /// What the app adds to the script's environment. The panel is English, and left to itself the
+    /// script would word its errors by the system's language. Claude Code's own commands run it
+    /// without this and keep that language.
+    static let environment = ["CONTROL_BAR_LANG": "en"]
+
     /// Which mcpbar.py to run, and with which interpreter; an empty script when there is none.
     ///
     /// The copy inside the app first: build.sh puts one there in every channel, and it is the one

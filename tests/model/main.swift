@@ -5133,6 +5133,10 @@ for (command, seconds) in deadlineGolden {
           "deadline of \(command.arguments.joined(separator: " ")): \(command.deadline)")
 }
 
+check(HookInstall.run("/bin/sh", ["-c", "echo $CONTROL_BAR_LANG"], timeout: 10,
+                      environment: BackendCommand.environment).output == "en\n",
+      "the app runs the script in English: the panel has one language")
+
 // Why a switch bounced. The script says it on stderr as `refused: <reason>` and exits 2; the row
 // flipping back on its own with the reason only in the system log read as a broken button.
 let refusedSwitch = BackendCommand.toggleServer(provider: "codex", name: "wiki", on: false)
