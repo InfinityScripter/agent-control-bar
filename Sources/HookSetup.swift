@@ -52,6 +52,11 @@ extension StatusController {
                 }
                 self.hookCheckRunning = false
                 self.hookCheckedAt = Date().timeIntervalSince1970
+                // The tools have just arrived: ask now for what Python could not answer.
+                if self.hookHealth == .noPython, health.problem == nil {
+                    self.refreshMCP()
+                    self.pollLimits()
+                }
                 self.hookHealth = health
                 if health.problem != nil {
                     self.hookFailures += 1
@@ -94,12 +99,14 @@ extension StatusController {
         let (node, rejected) = hookNode()
         let dead = rejected.map { "\($0.path) does not start (\(HookInstall.describe($0.run)))" }
         guard let node else {
-            let health = HookInstall.health(rejected: rejected, installer: nil, runtime: nil)
+            let health = HookInstall.health(rejected: rejected, installer: nil, runtime: nil,
+                                            python: HookInstall.python3Present())
             return (health, (["no working node"] + dead).joined(separator: "; "))
         }
         let run = HookInstall.run(node, [installer], timeout: 60)
         let health = HookInstall.health(rejected: rejected, installer: run,
-                                        runtime: HookInstall.hookRuntime())
+                                        runtime: HookInstall.hookRuntime(),
+                                        python: HookInstall.python3Present())
         let said = run.output.trimmingCharacters(in: .whitespacesAndNewlines)
         let trace = dead + ["install.js via \(node): \(run.end)" + (said.isEmpty ? "" : " — " + said)]
         return (health, trace.joined(separator: "; "))

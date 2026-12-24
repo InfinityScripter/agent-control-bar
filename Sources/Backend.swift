@@ -319,6 +319,15 @@ extension StatusController {
     func spawnBackend(_ command: BackendCommand) -> HookInstall.Run {
         let backend = self.backend
         let arguments = command.arguments
+        guard HookInstall.python3Ready(backend.python) else {
+            // The panel says it too, but only where the hooks are checked: in Applications. The
+            // attention poll stays quiet, it comes back every five seconds.
+            if case .codexAttention = command {} else {
+                NSLog("ClaudeControlBar: mcpbar.py not started, Python 3 is missing: run xcode-select --install")
+            }
+            return HookInstall.Run(end: .notStarted("Python 3 is missing: run xcode-select --install"),
+                                   output: "")
+        }
         // Absolute paths: a GUI process gets a stripped PATH with no pyenv and no nvm in it.
         let run = HookInstall.run(backend.python, [backend.script] + arguments,
                                   timeout: command.deadline, errorsOnly: true)

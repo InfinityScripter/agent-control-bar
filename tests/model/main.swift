@@ -1955,6 +1955,10 @@ if !appSources.isEmpty {
     check(beforeMoveAside.contains("[\"--verify\", \"--deep\", \"--strict\", stage.path]")
             && beforeMoveAside.contains("UpdateFeed.systemProblem(minimum: minimum"),
           "a staged update's signature and minimum macOS are checked before the running copy is moved aside")
+    let spawnSource = mainSource.range(of: "func spawnBackend(").map { mainSource[$0.upperBound...] } ?? ""
+    let beforeSpawn = spawnSource.range(of: "HookInstall.run(").map { spawnSource[..<$0.lowerBound] } ?? ""
+    check(beforeSpawn.contains("guard HookInstall.python3Ready(backend.python) else"),
+          "the script is never started before Python is known to be there")
     // UpdateOffer's rules are checked further down; these hold the places that have to ask it.
     let checkSource = mainSource.range(of: "func checkForUpdate(force: Bool = false) {")
         .map { mainSource[$0.upperBound...] } ?? ""
@@ -3188,6 +3192,36 @@ check(hookNoNode.problem?.reason
 check(HookInstall.health(rejected: [], installer: nil, runtime: nil).problem?.hint?
         .contains("brew install node") == true,
       "a Mac with no node at all is told to install one")
+check(HookInstall.health(rejected: [], installer: nil, runtime: nil).problem?.hint?
+        .contains("https://nodejs.org") == true,
+      "with the address, for a Mac that has no Homebrew")
+
+// Without the Command Line Tools /usr/bin/python3 is a shim that opens a system dialog, so the
+// answer has to come from xcode-select, and "no" means the script is not started.
+let hookNoTools = HookInstall.Run(end: .exited(2), output: "xcode-select: error: unable to get active developer directory")
+let hookTools = HookInstall.Run(end: .exited(0), output: "/Developer\n")
+check(!HookInstall.python3Present(xcodeSelect: { hookNoTools }, isExecutable: { _ in true })
+        && !HookInstall.python3Present(xcodeSelect: { hookTools }, isExecutable: { _ in false }),
+      "no developer directory, or none with python3 in it: Python is not started")
+check(HookInstall.python3Present(xcodeSelect: { hookTools },
+                                 isExecutable: { $0 == "/Developer/usr/bin/python3" }),
+      "the developer directory's python3 is what lets the shim run")
+check(HookInstall.python3Present("/old/plugin/python3", xcodeSelect: { hookNoTools }, isExecutable: { _ in false }),
+      "another interpreter is not the shim")
+let pythonAnswers = [false, true, false].map { answer in
+    HookInstall.python3Ready("/usr/bin/python3", present: { _ in answer })
+}
+check(pythonAnswers == [false, true, true], "a missing Python is asked about again, a found one is not")
+let hookNoPython = HookInstall.health(rejected: [], installer: hookInstalled,
+                                      runtime: "/opt/homebrew/bin/node", python: false)
+check(hookNoPython == .noPython
+        && hookNoPython.problem?.hint?.contains("xcode-select --install") == true,
+      "good hooks and no Python is one message with the command: \(hookNoPython)")
+let hookNeither = HookInstall.health(rejected: [], installer: nil, runtime: nil, python: false)
+check(hookNeither.problem?.title == "Session hooks aren't installed"
+        && hookNeither.problem?.hint?.contains("nodejs.org") == true
+        && hookNeither.problem?.hint?.contains("xcode-select --install") == true,
+      "neither Node nor Python is still one message, with both fixes")
 
 let hookBusy = HookInstall.Run(end: .exited(75), output:
     "settings.json changed while we were working on it — leaving it alone.\nNothing was written.")
