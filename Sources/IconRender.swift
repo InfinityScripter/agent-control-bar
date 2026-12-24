@@ -18,10 +18,12 @@ extension StatusController {
             // The loop below never runs on this path; a slot that left mid-work keeps no width.
             for id in barRenders.keys { barRenders[id]?.textColumn = 0 }
             let count = agents.reduce(0) { $0 + $1.working }
-            let key = (ring ? "count|\(count)" : "icon-only") + "|sessions:\(panelVisibility.sessions)"
+            let waiting = agents.reduce(0) { $0 + $1.waiting }
+            let key = (ring ? MenuBarImage.workingCountKey(working: count, waiting: waiting) : "icon-only")
+                + "|sessions:\(panelVisibility.sessions)"
             if barImageKey != key {
                 let image = ring
-                    ? MenuBarImage.workingCount(count)
+                    ? MenuBarImage.workingCount(count, waiting: waiting, amber: Self.amber)
                     : NSImage(systemSymbolName: "command.square", accessibilityDescription: "Open session panel")
                 barOverlay.show([], imageSize: .zero)
                 setMenuBarImage(button, image)
@@ -91,7 +93,9 @@ extension StatusController {
                     }
                 }
             }
-            let label = agent.lead.map { isActiveState($0.eff) ? statusText($0, eff: $0.eff) : "" } ?? ""
+            let label = agent.label(lead: agent.lead.map {
+                isActiveState($0.eff) ? statusText($0, eff: $0.eff) : ""
+            } ?? "")
             let timer = agent.timer(show: showTimer, now: now)
             render.textColumn = MenuBarImage.textColumn(
                 label: label, timer: timer,
@@ -150,6 +154,7 @@ extension StatusController {
         var description = "\(title): \(session?.eff ?? "idle")"
         if let session { description += ", " + sessionMenuLine(session) }
         if agent.questionMarker { description += ", Question. " + Session.asyncQuestionHint }
+        if agent.waiting > 1 { description += ", " + MenuBarImage.needsYou(agent.waiting) }
         if agent.signedOut {
             // Appended, not substituted: replacing the line dropped what the session is doing
             // for as long as the account stayed signed out.

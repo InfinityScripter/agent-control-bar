@@ -418,7 +418,7 @@ private struct SettingsSection: View {
                 }
             }
             modeChoice(.workingCount, "Working count") {
-                Image(nsImage: MenuBarImage.workingCount(2)).renderingMode(.template)
+                Image(nsImage: MenuBarImage.workingCount(2, amber: StatusController.amber)).renderingMode(.template)
             }
             modeChoice(.iconOnly, "Icon only") {
                 Image(systemName: "command.square").font(.title2)
@@ -541,7 +541,7 @@ private struct SettingsSection: View {
         case .appearance:
             switch store.menuBarAppearance.wrappedValue {
             case .agentIcons: return "See which agents are active. Pick their artwork in Icons & Pets."
-            case .workingCount: return "A single number shows how many sessions are working across the services you selected."
+            case .workingCount: return "A single number shows how many sessions are working across the services you selected. While any need you, the ring turns amber and counts them instead."
             case .iconOnly: return "Keep one icon by the clock. Click it to see all your sessions."
             }
         case .activity:

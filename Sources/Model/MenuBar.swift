@@ -11,6 +11,8 @@ struct MenuBarAgent {
     /// Claude Code is signed out and the icon says so: dimmed bars and a mark. Never set for Codex.
     var signedOut = false
     var asyncQuestion = false
+    /// The sessions the panel lists under Needs you, Codex questions among them.
+    var waiting = 0
 
     /// Everything that changes what the block looks like, for the icon cache key.
     var signature: String {
@@ -21,6 +23,9 @@ struct MenuBarAgent {
     var startedAt: Double { lead.map { isWorkingState($0.eff) ? $0.startedAt : 0 } ?? 0 }
     var badge: Bool { lead?.eff == "permission" }
     var questionMarker: Bool { provider == .codex && asyncQuestion && !badge }
+
+    /// One icon stands for all of an agent's sessions, so the words say how many of them wait.
+    func label(lead words: String) -> String { waiting > 1 ? "Needs you \(waiting)" : words }
 
     func animates(_ icon: MenuBarIcon?) -> Bool {
         icon?.restsInMotion == true || (icon != nil && mood != .sleeping)
@@ -85,7 +90,10 @@ struct MenuBarAgent {
                 signedOut: provider == .claude
                     && LimitsStatus.signedOutShown(claudeStatus, oauthLimits: oauthLimits, figuresTs: claude?.ts,
                                                    claudeShown: display.inPanel(provider.id)),
-                asyncQuestion: provider == .codex && own.contains(where: { $0.asyncQuestion }))
+                asyncQuestion: provider == .codex && own.contains(where: { $0.asyncQuestion }),
+                waiting: own.filter {
+                    SessionActivityGroup(state: $0.eff, asyncQuestion: $0.asyncQuestion) == .needsYou
+                }.count)
         }
     }
 
@@ -118,13 +126,23 @@ struct MenuBarMotion {
 /// Composes actual provider icons and gauges. A bounded text column keeps long tool labels and
 /// clocks from overflowing the menu bar.
 struct MenuBarImage {
-    static func workingCount(_ count: Int) -> NSImage {
+    static func needsYou(_ count: Int) -> String {
+        count == 1 ? "1 session needs you" : "\(count) sessions need you"
+    }
+
+    /// What the counter shows and says, for the icon cache key.
+    static func workingCountKey(working: Int, waiting: Int) -> String { "count|\(working)|\(waiting)" }
+
+    /// While someone waits the ring turns amber and counts them instead. The digit stays in the
+    /// bar's own ink: amber text is unreadable on a light bar.
+    static func workingCount(_ working: Int, waiting: Int = 0, amber: NSColor) -> NSImage {
+        let count = waiting > 0 ? waiting : working
         let size = NSSize(width: 20, height: 20)
         let image = NSImage(size: size, flipped: false) { bounds in
             let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 1.4, dy: 1.4))
             if count > 0 {
-                NSColor.black.setStroke()
-                ring.lineWidth = 1.45
+                (waiting > 0 ? amber : .black).setStroke()
+                ring.lineWidth = waiting > 0 ? 1.9 : 1.45
                 ring.lineCapStyle = .round
                 // Fit eight rounded dashes to one revolution so the join is even.
                 let pitch = CGFloat.pi * ring.bounds.width / 8
@@ -138,15 +156,17 @@ struct MenuBarImage {
             let fontSize: CGFloat = count > 99 ? 7 : (count > 9 ? 9.5 : 11.5)
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold),
-                .foregroundColor: NSColor.black
+                .foregroundColor: waiting > 0 ? NSColor.labelColor : .black
             ]
             let digits = text.size(withAttributes: attributes)
             text.draw(at: NSPoint(x: (size.width - digits.width) / 2, y: (size.height - digits.height) / 2),
                       withAttributes: attributes)
             return true
         }
-        image.isTemplate = true
-        image.accessibilityDescription = count == 1 ? "1 working session" : "\(count) working sessions"
+        // A template is inked by its alpha alone, so the amber would be lost in one.
+        image.isTemplate = waiting == 0
+        let busy = working == 1 ? "1 working session" : "\(working) working sessions"
+        image.accessibilityDescription = waiting > 0 ? needsYou(waiting) + ", " + busy : busy
         return image
     }
 

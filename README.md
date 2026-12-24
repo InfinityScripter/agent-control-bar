@@ -125,11 +125,11 @@ Press **⌘F** in Settings. Try `cursor key`, `timer` or `sound`. You can change
 
 ## Working count in the menu bar
 
-Choose **Settings › Menu Bar › Working count**. The dashed ring counts sessions thinking or running tools across the services you show. When nothing is working, the ring becomes solid and shows 0.
+Choose **Settings › Menu Bar › Working count**. The dashed ring counts sessions thinking or running tools across the services you show. When nothing is working, the ring becomes solid and shows 0. While any session needs you, the ring turns amber and the number counts the waiting sessions, the same ones the panel lists under **Needs you**.
 
 <img src="docs/screenshots/menu-bar.png" alt="A dashed ring with the number 2 for the working Cursor and Codex sessions." width="40">
 
-**Agent icons** shows each selected agent separately, with an optional turn timer. **Icon only** leaves a single button in the menu bar. Click it to see the same selection in the panel.
+**Agent icons** shows each selected agent separately, with an optional turn timer. From two waiting sessions of one agent on, its label counts them: **Needs you 2**. **Icon only** leaves a single button in the menu bar. Click it to see the same selection in the panel.
 
 ## Usage limits
 
