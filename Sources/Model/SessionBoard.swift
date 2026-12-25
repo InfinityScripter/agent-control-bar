@@ -350,3 +350,16 @@ final class SessionBoard {
         }
     }
 }
+
+extension Provider {
+    /// Any program can fill another agent's folder, so only its newest files are read.
+    static func newest(_ files: [SessionBoard.File]) -> [SessionBoard.File] {
+        guard files.contains(where: { isOther($0.provider) }) else { return files }
+        var count: [String: Int] = [:]
+        return files.sorted { $0.mtime > $1.mtime }.filter { file in
+            guard isOther(file.provider) else { return true }
+            count[file.provider, default: 0] += 1
+            return count[file.provider, default: 0] <= 100
+        }
+    }
+}
