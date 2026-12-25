@@ -65,6 +65,14 @@ you most of it. But before a PR, run the app: both surfaces (desktop app and ter
 behave differently, and say which terminal you used. For visual changes attach a screenshot;
 `CONTROL_BAR_DUMP_MENU=1` prints the panel as text.
 
+To run the suites yourself, keep this order: the Swift checks read files the first two write.
+
+```sh
+/usr/bin/python3 -m unittest discover -s tests
+node --test tests/*.test.js
+swiftc -Onone -j "$(sysctl -n hw.ncpu)" Sources/Model/*.swift tests/model/main.swift -o /tmp/model -framework Cocoa && /tmp/model
+```
+
 The panel's layout is drawn out at full size in `docs/panel-design.html`, and the two directions
 it was chosen over are in `docs/panel-directions.html` — open either in a browser. Motion has its
 own spec in `docs/motion.md`.

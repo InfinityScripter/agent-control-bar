@@ -298,6 +298,10 @@ test("the new state is on disk before git status runs, and the count joins a new
   // Stands in for git: keeps what the state file says at that moment, then plays the next event.
   fs.writeFileSync(path.join(bin, "git"),
     `#!/bin/sh\ncp "${state}" "${seen}"\nprintf '{"state":"newer"}' > "${state}"\necho " M a.txt"\n`, { mode: 0o755 });
+  // macOS scans a new file on its first start, past the hook's own limit on a busy Mac. There is no
+  // state folder yet, so this start leaves nothing behind.
+  execFileSync(path.join(bin, "git"), { stdio: "ignore" });
+  assert.equal(fs.existsSync(seen), false);
   const PATH = process.env.PATH;
   process.env.PATH = bin + ":" + PATH;
   try {
