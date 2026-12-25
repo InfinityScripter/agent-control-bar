@@ -119,6 +119,31 @@ extension StatusController: UNUserNotificationCenterDelegate {
         }
     }
 
+    /// One banner per five-hour window that ran low, at the time it resets. Asked on every tick,
+    /// which is also what notices that the time has come.
+    func notifyLimitBack(now: Double) {
+        guard limitBackOn else { return }
+        let before = limitBackTracker
+        let due = limitBackTracker.consume(limitsBoard.shown(at: now), now: now)
+        // Saved before anything is posted, so a relaunch cannot say it again.
+        if limitBackTracker != before {
+            UserDefaults.standard.set(limitBackTracker.json, forKey: "limitBackLedger")
+        }
+        for provider in due {
+            notify(title: "\(Provider.named(provider).title): 5-hour limit is back",
+                   body: "The window that was nearly used up has reset.")
+        }
+    }
+
+    func applyLimitBack(_ on: Bool) {
+        limitBackOn = on
+        UserDefaults.standard.set(on, forKey: "limitBack")
+        if !on {
+            limitBackTracker = LimitBackTracker()
+            UserDefaults.standard.removeObject(forKey: "limitBackLedger")
+        }
+    }
+
     /// Notifications were posted without permission ever being asked for — `requestAuthorization`
     /// appears nowhere in this project's history — so macOS declined every one of them: an app
     /// sitting at `.notDetermined` is not prompted on delivery, the request simply fails, and the

@@ -33,6 +33,9 @@ from, and are kept so the history reads continuously.
 - **Uninstall from Settings.** About & Updates › Uninstall… removes the app’s hooks, restores your
   status line and moves the app to the Trash. If something can’t be undone, it says what and
   stays.
+- **A notice when the 5-hour limit is back.** If a 5-hour limit gets down to 10% left, one
+  notification arrives when it resets; turn it off with **Say when the 5-hour limit is back** in
+  **Settings › Sounds & Alerts**.
 
 ### Changed
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update

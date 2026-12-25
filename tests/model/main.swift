@@ -3083,6 +3083,62 @@ do {
     check(PaceAlert(provider: "codex", stage: .tenthLeft, used: 100, timeLeft: 40, resets: now)
             .body(resetsIn: "3d 16h") == "It is used up with 40% of the week still ahead. It resets in 3d 16h.",
           "a limit already gone is not said to run out")
+
+    // The five-hour window that ran low: one banner, when it resets.
+    let reset = now + 3600
+    func five(_ used: Int, resets: Double? = reset, week: Int = 40,
+              weekResets: Double? = now + 3 * 86400, ts: Double = now,
+              provider: String = "claude") -> [(set: LimitsSet, windows: [NamedWindow])] {
+        let windows = [NamedWindow(key: "five_hour", title: "5 hours", badge: nil, minutes: 300,
+                                   window: LimitWindow(used: used, resets: resets)),
+                       NamedWindow(key: "seven_day", title: "7 days", badge: nil, minutes: 10080,
+                                   window: LimitWindow(used: week, resets: weekResets))]
+        return [(set: LimitsSet(provider: provider, windows: windows, source: "poll", ts: ts, plan: nil),
+                 windows: windows)]
+    }
+    let after = five(0, resets: nil)   // how a window past its reset is shown
+
+    var back = LimitBackTracker()
+    check(back.consume(five(90), now: now).isEmpty, "a low five-hour limit says nothing before its reset")
+    var relaunched = LimitBackTracker(json: back.json)
+    check(relaunched == back && relaunched.consume(after, now: reset) == ["claude"],
+          "the saved reset time survives a restart and brings the banner")
+    check(relaunched.consume(after, now: reset + 1).isEmpty
+            && relaunched.consume(five(99, resets: reset + 30, ts: reset), now: reset + 1).isEmpty
+            && relaunched.consume(after, now: reset + 60).isEmpty,
+          "one banner per window, also when a late reading moves the reset by seconds")
+    var again = LimitBackTracker(json: relaunched.json)
+    check(again.consume(after, now: reset + 2).isEmpty, "and a restart does not repeat it")
+
+    let next = reset + 5 * 3600
+    _ = again.consume(five(95, resets: next, ts: reset + 60), now: reset + 60)
+    check(again.consume(after, now: next) == ["claude"], "the next window that runs low gets its own banner")
+
+    var roomy = LimitBackTracker()
+    _ = roomy.consume(five(89), now: now)
+    check(roomy.consume(after, now: reset).isEmpty, "with more than 10% left there is nothing to come back")
+    var old = LimitBackTracker()
+    _ = old.consume(five(95, ts: now - 3601), now: now)
+    check(old.consume(after, now: reset).isEmpty, "a figure over an hour old saves no reset time")
+    var hidden = LimitBackTracker()
+    _ = hidden.consume(five(95), now: now)
+    check(hidden.consume([], now: reset).isEmpty, "a hidden provider gets no banner")
+    check(hidden.consume(after, now: reset + 3601).isEmpty && hidden.consume(after, now: reset + 3602).isEmpty,
+          "a reset slept through for over an hour is not news")
+    var early = LimitBackTracker()
+    _ = early.consume(five(95), now: now)
+    _ = early.consume(five(10), now: now + 60)
+    check(early.consume(after, now: reset).isEmpty, "a limit seen back before its time is not announced later")
+    var spent = LimitBackTracker()
+    _ = spent.consume(five(95), now: now)
+    var undated = LimitBackTracker(json: spent.json)
+    check(spent.consume(five(0, resets: nil, week: 100), now: reset).isEmpty
+            && undated.consume(five(0, resets: nil, week: 100, weekResets: nil), now: reset).isEmpty,
+          "a spent week keeps the limit shut, so it is not back")
+    var models = LimitBackTracker()
+    _ = models.consume(five(95, provider: "antigravity"), now: now)
+    check(models.consume(five(0, resets: nil, provider: "antigravity"), now: reset).isEmpty,
+          "Antigravity's model quotas get no banner")
 }
 
 // MARK: pace — where even spending would be by now
@@ -6304,8 +6360,8 @@ do {
         ("Rotate thinking words", .activity), ("Show all sections", .blocks),
         ("Open notification settings", .notifications), ("Set key", .accounts),
         ("Show a banner", .attention), ("Open the panel from any app", .shortcut), ("Check limits with Anthropic", .claudeLimits), ("Check limits with agy", .antigravityLimits),
-        ("Warn when a week is spent too fast", .paceAlerts), ("Report a problem", .version),
-        ("Uninstall", .uninstall)
+        ("Warn when a week is spent too fast", .paceAlerts), ("Say when the 5-hour limit is back", .limitBack),
+        ("Report a problem", .version), ("Uninstall", .uninstall)
     ]
     for (label, topic) in visibleLabels {
         check(results(label).contains(topic), "Settings finds the visible label \(label)")

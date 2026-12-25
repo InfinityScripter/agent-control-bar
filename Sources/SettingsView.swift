@@ -236,6 +236,8 @@ private struct SettingsSection: View {
             }
         case .paceAlerts:
             Toggle("Warn when a week is spent too fast", isOn: store.paceAlerts)
+        case .limitBack:
+            Toggle("Say when the 5-hour limit is back", isOn: store.limitBack)
         case .notifications: notifications
         case .analytics:
             Toggle("Send an anonymous daily report", isOn: store.analytics)
@@ -584,8 +586,10 @@ private struct SettingsSection: View {
             return "Play a chime only after work takes this long. Shorter turns stay quiet."
         case .paceAlerts:
             return "A notification when a weekly limit is being spent faster than the week passes: at 30% used, at 50% used and with 10% left, once each per week and per agent."
+        case .limitBack:
+            return "If a 5-hour limit gets down to 10% left, one notification at the time it resets. The app has to be running then: if you close your agents while you wait, turn on Keep in menu bar when idle."
         case .notifications:
-            return "macOS controls banners for sessions that need you, MCP server changes, a weekly limit spent too fast, Claude sign-in problems and app updates."
+            return "macOS controls banners for sessions that need you, MCP server changes, a weekly limit spent too fast, a 5-hour limit that is back, Claude sign-in problems and app updates."
         case .analytics:
             if store.analyticsBlockedByEnvironment {
                 return "\(AnalyticsPing.optOutVariable) is set. The app won’t send reports."

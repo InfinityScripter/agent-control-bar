@@ -43,11 +43,11 @@ struct PaceAlertTracker {
 
     /// A reset time read on two polls of one window can differ by seconds; a week later it
     /// differs by a week. An hour tells the two apart with room on both sides.
-    private static let sameWindow: Double = 3600
+    static let sameWindow: Double = 3600
 
     /// How old a figure may be and still be warned about. Several polls fit in it, and an older
     /// one may predate an early reset by the vendor.
-    private static let freshFor: Double = 3600
+    static let freshFor: Double = 3600
 
     init(json: [String: Any]? = nil) {
         guard json?["version"] as? Int == 1,

@@ -227,6 +227,8 @@ At the same moment a banner says which chat or project is waiting and in which b
 
 When a weekly limit is being spent faster than the week passes, the app sends a notification: at 30% used, at 50% used and with 10% left, once each per week and per agent. It says how much of the week is still ahead and when the limit resets. Figures more than an hour old are ignored, and so are Antigravity's per-model quotas. To stop these, turn off **Settings › Sounds & Alerts › Warn when a week is spent too fast**.
 
+If a 5-hour limit gets down to 10% left, one more notification arrives when it resets. The app has to be running then, so turn on **Settings › Menu Bar › Keep in menu bar when idle** if you close your agents while you wait. It stays quiet when the weekly limit is used up, or when the reset passed more than an hour before the app could tell you. To stop it, turn off **Say when the 5-hour limit is back** on the same page.
+
 ## Privacy
 
 Session history, project paths, and token calculations stay on your Mac. The app contacts GitHub for updates and reads LiteLLM's public model prices. Depending on the checks you enable, it can also contact your subscription providers, whenreset.app, and your MCP servers.
