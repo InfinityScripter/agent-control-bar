@@ -14,7 +14,7 @@ enum SettingsPage: String, CaseIterable {
 
 /// Browsing and searching use the same sections. Search never reads an account value or a key.
 enum SettingsTopic: CaseIterable {
-    case claude, codex, cursor, antigravity, terminal, repair
+    case claude, codex, cursor, antigravity, openCodeSessions, terminal, repair
     case services
     case accounts, claudeLimits, codexLimits, antigravityLimits, grok, opencode, resetOdds
     case appearance, activity, idle
@@ -30,6 +30,7 @@ enum SettingsTopic: CaseIterable {
         case .codex: return (.agents, "Codex", "connect sessions trust approve show file hooks.json подключить одобрить хуки")
         case .cursor: return (.agents, "Cursor", "connect editor and terminal sessions in local T3 Code hooks подключить редактор сессии")
         case .antigravity: return (.agents, "Antigravity", "agy terminal sessions in local T3 Code hooks подключить сессии")
+        case .openCodeSessions: return (.agents, "OpenCode", "sessions in local T3 Code plugin подключить сессии")
         case .terminal: return (.agents, "Opening a session", "open the exact terminal tab focus iterm automation терминал вкладка фокус")
         case .repair: return (.agents, "Repair session hooks", "reinstall hooks and approve in Codex install again Claude node diagnostics хуки переустановить")
         case .services: return (.services, "Subscriptions and services", "show hide visible selection models подписки сервисы показать скрыть")

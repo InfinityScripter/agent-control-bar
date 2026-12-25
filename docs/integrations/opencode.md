@@ -31,6 +31,12 @@ A new session opens the app, even after Quit, as a Claude Code session does. The
 **Settings › Services › Other services**. A row also leaves when OpenCode's server
 exits.
 
+## Inside T3 Code
+
+Turn on **Settings › Agents › OpenCode › Sessions in local T3 Code**, off by default: the app then
+reads OpenCode's chats from the running T3 server, with their titles. It needs no plugin. With the
+plugin installed too, a chat is still one row.
+
 ## Limits
 
 - A subagent has no row of its own. One left to work in the background after its turn does not keep
@@ -47,5 +53,5 @@ permission, a question, a subagent's permission and a deleted session, with the 
 project's `.opencode/plugins`; one turn through the background server with the plugin in the global
 folder. The session files were checked, not the app's panel.
 
-Not tested: a real model, the interactive terminal app, OpenCode inside T3 Code, and OpenCode 1.x,
-whose plugins work differently.
+The T3 Code switch was checked on a test database. Not tested: a real model, the interactive
+terminal app, a live OpenCode chat in T3 Code, and OpenCode 1.x, whose plugins work differently.

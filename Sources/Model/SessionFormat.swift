@@ -27,7 +27,7 @@ enum SessionFormat {
     // Claude's terminal badge needs the one entrypoint that names a terminal: an SDK run or a
     // host this build has never heard of is not a CLI session just because it is nothing else.
     static func surfaceTag(_ s: Session) -> String {
-        if ["codex", "cursor", "antigravity"].contains(s.provider) { return surfaceLabel(s.surface) }
+        if ["codex", "cursor", "antigravity", Provider.opencode.id].contains(s.provider) { return surfaceLabel(s.surface) }
         // "t3-code" is T3 Code running Claude in one of its threads: no terminal, an app's window.
         if s.entrypoint == "claude-desktop" || s.entrypoint == "t3-code" { return surfaceLabel("app") }
         if s.entrypoint.isEmpty { return "" }

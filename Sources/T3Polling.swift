@@ -6,6 +6,7 @@ extension StatusController {
         var drivers: Set<String> = []
         if t3CursorEnabled { drivers.insert(Provider.cursor.id) }
         if t3AntigravityEnabled { drivers.insert(Provider.antigravity.id) }
+        if t3OpenCodeEnabled { drivers.insert(Provider.opencode.id) }
         return drivers
     }
 
