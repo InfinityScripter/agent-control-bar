@@ -10,7 +10,7 @@
       "name": "claude-control-bar",
       "displayName": "Agent Control Bar",
       "source": "./",
-      "version": "0.35.0",
+      "version": "0.36.0",
       "description": "See which Claude Code, Codex, Cursor or Antigravity session needs you. Jump back from the macOS menu bar, check usage limits and manage MCP tools.",
       "license": "LicenseRef-MITNC-1.0",
       "homepage": "https://github.com/InfinityScripter/agent-control-bar"
