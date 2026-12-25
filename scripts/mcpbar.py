@@ -414,7 +414,24 @@ def find_claude():
             return path
     import shutil
 
-    return shutil.which("claude")
+    found = shutil.which("claude")
+    if found:
+        return found
+    # Установка через npm под nvm или в свой глобальный префикс: в PATH приложения этих папок нет.
+    nvm = sorted(
+        glob.glob(os.path.join(glob.escape(HOME), ".nvm", "versions", "node", "*", "bin", "claude")),
+        key=lambda path: [int(part) for part in re.findall(r"\d+", path.split(os.sep)[-3])],
+        reverse=True,
+    )
+    for path in nvm + [os.path.join(HOME, ".npm-global", "bin", "claude")]:
+        if os.access(path, os.X_OK):
+            # Сборка из npm может начинаться с `#!/usr/bin/env node`: под nvm node лежит рядом,
+            # а при своём префиксе — там, куда его кладут Homebrew и установщик nodejs.org.
+            os.environ["PATH"] = os.pathsep.join((os.environ.get("PATH", os.defpath),
+                                                  os.path.dirname(path),
+                                                  "/opt/homebrew/bin", "/usr/local/bin"))
+            return path
+    return None
 
 
 # ──────────────────────────────────────────────────────────── состояние серверов

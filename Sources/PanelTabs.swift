@@ -198,7 +198,8 @@ struct PanelSessionsTab: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
             if let hint = hooks.hint {
-                Text(hint)
+                // As a key, so the address in it is a link.
+                Text(LocalizedStringKey(hint))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -207,7 +208,7 @@ struct PanelSessionsTab: View {
             Button(hooks.checking ? "Checking…" : "Try again") { store.checkHooks() }
                 .buttonStyle(PanelButtonStyle())
                 .disabled(hooks.checking)
-                .help("Installs the hooks again and checks that the node they call starts")
+                .help("Installs the hooks again and checks for Node.js and Python")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 10)

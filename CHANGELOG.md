@@ -14,6 +14,15 @@ from, and are kept so the history reads continuously.
   check now goes only to GitHub; a copy installed through a Homebrew cask of your own is offered
   the same in-app update as a DMG copy.
 
+### Fixed
+- **Claude Code installed with npm is found.** The app now also looks in nvm's folders and in
+  ~/.npm-global.
+- **A missing Python or Node is said once, with the fix.** Without Apple's Command Line Tools the
+  app no longer starts Python and shows `xcode-select --install`; the Node.js hint now links to
+  nodejs.org.
+- **The panel speaks one language.** Errors from the backend are now in English on a Mac set to
+  Russian.
+
 ## [0.35.0] - 2026-12-22
 
 ### Added

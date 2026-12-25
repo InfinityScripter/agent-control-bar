@@ -265,7 +265,7 @@ private struct SettingsSection: View {
         } else if let problem = store.hooksHealth.problem {
             Label(problem.title, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             Text(problem.reason).textSelection(.enabled)
-            if let hint = problem.hint { Text(hint).textSelection(.enabled) }
+            if let hint = problem.hint { Text(LocalizedStringKey(hint)).textSelection(.enabled) }
         } else if store.hooksHealth == .unchecked {
             Label("Checking hooks…", systemImage: "clock")
         } else {

@@ -27,6 +27,8 @@ enum HookHealth: Equatable {
     /// installed" in the panel and start the retry timer over a Claude install that worked.
     /// Settings says it instead.
     case codexNotWritten(reason: String)
+    /// The hooks are fine, but the app's own Python script cannot be started.
+    case noPython
 
     /// The line a reader sees first, the cause under it, and what usually fixes it.
     var problem: (title: String, reason: String, hint: String?)? {
@@ -37,6 +39,10 @@ enum HookHealth: Equatable {
             return ("Session hooks aren't installed", reason, hint)
         case .cannotRun(let reason, let hint):
             return ("Session hooks can't run", reason, hint)
+        case .noPython:
+            return ("Python 3 is missing",
+                    "Limits, MCP servers and usage need Python 3, which comes with Apple's Command Line Tools.",
+                    HookInstall.pythonHint)
         }
     }
 }
@@ -74,7 +80,7 @@ enum HookInstall {
     /// `errorsOnly` drops standard output instead of collecting it: mcpbar.py answers through the
     /// files it writes and explains a failure on stderr, and its stdout must never become data.
     static func run(_ executable: String, _ arguments: [String], timeout: TimeInterval,
-                    errorsOnly: Bool = false) -> Run {
+                    errorsOnly: Bool = false, environment: [String: String] = [:]) -> Run {
         let fm = FileManager.default
         let log = (NSTemporaryDirectory() as NSString)
             .appendingPathComponent("control-bar-\(UUID().uuidString).log")
@@ -86,6 +92,7 @@ enum HookInstall {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: executable)
         task.arguments = arguments
+        task.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
         task.standardInput = FileHandle.nullDevice
         task.standardOutput = errorsOnly ? FileHandle.nullDevice : sink
         task.standardError = sink
@@ -160,14 +167,62 @@ enum HookInstall {
         hookPathPrefix.map { $0 + "/node" }.first(where: isExecutable)
     }
 
+    static let pythonHint = "Run xcode-select --install in Terminal, then try again."
+
+    /// Whether `python` may be started. Without the Command Line Tools /usr/bin/python3 is a shim
+    /// that puts up the "install the developer tools?" dialog; `xcode-select -p` answers without
+    /// it. install.js's python3Present asks the same way. Another interpreter is not ours to judge.
+    static func python3Present(
+        _ python: String = "/usr/bin/python3",
+        xcodeSelect: () -> Run = { HookInstall.run("/usr/bin/xcode-select", ["-p"], timeout: 10) },
+        isExecutable: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)
+    ) -> Bool {
+        guard python == "/usr/bin/python3" else { return true }
+        let answer = xcodeSelect()
+        // Its line, not the whole output: a note on standard error may stand beside the path.
+        let developer = answer.output.split(separator: "\n").last { $0.hasPrefix("/") } ?? ""
+        return answer.succeeded && !developer.isEmpty && isExecutable(developer + "/usr/bin/python3")
+    }
+
+    private static let pythonLock = NSLock()
+    private static var pythonSeen = false
+
+    /// python3Present for every run of the script: a "yes" is remembered, so the five-second
+    /// attention poll does not start xcode-select each time. A "no" is asked again, because the
+    /// tools may have just been installed. Called from more than one queue.
+    static func python3Ready(_ python: String,
+                             present: (String) -> Bool = { HookInstall.python3Present($0) }) -> Bool {
+        pythonLock.lock()
+        defer { pythonLock.unlock() }
+        if !pythonSeen { pythonSeen = present(python) }
+        return pythonSeen
+    }
+
     /// One check, put into words: the nodes that did not start, how the installer ended — nil
-    /// when no node started to run it with — and whether the node the hooks call is among the dead.
-    static func health(rejected: [Rejected], installer: Run?, runtime: String?,
+    /// when no node started to run it with — whether the node the hooks call is among the dead,
+    /// and whether Python may be started. One verdict: a hooks problem carries Python's fix too.
+    static func health(rejected: [Rejected], installer: Run?, runtime: String?, python: Bool = true,
                        isHomebrew: (String) -> Bool = HookInstall.isHomebrew) -> HookHealth {
+        let hooks = hooksHealth(rejected: rejected, installer: installer, runtime: runtime,
+                                isHomebrew: isHomebrew)
+        guard !python else { return hooks }
+        let both = { (hint: String?) in
+            [hint, "Python 3 is missing too: run xcode-select --install."].compactMap { $0 }
+                .joined(separator: " ")
+        }
+        switch hooks {
+        case .notInstalled(let reason, let hint): return .notInstalled(reason: reason, hint: both(hint))
+        case .cannotRun(let reason, let hint): return .cannotRun(reason: reason, hint: both(hint))
+        case .unchecked, .ok, .codexNotWritten, .noPython: return .noPython
+        }
+    }
+
+    private static func hooksHealth(rejected: [Rejected], installer: Run?, runtime: String?,
+                                    isHomebrew: (String) -> Bool) -> HookHealth {
         guard let installer else {
             guard let first = rejected.first else {
                 return .notInstalled(reason: "No node was found on this Mac, and the hooks are Node scripts.",
-                                     hint: "Install Node.js (brew install node), then try again.")
+                                     hint: "Install Node.js from https://nodejs.org or with brew install node, then try again.")
             }
             let others = rejected.count > 1 ? " — and \(rejected.count - 1) more like it" : ""
             return .notInstalled(reason: "\(first.path) does not start: \(describe(first.run))\(others)",

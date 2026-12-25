@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import plistlib
 import shutil
 import socket
 import stat
@@ -147,6 +148,23 @@ class Language(unittest.TestCase):
                 os.environ.pop("CONTROL_BAR_LANG", None)
             else:
                 os.environ["CONTROL_BAR_LANG"] = real
+
+    def test_приложение_просит_английский_на_русской_системе(self):
+        with tempfile.TemporaryDirectory() as home_dir:
+            prefs = os.path.join(home_dir, "Library", "Preferences")
+            os.makedirs(prefs)
+            with open(os.path.join(prefs, ".GlobalPreferences.plist"), "wb") as fh:
+                plistlib.dump({"AppleLanguages": ["ru-RU"]}, fh)
+            code = "import mcpbar; print(mcpbar.t('err.nobinary'))"
+            for extra, expected in (({}, "не нашла бинарь claude"),
+                                    ({"CONTROL_BAR_LANG": "en"}, "claude binary not found")):
+                done = subprocess.run(
+                    [sys.executable, "-c", code], capture_output=True, encoding="utf-8", timeout=60,
+                    cwd=os.path.dirname(mcpbar.__file__),
+                    env={"HOME": home_dir, "PYTHONIOENCODING": "utf-8",
+                         "PYTHONDONTWRITEBYTECODE": "1", **extra},
+                )
+                self.assertEqual(done.stdout.strip(), expected, done.stderr)
 
 
 class PatchStateAfterToggle(unittest.TestCase):
@@ -3625,6 +3643,42 @@ class FindCodex(unittest.TestCase):
         with mock.patch("os.path.exists", lambda path: False), \
                 mock.patch.dict(os.environ, {"PATH": ""}):
             self.assertEqual(mcpbar_codex.find_codex(), "")
+
+
+class FindClaude(unittest.TestCase):
+    """Приложение запускает скрипт с коротким PATH, а Claude Code из npm лежит в папках nvm или
+    в своём глобальном префиксе."""
+
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.home = self._dir.name
+        real = os.access
+        # Claude этого Mac в /usr/local и /opt/homebrew тест видеть не должен.
+        for patch in (mock.patch.object(mcpbar, "HOME", self.home),
+                      mock.patch("os.access", lambda p, m: p.startswith(self.home) and real(p, m)),
+                      mock.patch.dict(os.environ, {"PATH": "/usr/bin:/bin"})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def install(self, *parts):
+        path = os.path.join(self.home, *parts, "claude")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w") as fh:
+            fh.write("#!/usr/bin/env node\n")
+        os.chmod(path, 0o755)
+        return path
+
+    def test_самая_новая_версия_nvm_и_node_рядом_в_PATH(self):
+        self.install(".nvm", "versions", "node", "v9.11.2", "bin")
+        newest = self.install(".nvm", "versions", "node", "v20.19.0", "bin")
+        self.assertEqual(mcpbar.find_claude(), newest)
+        self.assertEqual(os.environ["PATH"].split(":"), [
+            "/usr/bin", "/bin", os.path.dirname(newest), "/opt/homebrew/bin", "/usr/local/bin"])
+
+    def test_глобальная_папка_npm(self):
+        path = self.install(".npm-global", "bin")
+        self.assertEqual(mcpbar.find_claude(), path)
 
 
 class CodexMCP(unittest.TestCase):
