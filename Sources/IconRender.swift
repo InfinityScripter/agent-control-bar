@@ -147,8 +147,9 @@ extension StatusController {
     /// The block in words, for the tooltip and VoiceOver.
     private func blockDescription(_ agent: MenuBarAgent) -> String {
         let session = agent.lead
-        var title = agent.provider.title
-        if let session, session.modelService != .native(for: agent.provider.id) {
+        // The slot the other agents share is named after the one it speaks for.
+        var title = agent.provider == .other ? Provider.agentTitle(session?.provider ?? "") : agent.provider.title
+        if let session, session.modelService != .ofSession(session.provider) {
             title = "\(session.modelService.title) via \(title)"
         }
         var description = "\(title): \(session?.eff ?? "idle")"

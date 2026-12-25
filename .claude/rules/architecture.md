@@ -42,6 +42,7 @@ alwaysApply: false
 | Файл | Канонический писатель |
 |---|---|
 | `state.d/<id>.json` | `hooks/update.js`; `hooks/lifecycle.js` удаляет на SessionEnd. Swift только читает и исключает закрытые версии из board |
+| `<имя>/state.d/<session_id>.json` | `hooks/update.js` и `hooks/lifecycle.js` с `--provider <имя>`: сессии агента, который подключил сам пользователь. Поля как у `state.d/`, без транскрипта и названия; папки находит `OtherAgents`, полное удаление их стирает |
 | `mcp.json` | `scripts/mcpbar.py` (refresh) |
 | `limits.json` | `capture_limits` в `hooks/statusline.py` и команда `limits` в `scripts/mcpbar.py` (двойной писатель; совпадение записей держит тест `LimitsWriters` в `tests/test_statusline.py`, образец для Swift — `build/seam/limits.json`) |
 | `codex/state.d/<session_id>.json` | `hooks/update.js --provider codex` и `hooks/lifecycle.js --provider codex` — та же форма, что у `state.d/`, плюс поля `provider` и `surface`. Отдельный каталог, а не общий: у Claude-контракта свои правила reap, и чужой файл в `state.d/` вычистили бы по ним. Swift не удаляет файл при reap: board запоминает mtime исключённой версии и перечитывает новое событие. `RunningProcesses` подтверждает владельца CLI по tty и времени старта; controller опрашивает в фоне не чаще двух секунд, unknown сохраняет PID-проверку |

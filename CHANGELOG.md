@@ -21,6 +21,9 @@ from, and are kept so the history reads continuously.
 - **The menu bar icon says how many sessions need you.** In Working count the ring turns amber and
   counts them, and in Agent icons the label reads Needs you 2 when two or more of one agent's
   sessions wait.
+- **Connect your own agent.** Any agent or plugin can report its sessions by running the app's
+  hooks under its own name; see docs/integrations.md. Its rows follow Other services, and all such
+  agents share one menu bar icon while they work or wait.
 
 ### Changed
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update

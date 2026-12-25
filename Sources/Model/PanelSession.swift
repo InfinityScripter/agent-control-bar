@@ -107,7 +107,7 @@ struct LiveSessionSearch {
             HistorySearch.matches(query, in: [
                 row.name, row.project, row.branch, row.detail.cwd, row.sessionID,
                 row.detail.model, SessionFormat.prettyModel(row.detail.model),
-                Provider.named(row.provider).title, row.modelService?.selectionTitle ?? "",
+                Provider.agentTitle(row.provider), row.modelService?.selectionTitle ?? "",
                 row.tag, row.activityGroup.rawValue, row.status, row.questionLabel ?? ""
             ])
         }

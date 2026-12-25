@@ -159,6 +159,30 @@ test("an agent's start keeps a session without a pid for an hour, with or withou
   }
 });
 
+test("the sh example in docs/integrations.md walks a session through its states", (t) => {
+  const home = sandbox(t);
+  fs.mkdirSync(barDir(home), { recursive: true });
+  for (const script of ["update", "lifecycle"]) {
+    fs.copyFileSync(scripts[script], path.join(barDir(home), script + ".js"));
+  }
+  const stubs = path.join(home, "stubs.js");
+  fs.writeFileSync(stubs, `const cp = require("node:child_process");
+cp.execSync = () => { throw new Error("stubbed"); };
+cp.spawn = () => ({ unref() {} });\n`);
+  const doc = fs.readFileSync(path.join(__dirname, "..", "docs", "integrations.md"), "utf8");
+  // The pauses print the session file instead, which the end of the example removes.
+  const res = spawnSync("sh", ["-e"], {
+    env: { ...process.env, HOME: home, NODE_OPTIONS: `--require=${stubs}`,
+      PATH: path.dirname(process.execPath) + ":" + process.env.PATH },
+    input: `sleep() { cat "$HOME/.claude/control-bar/demo/state.d/demo-1.json"; echo; }\n`
+      + doc.match(/```sh\n# demo-agent\.sh\n([\s\S]*?)```/)[1],
+    encoding: "utf8" });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(res.stdout.trim().split("\n").map((line) => JSON.parse(line).state),
+    ["thinking", "tool", "permission", "done"]);
+  assert.deepEqual(fs.readdirSync(agentDir(home)), []);
+});
+
 test("a full uninstall removes the sessions of agents with their own names", (t) => {
   const home = sandbox(t);
   for (const name of ["demo", "opencode", "codex"]) {

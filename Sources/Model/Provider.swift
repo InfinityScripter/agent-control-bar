@@ -35,6 +35,9 @@ struct Provider: Equatable {
     static let opencode = Provider(id: "opencode", title: "OpenCode Go", glyph: "terminal",
                                    stateDirPath: ".claude/control-bar/opencode/state.d",
                                    configPath: ".config/opencode/opencode.json")
+    /// The one menu bar slot that the agents with names of their own share.
+    static let other = Provider(id: "other", title: "Other agents", glyph: "puzzlepiece.extension",
+                                stateDirPath: ".claude/control-bar/other/state.d", configPath: "")
     /// Providers with account, limits and MCP integrations.
     static let all = [claude, codex]
     static let sessionProviders = all + [cursor, antigravity]
@@ -53,6 +56,10 @@ struct Provider: Equatable {
         return Provider(id: id, title: id, glyph: "puzzlepiece.extension",
                         stateDirPath: ".claude/control-bar/\(id)/state.d", configPath: "")
     }
+
+    /// What a session's row, its banner and the search call the agent: OpenCode's sessions are not
+    /// its Go subscription.
+    static func agentTitle(_ id: String) -> String { id == opencode.id ? "OpenCode" : named(id).title }
 
     /// Whether the id is an agent that reports under a name of its own. OpenCode is one: it is
     /// limits-only as OpenCode Go, and its sessions come in this way. The names hooks/update.js

@@ -4783,6 +4783,43 @@ do {
           "icon only draws no Cursor slot even while it works")
 }
 
+// Every agent with a name of its own shares one menu bar slot, and its rows and banner use its name.
+do {
+    let now = 1_800_000_000.0
+    func board(_ entries: [(String, String)]) -> SessionBoard {
+        let board = SessionBoard(engine: SessionEngine())
+        board.reload(entries.map {
+            SessionBoard.File(key: $0.0 + ":s", path: $0.0, provider: $0.0, id: "s",
+                              mtime: Date(timeIntervalSince1970: 1))
+        }, read: { path in
+            ["state": entries.first { $0.0 == path }!.1, "pid": 42, "ts": now, "startedAt": now - 60]
+        }) { _ in "" }
+        _ = board.tick(now: now, rules: SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 900,
+                                                           thinkingWords: [], needsYou: true),
+                       pidAlive: { _ in true }, frontmost: { nil })
+        return board
+    }
+    func slots(_ board: SessionBoard, hiding: Set<ModelService> = []) -> [MenuBarAgent] {
+        MenuBarAgent.shown(AgentDisplay(hiddenServices: hiding), board: board, claude: nil,
+                           claudeStatus: nil, oauthLimits: true, codex: nil, now: now)
+    }
+    check(slots(board([("demo", "idle"), ("opencode", "done")])).map(\.provider.id) == ["claude", "codex"],
+          "resting agents of their own get no menu bar slot")
+    let busy = board([("demo", "permission"), ("opencode", "thinking")])
+    let shared = slots(busy).last
+    check(slots(busy).map(\.provider.id) == ["claude", "codex", "other"]
+            && shared?.lead?.provider == "demo" && shared?.working == 1 && shared?.waiting == 1,
+          "working and waiting agents of their own share one slot, led by the one that waits")
+    check(slots(busy, hiding: [.anthropic, .openai]).map(\.provider.id) == ["other"]
+            && slots(busy, hiding: [.custom]).map(\.provider.id) == ["claude", "codex"],
+          "the shared slot follows Other services, not Claude's switch")
+    let session = busy.sessions["opencode:s"]!
+    check(Provider.agentTitle("opencode") == "OpenCode" && Provider.agentTitle("demo") == "demo"
+            && NeedsYouBanner(session)?.body == "OpenCode is waiting for you"
+            && ModelService.ofSession("opencode") == .custom && session.modelService == .custom,
+          "an OpenCode session is called OpenCode, apart from the OpenCode Go subscription")
+}
+
 // Each menu bar block owns its sessions, limits and clock even while the other agent needs us.
 do {
     let now = 1_800_000_000.0

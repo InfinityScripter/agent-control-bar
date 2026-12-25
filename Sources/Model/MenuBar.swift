@@ -65,9 +65,10 @@ struct MenuBarAgent {
                       now: Double) -> [MenuBarAgent] {
         guard !display.iconOnly else { return [] }
         let figures = display.limits(claude: claude, codex: codex, forBar: true)
-        return Provider.sessionProviders.compactMap { provider in
+        return (Provider.sessionProviders + [.other]).compactMap { provider in
             let own = board.sessions.values.filter {
-                $0.provider == provider.id && !display.hiddenServices.contains($0.modelService)
+                (provider == .other ? Provider.isOther($0.provider) : $0.provider == provider.id)
+                    && !display.hiddenServices.contains($0.modelService)
             }
             if Provider.all.contains(provider) {
                 // A selected service can run inside another agent, such as Z.ai in Claude Code.
@@ -79,7 +80,7 @@ struct MenuBarAgent {
                 // only while it needs the icon.
                 guard own.contains(where: { isActiveState($0.eff) }) else { return nil }
             }
-            let lead = board.lead(for: [provider.id], hiding: display.hiddenServices)
+            let lead = board.lead(for: Set(own.map(\.provider)), hiding: display.hiddenServices)
             let limits = LimitsBoard(claude: provider == .claude ? figures.claude : nil,
                                      codex: provider == .codex ? figures.codex : nil)
             return MenuBarAgent(provider: provider, lead: lead,

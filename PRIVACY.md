@@ -299,11 +299,16 @@ Everything of its own lives under `~/.claude/control-bar/`. The complete list:
   `context.d/`. The SessionEnd hook removes them. A Codex session's file is the same shape, in
   `codex/state.d/`, plus which surface it runs on. The file holds no copy of the transcript; the
   title, which may repeat the first request, is the one piece of its wording there.
+- **Other agents:** an agent you connect yourself (see [docs/integrations.md](docs/integrations.md))
+  gets the same kind of file in `<name>/state.d/`, with its working directory, pid and tool name, and
+  the terminal or app it runs in. No transcript, title or context figures are read or kept. The app
+  looks for these folders every five seconds and reads their files, and a full uninstall removes them.
 - **If SessionEnd never arrives**, hiding the row leaves the working directory and transcript
   path on disk. A later SessionStart for the same agent checks the recorded process. If it has
   exited and the app is closed, the hook can remove the file immediately. While the app is
   running, the file must also have been unchanged for at least one hour, or 24 hours for a
-  Codex terminal session. This protects resumed sessions and applies during the first five
+  Codex terminal session. A file of another agent that carries no pid waits for an hour of silence
+  whether or not the app runs. This protects resumed sessions and applies during the first five
   minutes on first launch and with **Keep in menu bar when idle** on. Reaching the age limit
   alone triggers no cleanup. Without another start the file can remain indefinitely.
   Cleanup never deletes conversation history.
