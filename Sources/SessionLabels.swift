@@ -10,7 +10,8 @@ extension StatusController {
         // The icon carries the state (spinner / amber dot / caret); the row text is just the project,
         // plus a live timer while working since the spinner can't convey elapsed. Same name length
         // as the drawn row (nameMax) so the accessible title and the pixels agree.
-        var line = truncated(sessionName(s), max: 30, keep: 30)
+        var line = truncated(s.name, max: 30, keep: 30)
+        if !s.title.isEmpty { line += " · " + truncated(s.projectName, max: 30, keep: 30) }
         if !s.branch.isEmpty { line += " · " + truncated(s.branch, max: 22, keep: 20) }
         if isWorkingState(eff), s.startedAt > 0 {
             line += "  " + SessionFormat.clock(since: s.startedAt, now: now)
@@ -42,13 +43,6 @@ extension StatusController {
     // Only ever asked for an active state: a resting lead renders the bare icon, no text.
     func statusText(_ s: Session, eff: String) -> String {
         eff == "permission" ? "Needs you" : workingLabel(s)
-    }
-
-    // Just the repo/cwd (parent-qualified on a name collision); the surface (CLI/APP) renders as a
-    // trailing badge instead of inline.
-    func sessionName(_ s: Session) -> String {
-        if !s.displayName.isEmpty { return s.displayName }
-        return s.project.isEmpty ? "session" : s.project
     }
 
     // Moved to SessionFormat.surfaceTag: it is pure, it now has to answer for two agents, and

@@ -57,9 +57,12 @@ test("a start seeds over a resumed session's frozen state", (t) => {
   const home = sandbox(t);
   fs.mkdirSync(stateDir(home), { recursive: true });
   fs.writeFileSync(path.join(stateDir(home), "s1.json"),
-    JSON.stringify({ state: "tool", label: "Running command", started: true, pid: process.pid }));
+    JSON.stringify({ state: "tool", label: "Running command", started: true, pid: process.pid,
+      title: "Fix the cart total" }));
   lifecycle(home, ["start"], { session_id: "s1", cwd: home, source: "resume" });
-  assert.equal(readJSON(path.join(stateDir(home), "s1.json")).state, "idle");
+  const seed = readJSON(path.join(stateDir(home), "s1.json"));
+  assert.equal(seed.state, "idle");
+  assert.equal(seed.title, "Fix the cart total", "the chat keeps its name over a compaction");
 });
 
 // A file's mtime is the last event its session sent, so setting it is how a test says "this one

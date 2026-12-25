@@ -9,6 +9,8 @@ struct PanelSession: Equatable, Identifiable {
     let provider: String
     let name: String
     let branch: String
+    /// The project, when `name` is the chat's own title; "" when the name already is the project.
+    var project = ""
     /// "Thinking…", "Working…", "Needs you", or "Idle" — the row's own words for its state.
     let status: String
     let eff: String
@@ -41,8 +43,11 @@ struct PanelSession: Equatable, Identifiable {
         [activityText, questionLabel].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    /// Where the session works: what stands under its name, ahead of the progress.
+    var place: String { [project, branch].filter { !$0.isEmpty }.joined(separator: " · ") }
+
     var activityText: String {
-        [branch, progressText()].filter { !$0.isEmpty }.joined(separator: " · ")
+        [place, progressText()].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// What the session is doing and for how long: the half of the line a row keeps whole.
@@ -100,7 +105,7 @@ struct LiveSessionSearch {
         }
         rows = sessions.filter { row in
             HistorySearch.matches(query, in: [
-                row.name, row.branch, row.detail.cwd, row.sessionID,
+                row.name, row.project, row.branch, row.detail.cwd, row.sessionID,
                 row.detail.model, SessionFormat.prettyModel(row.detail.model),
                 Provider.named(row.provider).title, row.modelService?.selectionTitle ?? "",
                 row.tag, row.activityGroup.rawValue, row.status, row.questionLabel ?? ""

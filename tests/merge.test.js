@@ -114,6 +114,39 @@ test("a session file is readable by its owner and nobody else", () => {
   assert.equal(fs.statSync(stateDir(home)).mode & 0o777, 0o700);
 });
 
+test("the chat's title is read at a turn's ends, carried between them, and no message text is", () => {
+  const home = sandbox();
+  const transcript = path.join(home, "t.jsonl");
+  const line = (record) => JSON.stringify(record) + "\n";
+  const message = (text) => line({ type: "user", message: { role: "user", content: text } });
+  // Past both windows, so the title is found at the file's ends and nowhere else.
+  const filler = message("secret words ".repeat(20_000));
+  fs.writeFileSync(transcript,
+    line({ type: "ai-title", aiTitle: "Guessed early" })
+    + line({ type: "custom-title", customTitle: "Named \ud83d by\nhand " + "\u{1F600}".repeat(80) })
+    + filler + line({ type: "ai-title", aiTitle: "Guessed late" }) + message("secret words"));
+  const hook = (event, extra) => run(updatePath, home, [event],
+    JSON.stringify({ session_id: "t1", cwd: home, transcript_path: transcript, ...extra }));
+  const stateFile = path.join(home, ".claude", "control-bar", "state.d", "t1.json");
+  const state = () => JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  // "Named by hand " is 14 characters, which leaves 66 whole emoji of the 80.
+  const expected = "Named by hand " + "\u{1F600}".repeat(66);
+
+  hook("prompt", { prompt: "secret words" });
+  assert.equal(state().title, expected, "a name given by hand beats the generated one");
+  assert.doesNotMatch(fs.readFileSync(stateFile, "utf8"), /secret/);
+
+  fs.appendFileSync(transcript, line({ type: "agent-name", agentName: "Renamed" }));
+  hook("pre", { tool_name: "Bash" });
+  assert.equal(state().title, expected, "a tool event carries the title and reads nothing");
+  hook("stop");
+  assert.equal(state().title, "Renamed");
+
+  fs.rmSync(transcript);
+  hook("stop");
+  assert.equal(state().title, "Renamed", "an unreadable transcript does not blank the name");
+});
+
 test("context is measured from the transcript with the CLI's own formula", () => {
   const home = sandbox();
   const transcript = path.join(home, "t.jsonl");

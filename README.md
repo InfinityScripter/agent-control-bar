@@ -76,7 +76,7 @@ Two local scripts, `~/.claude/control-bar/update.js` and `lifecycle.js`, run on 
 
 ## Read and open sessions
 
-**Needs you** puts questions and permission requests first, the longest wait at the top, and shows how long a permission request has waited. **Working** shows the current task and its timer, the oldest turn first. **Idle** holds the remaining sessions: a finished turn reads **Done** with its age. Sessions idle for 15 minutes fold into one line under the list, and **Show** lists them until you close the panel. Expand a row to see the model, branch and context usage when available.
+**Needs you** puts questions and permission requests first, the longest wait at the top, and shows how long a permission request has waited. **Working** shows the current task and its timer, the oldest turn first. **Idle** holds the remaining sessions: a finished turn reads **Done** with its age. Sessions idle for 15 minutes fold into one line under the list, and **Show** lists them until you close the panel. A row is named after the chat’s title when T3 Code or Claude Code has one, with the project and branch below; without a title, as for most terminal sessions, it is named after the project. Expand a row to see the model, branch and context usage when available.
 
 Click a row to bring its app forward. Supported T3 Code and Codex desktop sessions open their conversation directly. Local Cursor sessions raise the editor. For Terminal and iTerm, enable **Settings › Agents › Open the exact terminal tab** to select the original tab. macOS will ask for Automation permission.
 
@@ -220,7 +220,7 @@ For a custom pet, put `pet.json` and a transparent PNG or WebP sprite sheet in `
 
 In **Sounds & Alerts › When a turn finishes**, choose a chime for every turn or only for turns that took at least 1, 5 or 15 minutes. It’s off by default. **When a session needs you** plays a sound when a selected agent needs your input. It stays quiet if that session’s app or terminal is in front, unless the terminal has agents in more than one tab. Pick a sound to hear it once.
 
-At the same moment a banner says which project is waiting and in which branch. Click it to go straight to the session. The banner disappears when the session gets its answer. macOS asks for permission the first time. To turn banners off, clear **Show a banner**. Sessions inside T3 Code get no banner here, because T3 Code shows its own.
+At the same moment a banner says which chat or project is waiting and in which branch. Click it to go straight to the session. The banner disappears when the session gets its answer. macOS asks for permission the first time. To turn banners off, clear **Show a banner**. Sessions inside T3 Code get no banner here, because T3 Code shows its own.
 
 ## Privacy
 

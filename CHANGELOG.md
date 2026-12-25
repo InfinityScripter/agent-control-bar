@@ -12,6 +12,9 @@ from, and are kept so the history reads continuously.
 ### Added
 - **Done is not the same as Idle.** A finished turn reads Done with its age, and a line under the
   list counts the idle sessions hidden for their age and shows them.
+- **Sessions are named after their chat.** A row and its banner show the chat's title from Claude
+  Code or T3 Code, with the project and branch below; a session without a title, as in most
+  terminals, is named after its project as before.
 
 ### Changed
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update

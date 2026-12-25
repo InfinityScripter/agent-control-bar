@@ -10,8 +10,10 @@ struct NeedsYouBanner {
     /// not arrive twice.
     init?(_ s: Session) {
         guard s.entrypoint != "t3-code" else { return nil }
-        title = "\(s.displayName.isEmpty ? s.project : s.displayName) needs you"
-        body = Provider.named(s.provider).title + " is waiting for you" + (s.branch.isEmpty ? "" : " on \(s.branch)")
+        title = "\(s.name) needs you"
+        body = Provider.named(s.provider).title + " is waiting for you"
+            + (s.title.isEmpty ? "" : " in \(s.projectName)")
+            + (s.branch.isEmpty ? "" : " on \(s.branch)")
     }
 
     /// The notification is named after its session: a second request replaces the first banner,
