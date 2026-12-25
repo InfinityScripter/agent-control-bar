@@ -303,8 +303,7 @@ struct PanelSessionRow: View {
 
     private var open: Bool { store.expanded.contains(session.id) }
 
-    /// The name is cut in the middle at this width ("tef-trigg…-frontend"), so the hover carries
-    /// it whole, with the folder that tells two worktrees of one project apart.
+    /// A long name is cut at this width, so the hover carries it whole, with the folder that tells two worktrees of one project apart.
     private var rowHelp: String {
         let action = session.questionLabel != nil ? Session.asyncQuestionHint
             : session.canOpen ? "Bring this session’s app to the front"
@@ -395,7 +394,8 @@ struct PanelSessionRow: View {
             Text(session.name)
                 .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
-                .truncationMode(.middle)
+                // A chat's title says the most at its start, a project's name often at both ends.
+                .truncationMode(session.project.isEmpty ? .middle : .tail)
             if let question = session.questionLabel {
                 PanelTag(text: question).fixedSize()
                     .help(Session.asyncQuestionHint)
@@ -541,10 +541,10 @@ private struct PanelPermissionAsk: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
-                Button("Allow once") { answer(allow: true) }
+                Button { answer(allow: true) } label: { Text("Allow once").foregroundStyle(.primary) }
                     .accessibilityLabel("Allow once, \(sessionName)")
                     .focusable(false)
-                Button("Deny") { answer(allow: false) }
+                Button { answer(allow: false) } label: { Text("Deny").foregroundStyle(.primary) }
                     .accessibilityLabel("Deny, \(sessionName)")
                     .focusable(false)
             }
