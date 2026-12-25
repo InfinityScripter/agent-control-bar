@@ -1384,6 +1384,8 @@ do {
     check(asked.lead?.eff == "thinking" && asked.lead?.startedAt == now - 120 && !asked.needsYou && !asked.chime,
           "the Question leaves Thinking and its live clock running without either sound")
     let marked = bar()
+    check(marked.waiting == 1 && before.waiting == 0,
+          "a Codex question counts as waiting, as it does in the panel")
     check(marked.asyncQuestion && !marked.badge && marked.signature != before.signature,
           "the Codex question fact changes the icon cache signature without a permission badge")
     check(marked.timer(show: true, now: now + 3) == before.timer(show: true, now: now + 3)
@@ -10159,11 +10161,41 @@ if let data = FileManager.default.contents(atPath: resetResultSeamPath),
 
 do {
     let counts = [0, 1, 2, 12, 100]
-    let images = counts.map(MenuBarImage.workingCount)
+    let images = counts.map { MenuBarImage.workingCount($0, amber: .systemYellow) }
     check(images.allSatisfy { $0.size == images[0].size && $0.isTemplate },
           "the static counter holds its width and follows the menu bar appearance at every count")
     check(zip(images, counts).allSatisfy { $0.accessibilityDescription == ($1 == 1 ? "1 working session" : "\($1) working sessions") },
           "the counter reports the exact total, including zero and counts above 99")
+}
+
+// The ring and the agent labels say how many sessions wait, counted as the panel's Needs you group.
+do {
+    let now = 1_800_000_000.0
+    func claude(_ states: [String]) -> MenuBarAgent {
+        let board = SessionBoard(engine: SessionEngine())
+        board.reload(states.indices.map {
+            SessionBoard.File(key: "claude:\($0)", path: "\($0)", provider: "claude", id: "\($0)",
+                              mtime: Date(timeIntervalSince1970: 1))
+        }, read: { ["state": states[Int($0)!], "pid": 42, "ts": now, "startedAt": now - 60] }) { _ in "" }
+        let rules = SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 900, thinkingWords: [], needsYou: false)
+        _ = board.tick(now: now, rules: rules, pidAlive: { _ in true }, frontmost: { nil })
+        return MenuBarAgent.shown(AgentDisplay(hiddenServices: []), board: board, claude: nil, claudeStatus: nil,
+                                  oauthLimits: true, codex: nil, now: now)[0]
+    }
+    let agents = [["thinking"], ["thinking", "permission"], ["thinking", "permission", "permission"]].map(claude)
+    check(agents.map(\.waiting) == [0, 1, 2], "each agent counts its sessions that need you")
+    check(agents.map { $0.label(lead: "Needs you") } == ["Needs you", "Needs you", "Needs you 2"],
+          "the agent label gains a number from two waiting sessions on")
+    let rings = agents.map { MenuBarImage.workingCount($0.working, waiting: $0.waiting, amber: .systemYellow) }
+    let pictures = rings.compactMap { $0.tiffRepresentation }
+    check(pictures.count == 3 && Set(pictures).count == 3, "0, 1 and 2 waiting draw three different rings")
+    check(Set(agents.map { MenuBarImage.workingCountKey(working: $0.working, waiting: $0.waiting) }).count == 3,
+          "0, 1 and 2 waiting have three different icon keys")
+    check(rings.map(\.isTemplate) == [true, false, false]
+          && rings[0].tiffRepresentation == MenuBarImage.workingCount(1, amber: .systemYellow).tiffRepresentation,
+          "with nobody waiting the ring is the plain working counter")
+    check(rings[2].accessibilityDescription == "2 sessions need you, 1 working session",
+          "the counter says who waits and who works")
 }
 
 do {

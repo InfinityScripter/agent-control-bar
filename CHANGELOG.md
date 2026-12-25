@@ -18,6 +18,9 @@ from, and are kept so the history reads continuously.
 - **A warning when a weekly limit is going too fast.** A notification at 30% used, at 50% used and
   with 10% left, only while you are spending faster than the week passes; turn it off in Settings
   › Sounds & Alerts.
+- **The menu bar icon says how many sessions need you.** In Working count the ring turns amber and
+  counts them, and in Agent icons the label reads Needs you 2 when two or more of one agent's
+  sessions wait.
 
 ### Changed
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update
