@@ -47,7 +47,7 @@ class AppHooksPresent(unittest.TestCase):
             json.dump(data, fh)
 
     def test_настоящие_хуки_видны(self):
-        for script in ("update.js", "lifecycle.js"):
+        for script in ("update.js", "lifecycle.js", "answer.js"):
             self.write(settings_with(
                 [f"PATH=\"…\" node '{os.path.join(bootstrap.ROOT, script)}' pre"]))
             self.assertTrue(bootstrap.app_hooks_present(), script)

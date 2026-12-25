@@ -192,7 +192,7 @@ extension StatusController {
         NSLog("ClaudeControlBar: uninstall — \(reason)")
         let alert = NSAlert()
         alert.messageText = "Couldn’t uninstall"
-        alert.informativeText = reason + "\n\nThe app stays installed, with its Claude Code and Codex hooks. Check the Cursor and Antigravity switches in Settings, and the status line’s limits capture: they may be off now."
+        alert.informativeText = reason + "\n\nThe app stays installed, with its Claude Code and Codex hooks. Check the Cursor and Antigravity switches in Settings, the answers in the panel, and the status line’s limits capture: they may be off now."
         NSApp.activate(ignoringOtherApps: true)
         alert.runModal()
     }

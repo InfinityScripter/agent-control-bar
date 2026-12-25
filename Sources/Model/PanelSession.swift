@@ -29,6 +29,8 @@ struct PanelSession: Equatable, Identifiable {
     let resumeCommand: String?
     let detail: PanelSessionDetail
     var modelService: ModelService? = nil
+    /// The command a click in the panel can allow or deny.
+    var ask: PermissionAsk? = nil
 
     var working: Bool { isWorkingState(eff) }
     var activityGroup: SessionActivityGroup { SessionActivityGroup(state: eff, asyncQuestion: asyncQuestion) }

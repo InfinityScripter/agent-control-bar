@@ -11,7 +11,7 @@ alwaysApply: false
 
 ## Контекст
 
-Проект состоит из трёх независимых слоёв: Node-хуки (`hooks/install.js`, `uninstall.js`, `update.js`, `lifecycle.js`), Python-скрипты (`hooks/bootstrap.py`, `hooks/statusline.py`, `scripts/mcpbar.py`) и Swift UI (`Sources/*.swift`). Между слоями нет прямых импортов — обмен данными идёт только через JSON-файлы в `~/.claude/control-bar/`. Единственный межпроцессный вызов — Swift спавнит `mcpbar.py` как `Process` в `runBackend()` (`Sources/Backend.swift`, комментарий «the script writes mcp.json and the model re-reads it») и не парсит его stdout: скрипт пишет `mcp.json`, модель Swift перечитывает файл. Если это направление нарушить, слои начинают требовать друг у друга знания о внутреннем устройстве — ровно то, чего дизайн избегает.
+Проект состоит из трёх независимых слоёв: Node-хуки (`hooks/install.js`, `uninstall.js`, `update.js`, `lifecycle.js`, `answer.js`), Python-скрипты (`hooks/bootstrap.py`, `hooks/statusline.py`, `scripts/mcpbar.py`) и Swift UI (`Sources/*.swift`). Между слоями нет прямых импортов — обмен данными идёт только через JSON-файлы в `~/.claude/control-bar/`. Единственный межпроцессный вызов — Swift спавнит `mcpbar.py` как `Process` в `runBackend()` (`Sources/Backend.swift`, комментарий «the script writes mcp.json and the model re-reads it») и не парсит его stdout: скрипт пишет `mcp.json`, модель Swift перечитывает файл. Если это направление нарушить, слои начинают требовать друг у друга знания о внутреннем устройстве — ровно то, чего дизайн избегает.
 
 ## Правила
 
@@ -43,6 +43,7 @@ alwaysApply: false
 |---|---|
 | `state.d/<id>.json` | `hooks/update.js`; `hooks/lifecycle.js` удаляет на SessionEnd. Swift только читает и исключает закрытые версии из board |
 | `<имя>/state.d/<session_id>.json` | `hooks/update.js` и `hooks/lifecycle.js` с `--provider <имя>`: сессии агента, который подключил сам пользователь. Поля как у `state.d/`, без транскрипта и названия; папки находит `OtherAgents`, полное удаление их стирает |
+| `asks.d/<id>.json` и `<id>.answer` | Папка сама и есть выключатель: её создаёт и удаляет приложение (`PermissionAnswers.swift`). Вопрос пишет `hooks/answer.js` на время ожидания, ответ `allow` или `deny` пишет приложение по нажатию, оба файла удаляет хук |
 | `mcp.json` | `scripts/mcpbar.py` (refresh) |
 | `limits.json` | `capture_limits` в `hooks/statusline.py` и команда `limits` в `scripts/mcpbar.py` (двойной писатель; совпадение записей держит тест `LimitsWriters` в `tests/test_statusline.py`, образец для Swift — `build/seam/limits.json`) |
 | `codex/state.d/<session_id>.json` | `hooks/update.js --provider codex` и `hooks/lifecycle.js --provider codex` — та же форма, что у `state.d/`, плюс поля `provider` и `surface`. Отдельный каталог, а не общий: у Claude-контракта свои правила reap, и чужой файл в `state.d/` вычистили бы по ним. Swift не удаляет файл при reap: board запоминает mtime исключённой версии и перечитывает новое событие. `RunningProcesses` подтверждает владельца CLI по tty и времени старта; controller опрашивает в фоне не чаще двух секунд, unknown сохраняет PID-проверку |

@@ -38,6 +38,9 @@ final class StatusController: NSObject, NSWindowDelegate {
     var t3NativeIDs: [String: String] { t3Snapshot.nativeIDs }
     var t3PollID: UUID?
     var nextT3Poll: Double = 0
+    /// What hooks/answer.js is waiting on, and the ones answered here (PermissionAnswers.swift).
+    var asks: [PermissionAsk] = []
+    var answeredAsks: Set<String> = []
     var t3CursorEnabled = UserDefaults.standard.bool(forKey: "t3CursorEnabled")
     var t3AntigravityEnabled = UserDefaults.standard.bool(forKey: "t3AntigravityEnabled")
     var t3OpenCodeEnabled = UserDefaults.standard.bool(forKey: "t3OpenCodeEnabled")

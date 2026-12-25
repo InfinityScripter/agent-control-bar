@@ -96,7 +96,7 @@ test("installs portable, quoted hook commands and replaces stale hooks", (t) => 
 
   assert.equal(settings.customSetting, true);
   assert.equal(fs.existsSync(oldAgentPlist), false);
-  assert.equal(commands.length, 8);
+  assert.equal(commands.length, 9);
   assert.ok(commands.every((command) => command.startsWith(nodePathPrefix)));
   assert.ok(allCommands.every((command) => !command.includes(staleNode)));
   assert.ok(allCommands.every((command) => !command.includes(process.execPath)));
@@ -194,7 +194,7 @@ test("--hooks-only strips the hooks and leaves the running app and LaunchAgent a
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
 
   runInstaller(home);
-  assert.equal(statusBarCommands(readSettings(home)).length, 8);
+  assert.equal(statusBarCommands(readSettings(home)).length, 9);
 
   const execLog = path.join(home, "exec-log.txt");
   fs.writeFileSync(execLog, "");
@@ -284,7 +284,7 @@ test("reinstalling is idempotent", (t) => {
   const second = readSettings(home);
 
   assert.deepEqual(second, first);
-  assert.equal(statusBarCommands(second).length, 8);
+  assert.equal(statusBarCommands(second).length, 9);
 });
 
 test("an empty inherited PATH never searches the working directory", (t) => {
@@ -475,7 +475,7 @@ test("a codex hooks file that does not parse is left alone", (t) => {
   // Rewriting it from {} would take the user's own Codex hooks with it, and Claude's hooks must
   // still get installed either way.
   assert.equal(fs.readFileSync(codexHooksPath(home), "utf8"), "{ not json");
-  assert.equal(statusBarCommands(readSettings(home)).length, 8, "Claude's install still happened");
+  assert.equal(statusBarCommands(readSettings(home)).length, 9, "Claude's install still happened");
 });
 
 test("the plugin channel does not report a codex failure as success", (t) => {
@@ -509,7 +509,7 @@ test("a codex hooks file that cannot be written is not a success", { skip: proce
     assert.throws(() => runInstaller(home), (error) => error.status === codexNotWritten
       && String(error.stderr).startsWith("could not write " + codexHooksPath(home)));
     assert.deepEqual(fs.readdirSync(codexDir), [], "nothing half-written is left behind");
-    assert.equal(statusBarCommands(readSettings(home)).length, 8, "Claude's install still happened");
+    assert.equal(statusBarCommands(readSettings(home)).length, 9, "Claude's install still happened");
   });
 
 test("a settings.json failure outranks a codex one", (t) => {

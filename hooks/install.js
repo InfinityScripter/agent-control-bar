@@ -12,6 +12,7 @@ const home = os.homedir();
 const sbDir = path.join(home, ".claude", "control-bar");
 const updateDest = path.join(sbDir, "update.js");
 const lifecycleDest = path.join(sbDir, "lifecycle.js");
+const answerDest = path.join(sbDir, "answer.js");
 const settingsPath = path.join(home, ".claude", "settings.json");
 const ownerPath = path.join(sbDir, "owner.json");
 
@@ -71,7 +72,8 @@ if ((cursorOnly || antigravityOnly) && !python3Present()) {
 // Creating ~/.gemini for a CLI that is not there would make it look installed to others.
 if (antigravityOnly && !fs.existsSync(path.join(home, ".gemini"))) refuse("Antigravity CLI not found (no ~/.gemini)");
 fs.mkdirSync(sbDir, { recursive: true, mode: 0o700 });
-const copies = cursorOnly || antigravityOnly ? [] : [["update.js", updateDest], ["lifecycle.js", lifecycleDest]];
+const copies = cursorOnly || antigravityOnly ? [] : [["update.js", updateDest], ["lifecycle.js", lifecycleDest],
+  ["answer.js", answerDest]];
 // Refresh an opted-in installation even when its agent is closed. Without opt-in, leave it alone.
 // Each hook reads its own identity copy: removing one agent must not unhook the other's wake-up.
 const identity = fs.existsSync(path.join(__dirname, "identity.env")) ? "identity.env" : "../identity.env";
@@ -95,7 +97,7 @@ if (antigravityOnly) {
 }
 
 const shellQuote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;
-// Ownership is the exact scripts a hook command points at — the only two this installer has
+// Ownership is the exact scripts a hook command points at — the only ones this installer has
 // ever written — not the directory as a substring. "~/.claude/control-bar" is also a PREFIX of
 // a user's own "~/.claude/control-bar-extra/custom.js", and a substring of any command that
 // merely reads a file out of our directory; the substring check deleted both kinds of stranger.
@@ -105,7 +107,7 @@ const shellQuote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;
 // spelling is NOT redundant: with an apostrophe in the home path the escaped form is the only
 // one the command contains — drop that branch and such a home never gets its hooks cleaned.
 // (uninstall.js and bootstrap.py mirror this predicate; keep the three copies in step.)
-const ownScripts = [updateDest, lifecycleDest];
+const ownScripts = [updateDest, lifecycleDest, answerDest];
 const boundary = (ch) => ch === undefined || ch === " " || ch === "'" || ch === '"';
 const pointsAt = (command, script) => {
   for (let at = command.indexOf(script); at !== -1; at = command.indexOf(script, at + 1)) {
@@ -315,6 +317,9 @@ addMatched("PreToolUse", cmd("pre"));
 addMatched("PostToolUse", cmd("post"));
 addUnmatched("Notification", cmd("notify"));
 addMatched("PermissionRequest", cmd("permreq"));
+// Waits for a click in the panel, once the setting is on; until then it exits at once.
+settings.hooks.PermissionRequest.push({ matcher: "Bash", hooks: [{ type: "command", timeout: 600,
+  command: `PATH="/opt/homebrew/bin:/usr/local/bin\${PATH:+:$PATH}" node ${shellQuote(answerDest)}` }] });
 addUnmatched("Stop", cmd("stop"));
 // Lifecycle hooks (launch the app on open; the app quits itself when no longer needed)
 addUnmatched("SessionStart", life("start"));

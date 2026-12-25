@@ -36,6 +36,9 @@ from, and are kept so the history reads continuously.
 - **A notice when the 5-hour limit is back.** If a 5-hour limit gets down to 10% left, one
   notification arrives when it resets; turn it off with **Say when the 5-hour limit is back** in
   **Settings › Sounds & Alerts**.
+- **Allow or deny a command from the panel.** Off by default: turn on Settings › Agents › Answer
+  permission prompts in the panel, and a Bash command Claude Code asks about in a terminal shows
+  whole in its row with Allow once and Deny. The terminal keeps its own prompt.
 
 ### Changed
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update

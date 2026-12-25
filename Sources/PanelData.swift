@@ -59,7 +59,8 @@ extension StatusController {
                 model: s.model, dirty: s.dirty, tokens: s.tokens, window: s.window,
                 cost: s.cost, duration: s.duration,
                 linesAdded: s.linesAdded, linesRemoved: s.linesRemoved, cwd: s.cwd),
-            modelService: s.modelService)
+            modelService: s.modelService,
+            ask: PermissionAsk.shown(in: asks, provider: s.provider, session: s.id, state: eff))
     }
 
     /// Unlike the menu bar label, a row always says something: with thinking words switched off the

@@ -29,7 +29,8 @@
       { "hooks": [{ "type": "command", "command": "PATH=\"/opt/homebrew/bin:/usr/local/bin${PATH:+:$PATH}\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/update.js\" notify" }] }
     ],
     "PermissionRequest": [
-      { "matcher": "*", "hooks": [{ "type": "command", "command": "PATH=\"/opt/homebrew/bin:/usr/local/bin${PATH:+:$PATH}\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/update.js\" permreq" }] }
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "PATH=\"/opt/homebrew/bin:/usr/local/bin${PATH:+:$PATH}\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/update.js\" permreq" }] },
+      { "matcher": "Bash", "hooks": [{ "type": "command", "timeout": 600, "command": "PATH=\"/opt/homebrew/bin:/usr/local/bin${PATH:+:$PATH}\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/answer.js\"" }] }
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "PATH=\"/opt/homebrew/bin:/usr/local/bin${PATH:+:$PATH}\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/update.js\" stop" }] }

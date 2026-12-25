@@ -20,6 +20,7 @@ const hooksDir = path.resolve(__dirname, "../hooks");
 const scripts = {
   update: path.join(hooksDir, "update.js"),
   lifecycle: path.join(hooksDir, "lifecycle.js"),
+  answer: path.join(hooksDir, "answer.js"),
   uninstall: path.join(hooksDir, "uninstall.js"),
 };
 

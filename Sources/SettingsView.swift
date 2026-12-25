@@ -147,7 +147,11 @@ private struct SettingsSection: View {
     @ViewBuilder
     private var controls: some View {
         switch topic {
-        case .claude: claudeStatus
+        case .claude:
+            claudeStatus
+            if store.hooksManaged {
+                Toggle("Answer permission prompts in the panel", isOn: store.answersPrompts)
+            }
         case .codex: codexSetup
         case .cursor: cursorSetup
         case .antigravity: antigravitySetup
@@ -524,7 +528,7 @@ private struct SettingsSection: View {
     private var explanation: String? {
         switch topic {
         case .claude:
-            return "Hooks tell the app when Claude starts work or needs you. Use Code mode in the desktop app or run claude in a terminal."
+            return "Hooks tell the app when Claude starts work or needs you. Use Code mode in the desktop app or run claude in a terminal. With answers on, a Bash command waiting in a terminal session shows whole in the panel with Allow once and Deny; the terminal keeps its own prompt."
         case .codex:
             guard store.codexPresent else { return nil }
             return "Codex skips unapproved hooks. Review this app’s scripts in ~/.codex/hooks.json before approving them. They track session activity, token counts and Git status."

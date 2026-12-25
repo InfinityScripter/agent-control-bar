@@ -286,7 +286,7 @@ def app_hooks_present():
     spelling is the only one there is, and missing it flips the failure the other way, a lease
     claimed while the duplicate hooks are still installed.
     """
-    scripts = (os.path.join(ROOT, "update.js"), os.path.join(ROOT, "lifecycle.js"))
+    scripts = [os.path.join(ROOT, name) for name in ("update.js", "lifecycle.js", "answer.js")]
     for entries in (read_json(SETTINGS, {}).get("hooks") or {}).values():
         for entry in entries or []:
             for hook in (entry or {}).get("hooks") or []:
@@ -317,7 +317,7 @@ def clear_app_channel_hooks():
 def claim_hooks():
     """Declare the plugin the owner of the hooks, once the app channel's duplicates are gone.
 
-    Both channels install the same eight hooks, and Claude Code merges plugin hooks with the
+    Both channels install the same hooks, and Claude Code merges plugin hooks with the
     ones in settings.json and runs every match — there is no deduplication anywhere. Someone
     with both installed pays two node processes per tool call, forever. The plugin wins because
     Claude Code removes its own hooks on `plugin uninstall`, while hooks written into

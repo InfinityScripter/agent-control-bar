@@ -187,6 +187,7 @@ extension StatusController {
         notifyPace(now: now)   // after every provider's limits are loaded
         notifyLimitBack(now: now)
         loadCodexHooks()
+        loadAsks()
         loadCodexAttention()
         pollCodexAttention(now: now)
         // Only while its window is visible: seven stats a tick for a window most runs never open
