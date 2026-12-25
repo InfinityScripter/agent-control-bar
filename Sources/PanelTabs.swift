@@ -56,6 +56,7 @@ struct PanelSessionsTab: View {
                         sessionGroup(group, rows: rows)
                     }
                 }
+                if store.snapshot.hiddenIdle > 0 { hiddenIdleButton }
             }
             if store.snapshot.codexHooksBlocked { codexHooksBlock }
         }
@@ -64,6 +65,21 @@ struct PanelSessionsTab: View {
         // rows on screen: a search answers every letter at once.
         .animation(Motion.moves ? Motion.easeOut(0.15) : nil,
                    value: store.snapshot.sessions.map { [$0.id, $0.activityGroup.rawValue] })
+    }
+
+    private var hiddenIdleButton: some View {
+        let count = store.snapshot.hiddenIdle
+        return Button { store.showIdle() } label: {
+            HStack(spacing: 4) {
+                Text("\(count) idle hidden ·").foregroundStyle(.secondary)
+                Text("Show").foregroundStyle(Color.accentColor)
+            }
+            .font(.system(size: 11, weight: .medium))
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 8)
     }
 
     private func liveSearchBar(_ search: LiveSessionSearch) -> some View {

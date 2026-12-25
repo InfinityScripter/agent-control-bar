@@ -24,6 +24,8 @@ final class PanelStore: ObservableObject {
     @Published private(set) var liveRequest = 0
     @Published var sessionView: PanelSessionView = .live { didSet { if sessionView != oldValue { highlight.clear() } } }
     let highlight = PanelHighlight()
+    /// "Show" under the list: idle sessions hidden for their age are listed until the panel closes.
+    private var showsIdle = false
     /// The rows whose detail is expanded, by row id. Cleared when the panel closes.
     @Published var expanded: Set<String> = []
 
@@ -76,7 +78,8 @@ final class PanelStore: ObservableObject {
         // one pet for both is one atlas asked for twice rather than two decoded pictures.
         petAtlases = ["claude": controller.petAtlas(of: "claude"),
                       "codex": controller.petAtlas(of: "codex")].compactMapValues { $0 }
-        let next = PanelSnapshot(controller, mcp: mcpCache, update: stagedUpdate(controller))
+        let next = PanelSnapshot(controller, mcp: mcpCache, update: stagedUpdate(controller),
+                                 showIdle: showsIdle)
         if let selected = next.visibility.selectedTab(tab), selected != tab { tab = selected }
         // Settings can stop offering the history the tab was left on.
         if (sessionView == .claude && !next.offersClaudeHistory)
@@ -120,8 +123,14 @@ final class PanelStore: ObservableObject {
         if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
     }
 
+    func showIdle() {
+        showsIdle = true
+        refresh()
+    }
+
     func prepareToOpen(showLive: Bool) {
         expanded.removeAll()
+        showsIdle = false
         liveQuery = ""
         if showLive {
             tab = .sessions
@@ -332,6 +341,7 @@ struct PanelSnapshot: Equatable {
     /// How tall the scrolling half may get on the screen this panel opens on.
     var contentCap: CGFloat = PanelTheme.minContentHeight
     var sessions: [PanelSession] = []
+    var hiddenIdle = 0
     var offersClaudeHistory = false
     var claudeHistory: ClaudeHistoryState = .idle
     /// Running Claude chats a history row may focus instead of offering to resume them.
@@ -517,7 +527,7 @@ extension PanelSnapshot {
     /// The MCP half and the update banner are handed in rather than built here: both are cached by
     /// the store, because both answer questions that cost far more than a tick is worth (walking
     /// every server and tool; reading the installed bundle's Info.plist off disk).
-    init(_ c: StatusController, mcp: PanelMCP, update: PanelUpdate?) {
+    init(_ c: StatusController, mcp: PanelMCP, update: PanelUpdate?, showIdle: Bool) {
         let now = Date().timeIntervalSince1970
         let agents = c.agentDisplay
         visibility = c.panelVisibility
@@ -528,7 +538,7 @@ extension PanelSnapshot {
         // `now`, so the two cannot disagree about a window that rolls over between them.
         limits = c.panelLimitsStrip(now: now)
         contentCap = c.panelContentCap(strip: limits, now: now)
-        sessions = c.panelSessions(now: now)
+        (sessions, hiddenIdle) = c.panelSessions(now: now, showIdle: showIdle)
         hiddenModelServices = agents.hiddenServices
         accountUsage = c.panelAccountUsage
         offersClaudeHistory = agents.inPanel(Provider.claude.id)

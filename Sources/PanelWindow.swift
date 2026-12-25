@@ -53,7 +53,7 @@ extension StatusController {
         }
         let showLive = panelVisibility.sessions && NSApp.currentEvent?.modifierFlags.contains(.option) == true
         if showLive {
-            let rows = panelSessions(now: Date().timeIntervalSince1970)
+            let rows = panelSessions(now: Date().timeIntervalSince1970).rows
             if let target = LiveSessionSearch.attentionTarget(in: rows) {
                 let request = UUID()
                 quickOpenID = request
@@ -366,6 +366,7 @@ extension StatusController {
                         + (session.threadURL.map { "  → \($0.absoluteString)" } ?? ""))
                 }
             }
+            if snapshot.hiddenIdle > 0 { lines.append("  \(snapshot.hiddenIdle) idle hidden") }
             if snapshot.offerOpenClaude { lines.append("  Open Claude") }
             if snapshot.codexHooksBlocked {
                 lines.append("  Approve Codex's hooks to see its sessions"

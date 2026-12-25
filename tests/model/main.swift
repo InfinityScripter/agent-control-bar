@@ -698,6 +698,51 @@ do {
           "the search field keeps left and right for its caret, and a shortcut is not an arrow")
 }
 
+// Rows hold their place while their agent works, and the longest wait leads the list.
+do {
+    let now = 1_800_000_000.0
+    var disk: [String: [String: Any]] = [:]
+    var stamps: [String: Date] = [:]
+    let board = SessionBoard(engine: SessionEngine())
+    let rules = SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 900, thinkingWords: [], needsYou: false)
+    func event(_ id: String, _ state: String, at ts: Double, started: Double = 0) {
+        disk[id] = ["state": state, "ts": ts, "startedAt": started, "pid": 1, "started": true]
+        stamps[id] = Date(timeIntervalSince1970: ts)
+        let files = stamps.map {
+            SessionBoard.File(key: "claude:" + $0.key, path: $0.key, provider: "claude", id: $0.key, mtime: $0.value)
+        }
+        board.reload(files, read: { disk[$0] }) { _ in "" }
+        _ = board.tick(now: ts, rules: rules, pidAlive: { _ in true }, frontmost: { nil })
+    }
+    func order() -> [String] {
+        SessionRows.visible(Array(board.sessions.values), now: now, agents: .both, stalePruneAge: 900)
+    }
+    event("old", "tool", at: now - 500, started: now - 600)
+    event("new", "tool", at: now - 400, started: now - 450)
+    check(order() == ["claude:old", "claude:new"], "working rows run from the oldest turn")
+    event("new", "thinking", at: now - 10, started: now - 450)
+    check(order() == ["claude:old", "claude:new"], "a new event of a working session does not move its row")
+    event("new", "permission", at: now - 300)
+    event("old", "permission", at: now - 200)
+    event("new", "permission", at: now - 5)
+    check(board.sessions["claude:new"]?.waitingSince == now - 300,
+          "a repeated request does not restart the wait")
+    check(order() == ["claude:new", "claude:old"], "the session waiting longest comes first")
+    check(SessionFormat.rowStatus(board.sessions["claude:new"]!, now: now, working: "") == "Needs you · 5m"
+          && SessionFormat.rowStatus(board.sessions["claude:new"]!, now: now - 250, working: "") == "Needs you",
+          "a waiting row says for how long, from one minute on")
+    event("new", "thinking", at: now - 2, started: now - 450)
+    check(board.sessions["claude:new"]?.waitingSince == 0, "an answered request ends the wait")
+    disk["new"]?["state"] = "permission"
+    stamps["new"] = Date(timeIntervalSince1970: now)
+    board.reload(stamps.map {
+        SessionBoard.File(key: "claude:" + $0.key, path: $0.key, provider: "claude", id: $0.key, mtime: $0.value)
+    }, read: { disk[$0] }) { _ in "" }
+    _ = board.tick(now: now + 60, rules: rules, pidAlive: { _ in true }, frontmost: { nil })
+    check(board.sessions["claude:new"]?.waitingSince == now + 60,
+          "a wait starts when it is first seen, not at the last event before it")
+}
+
 // Which sessions the panel lists. Each rule answers a reported bug, and until now all of them
 // lived in the controller where nothing checked them.
 do {
@@ -722,7 +767,7 @@ do {
     check(keys([opened]).isEmpty,
           "and it is not brought back as the one row kept so the panel is never empty")
     let resting = row("r", age: 1000)
-    check(keys([row("w", eff: "tool", age: 1000), resting, row("n", age: 10)]) == ["claude:n", "claude:w"],
+    check(keys([row("w", eff: "tool", age: 1000), resting, row("n", age: 10)]) == ["claude:w", "claude:n"],
           "a session resting past the hide-idle age leaves the list; a working one that old stays")
     // Resting apart from its question: the question alone has to keep the row.
     var asking = row("q", age: 1000)
@@ -731,6 +776,17 @@ do {
           "a session that needs the user is never hidden for its age")
     check(keys([resting, row("older", age: 2000)]) == ["claude:r"],
           "the most recent session stays when every one is resting, so the panel is never empty")
+    func hidden(_ sessions: [Session], prune: Double = 900) -> Int {
+        SessionRows.hiddenIdle(sessions, now: now, agents: .both, stalePruneAge: prune)
+    }
+    check(hidden([resting, row("older", age: 2000), row("n", age: 10), opened]) == 2
+          && hidden([resting, row("older", age: 2000)]) == 1 && hidden([resting], prune: 0) == 0,
+          "the hidden count is the idle rows left out for their age, without the one kept as a fallback")
+    func label(_ s: Session) -> String { SessionFormat.rowStatus(s, now: now, working: "") }
+    check(label(row("f", age: 240, ["state": "done"])) == "Done · 4m ago"
+          && label(row("f", ["state": "done"])) == "Done"
+          && label(row("i", age: 240, ["state": "thinking"])) == "Idle",
+          "a finished turn says so and when; an interrupted or untouched session reads Idle")
     check(keys([resting], prune: 0) == ["claude:r"] && keys([row("x", age: 5000), resting], prune: 0).count == 2,
           "hide-idle switched off hides nothing")
     let codexRow = row("c", ["provider": "codex"])

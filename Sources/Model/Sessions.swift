@@ -79,6 +79,9 @@ struct Session {
 
     var eff: String = ""   // effective state, recomputed once per tick in evaluate()
     var asyncQuestion = false
+    /// When the session entered "Needs you"; 0 while it is not there. SessionBoard keeps it, since a
+    /// repeated request overwrites `ts`.
+    var waitingSince: Double = 0
     var branch: String = ""      // git branch (or short SHA when detached); "" outside a repo
     var displayName: String = "" // project, parent-qualified when two live sessions share a name
 

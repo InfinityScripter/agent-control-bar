@@ -12,8 +12,9 @@ extension StatusController {
 
     // MARK: sessions
 
-    /// The sessions a user should see, in the order they should see them.
-    func panelSessions(now: Double) -> [PanelSession] {
+    /// The sessions a user should see, in the order they should see them, and how many idle ones
+    /// are folded away. `showIdle` lists those too.
+    func panelSessions(now: Double, showIdle: Bool = false) -> (rows: [PanelSession], hiddenIdle: Int) {
         // Which sessions, and in what order, is decided in the model — see SessionRows. It reads
         // the effective state off the session, so one read since the last tick gets its state here.
         let known = sessions.mapValues { session -> Session in
@@ -21,10 +22,13 @@ extension StatusController {
             s.eff = engine.displayState(s, now: now)
             return s
         }
-        return SessionRows.visible(Array(known.values), now: now, agents: agentDisplay,
-                                   stalePruneAge: stalePruneAge)
+        let prune = showIdle ? 0 : stalePruneAge
+        let rows = SessionRows.visible(Array(known.values), now: now, agents: agentDisplay,
+                                       stalePruneAge: prune)
             .compactMap { known[$0] }
             .map { panelSession($0, now: now) }
+        return (rows, SessionRows.hiddenIdle(Array(known.values), now: now, agents: agentDisplay,
+                                             stalePruneAge: prune))
     }
 
     private func panelSession(_ s: Session, now: Double) -> PanelSession {
@@ -37,7 +41,7 @@ extension StatusController {
             provider: s.provider,
             name: sessionName(s),
             branch: s.branch,
-            status: panelStatus(s, eff: eff),
+            status: SessionFormat.rowStatus(s, now: now, working: workingStatus(s)),
             eff: eff,
             asyncQuestion: s.asyncQuestion,
             startedAt: working ? s.startedAt : nil,
@@ -57,17 +61,12 @@ extension StatusController {
             modelService: s.modelService)
     }
 
-    /// The row's own word for what the session is doing. Unlike the menu bar label, a row always
-    /// says something: with thinking words switched off the bar shows no text because the icon and
-    /// the timer already carry the state, but a row reading "main ·  · 14s" reads as broken.
-    private func panelStatus(_ s: Session, eff: String) -> String {
-        switch eff {
-        case "permission": return "Needs you"
-        case "thinking", "tool":
-            let word = workingLabel(s).trimmingCharacters(in: CharacterSet(charactersIn: "… "))
-            return word.isEmpty ? (eff == "tool" ? "Working" : "Thinking") : word
-        default: return "Idle"
-        }
+    /// Unlike the menu bar label, a row always says something: with thinking words switched off the
+    /// bar shows no text because the icon and the timer already carry the state, but a row reading
+    /// "main ·  · 14s" reads as broken.
+    private func workingStatus(_ s: Session) -> String {
+        let word = workingLabel(s).trimmingCharacters(in: CharacterSet(charactersIn: "… "))
+        return word.isEmpty ? (s.eff == "tool" ? "Working" : "Thinking") : word
     }
 
     // MARK: hooks
