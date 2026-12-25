@@ -5321,8 +5321,10 @@ check(Provider.named("codex").stateDir(home: "/h") == "/h/.claude/control-bar/co
       "Codex sessions live in their own directory")
 check(Provider.named("claude").stateDir(home: "/h") == "/h/.claude/control-bar/state.d",
       "Claude's stay where the hooks always wrote them")
-check(Provider.named("").id == "claude" && Provider.named("other").id == "claude",
-      "a file without a known provider is Claude's, as every pre-Codex file is")
+check(Provider.named("").id == "claude" && Provider.named("demo").id == "demo"
+        && Provider.named("demo").glyph != Provider.claude.glyph
+        && Provider.named("demo").stateDir(home: "/h") == "/h/.claude/control-bar/demo/state.d",
+      "only a file without a provider is Claude's; another name keeps its own mark and directory")
 check(Provider.named("codex").configFile(home: "/h") == "/h/.codex/config.toml"
         && Provider.claude.configFile(home: "/h") == "/h/.claude/settings.json",
       "each agent's servers open in its own config file")
@@ -5762,6 +5764,71 @@ check(listedFiles.first { $0.provider == "codex" }?.path == "/h/.claude/control-
 check(Provider.statePath(provider: "codex", id: "abc", home: "/h") == "/h/.claude/control-bar/codex/state.d/abc.json"
         && Provider.statePath(provider: "", id: "1", home: "/h") == "/h/.claude/control-bar/state.d/1.json",
       "a session is reaped from its own agent's directory; no provider means Claude")
+
+// Agents that report under names of their own: found by folder, never taken for Claude.
+do {
+    let root = "/h/.claude/control-bar"
+    var disk: [String: [String]] = [
+        root: ["codex", "demo", "grok", "opencode", "quiet", "Bad", "limits.json"],
+        root + "/quiet/state.d": ["q.json.7.tmp"],
+    ]
+    for name in ["codex", "demo", "grok", "opencode", "late", "Bad"] {
+        disk[root + "/\(name)/state.d"] = [name + ".json"]
+    }
+    var others = OtherAgents()
+    others.refresh(now: 100, home: "/h") { disk[$0] ?? [] }
+    check(others.ids == ["demo", "opencode"],
+          "agents are the other folders with a session file, under names the hooks accept: \(others.ids)")
+    disk[root]?.append("late")
+    others.refresh(now: 104.9, home: "/h") { disk[$0] ?? [] }
+    let early = others.ids
+    others.refresh(now: 105, home: "/h") { disk[$0] ?? [] }
+    check(early == ["demo", "opencode"] && others.ids == ["demo", "late", "opencode"],
+          "new agents are looked for every five seconds, not on every tick")
+    var crowd = OtherAgents()
+    crowd.refresh(now: 0, home: "/h") { $0 == root ? (10..<40).map { "a\($0)" } : ["s.json"] }
+    check(crowd.ids.count == 16, "at most sixteen agents are read")
+    let many = (0..<150).flatMap { i in
+        ["demo", "claude"].map {
+            SessionBoard.File(key: "\($0):\(i)", path: "", provider: $0, id: "\(i)",
+                              mtime: Date(timeIntervalSince1970: Double(i)))
+        }
+    }
+    let kept = Provider.newest(many)
+    check(kept.filter { $0.provider == "claude" }.count == 150
+            && kept.filter { $0.provider == "demo" }.compactMap { Int($0.id) }.sorted() == Array(50..<150),
+          "only an unlisted agent is held to its hundred newest files")
+
+    let listed = Provider.stateFiles(home: "/h", others: ["demo", "opencode"]) {
+        $0 == root + "/state.d" ? ["old.json"] : disk[$0] ?? []
+    }.filter { ["claude", "demo", "opencode"].contains($0.provider) }
+    let board = SessionBoard(engine: SessionEngine())
+    board.reload(listed.map {
+        SessionBoard.File(key: $0.key, path: $0.path, provider: $0.provider, id: $0.id,
+                          mtime: Date(timeIntervalSince1970: 1))
+    }, read: { path in
+        let long = String(repeating: "x", count: 2000)
+        if path.hasSuffix("old.json") { return ["state": "thinking", "ts": 100, "title": long] }
+        return ["state": "thinking", "ts": 100, "label": long, "project": long, "title": long,
+                "model": long, "cwd": long]
+    }, branch: { _ in "" })
+    _ = board.tick(now: 100, rules: SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 900,
+                                                       thinkingWords: [], needsYou: false),
+                   pidAlive: { _ in true }, frontmost: { nil })
+    func shown(hiding: Set<ModelService>) -> [String] {
+        SessionRows.visible(Array(board.sessions.values), now: 100,
+                            agents: AgentDisplay(hiddenServices: hiding), stalePruneAge: 900)
+    }
+    check(shown(hiding: [.anthropic, .opencode]) == ["demo:demo", "opencode:opencode"],
+          "hiding Claude, with no OpenCode Go key, leaves the other agents' rows and hides the old file")
+    check(shown(hiding: [.custom]) == ["claude:old"]
+            && board.sessions["demo:demo"]?.modelService == .custom,
+          "Other services is their switch, and a file without a provider stays Claude's")
+    let cut = board.sessions["demo:demo"]
+    check([cut?.label, cut?.project, cut?.title, cut?.model].allSatisfy { $0?.count == 80 }
+            && cut?.cwd.count == 1024 && board.sessions["claude:old"]?.title.count == 2000,
+          "another agent's text is cut as it is read; Claude's is left alone")
+}
 
 // The banners an MCP change posts.
 let banners = MCPChange(at: Date(), up: ["claude.ai Figma"], down: ["wiki", "plugin:figma:figma"],
@@ -10824,15 +10891,15 @@ if let data = FileManager.default.contents(atPath: antigravityStatusSeamPath),
 // Functions called on the next line, like every block since usageChecks01 (see the note there).
 func limitsOnlyChecks01() {
     check(Provider.named("grok").title == "Grok" && Provider.named("opencode").title == "OpenCode Go"
-            && Provider.named("").id == "claude" && Provider.named("other").id == "claude",
-          "Grok and OpenCode Go have names of their own, and an unknown provider is still Claude's")
+            && Provider.named("").id == "claude" && Provider.named("other").id == "other",
+          "Grok and OpenCode Go have names of their own, and an unknown provider is not Claude")
     check(Provider.limitsOrder.map(\.id) == ["claude", "codex", "antigravity", "cursor", "grok", "opencode"]
             && Provider.limitsOnly.map(\.id) == ["grok", "opencode"]
             && Provider.sessionProviders.map(\.id) == ["claude", "codex", "cursor", "antigravity"],
           "the strip's order is spelled out, and limits-only agents stay out of the session list")
     check(Provider.stateFiles(home: "/h", list: { _ in ["x.json"] }).map(\.provider)
             == ["claude", "codex", "cursor", "antigravity"],
-          "no session files are listed for Grok or OpenCode Go")
+          "without an agent reporting under that name, no session files are listed for Grok or OpenCode Go")
     let limitsServices = Provider.limitsOrder.map { ModelService.native(for: $0.id) }
     check(limitsServices == [.anthropic, .openai, .antigravity, .cursor, .grok, .opencode],
           "every provider in the strip has a subscription switch of its own")

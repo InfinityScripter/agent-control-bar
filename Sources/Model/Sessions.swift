@@ -141,6 +141,19 @@ struct Session {
         self.surface = o["surface"] as? String ?? ""
         self.turnID = o["turn_id"] as? String ?? ""
     }
+
+    /// Any program can write another agent's file, so its text is cut on the way in, by the same
+    /// code points and lengths as the hooks cut it.
+    mutating func cutText() {
+        func cut(_ text: String, _ length: Int) -> String {
+            String(String.UnicodeScalarView(text.unicodeScalars.prefix(length)))
+        }
+        label = cut(label, 80)
+        project = cut(project, 80)
+        title = cut(title, 80)
+        model = cut(model, 80)
+        cwd = cut(cwd, 1024)
+    }
 }
 
 /// What a session's transcript says about the turn its state file was written during.

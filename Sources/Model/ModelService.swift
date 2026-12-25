@@ -45,13 +45,20 @@ enum ModelService: String, CaseIterable, Identifiable {
         case Provider.antigravity.id: return .antigravity
         case Provider.grok.id: return .grok
         case Provider.opencode.id: return .opencode
-        default: return .anthropic
+        case Provider.claude.id: return .anthropic
+        default: return .custom
         }
+    }
+
+    /// What a session runs on when its file names no other service. OpenCode the agent is not
+    /// OpenCode Go the subscription: only the limits follow the Go key.
+    static func ofSession(_ agent: String) -> ModelService {
+        agent == Provider.opencode.id ? .custom : native(for: agent)
     }
 
     init(reported: String?, agent: String) {
         guard let reported, !reported.isEmpty else {
-            self = Self.native(for: agent)
+            self = Self.ofSession(agent)
             return
         }
         self = Self(rawValue: reported) ?? .custom

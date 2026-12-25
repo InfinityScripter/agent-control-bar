@@ -125,6 +125,7 @@ final class SessionBoard {
             // hand-edited or truncated `provider` must not send the reap at another agent's
             // directory, and a file in codex/state.d is a Codex session by construction.
             s.provider = f.provider
+            if Provider.isOther(s.provider) { s.cutText() }
             s.branch = branch(s.cwd)
             sessions[f.key] = s
         }
@@ -346,6 +347,19 @@ final class SessionBoard {
         return folders.mapValues { own in
             let depth = differing ?? 0
             return depth < own.count ? String(own[depth]) : ""
+        }
+    }
+}
+
+extension Provider {
+    /// Any program can fill another agent's folder, so only its newest files are read.
+    static func newest(_ files: [SessionBoard.File]) -> [SessionBoard.File] {
+        guard files.contains(where: { isOther($0.provider) }) else { return files }
+        var count: [String: Int] = [:]
+        return files.sorted { $0.mtime > $1.mtime }.filter { file in
+            guard isOther(file.provider) else { return true }
+            count[file.provider, default: 0] += 1
+            return count[file.provider, default: 0] <= 100
         }
     }
 }

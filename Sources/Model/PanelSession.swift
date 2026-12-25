@@ -33,7 +33,7 @@ struct PanelSession: Equatable, Identifiable {
     var working: Bool { isWorkingState(eff) }
     var activityGroup: SessionActivityGroup { SessionActivityGroup(state: eff, asyncQuestion: asyncQuestion) }
     var serviceLabel: String? {
-        guard let modelService, modelService != .native(for: provider) else { return nil }
+        guard let modelService, modelService != .ofSession(provider) else { return nil }
         return modelService.title
     }
     var questionLabel: String? { asyncQuestion && eff != "permission" ? "Question" : nil }
