@@ -320,8 +320,6 @@ final class SettingsStore: ObservableObject {
         updateOffer == .none ? nil : UserDefaults.standard.string(forKey: "latestVersion")
     }
 
-    var brewUpgradeCommand: String { controller?.brewUpgradeCommand ?? "" }
-
     func showWhatsNew() { controller?.showWhatsNewCurrent() }
     func showLatestNotes() { controller?.showWhatsNewLatest() }
     func checkForUpdate() { controller?.checkForUpdate(force: true) }

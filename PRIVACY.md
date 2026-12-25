@@ -117,9 +117,8 @@ can start configured servers. Choose **Quit** in the panel to stop checks until 
   `https://api2.cursor.sh/auth/exchange_user_api_key` and sends that token to the same host's
   `DashboardService/GetCurrentPeriodUsage` method. The response supplies usage percentages
   and the billing-period end. Requests refuse redirects.
-- **One update check a day**: a request to GitHub's public releases API for the latest tag, and
-  one to Homebrew's public formulae API for the current cask version. Both only decide whether
-  the panel shows an update banner.
+- **One update check a day**: a request to GitHub's public releases API for the latest tag. It
+  only decides whether the panel shows an update banner.
 - **The update itself, when you ask for it**: clicking *Download and install* in the panel's
   "What's new" window downloads that release's DMG from GitHub (or its source archive, built
   locally, for a release that shipped without a DMG). This request only ever happens on that
@@ -131,7 +130,7 @@ can start configured servers. Choose **Quit** in the panel to stop checks until 
   own preferences so the panel can show it at launch. Switch **Fetch predictions from whenreset.app** off in
   Settings → Limits & Keys and this request never happens, and the kept answer is deleted.
 
-GitHub, Homebrew, Anthropic, OpenAI, Google (through agy), xAI (through grok), OpenCode (opencode.ai), DeepSeek, Z.ai,
+GitHub, Anthropic, OpenAI, Google (through agy), xAI (through grok), OpenCode (opencode.ai), DeepSeek, Z.ai,
 Cursor and whenreset.app see requests sent to their services. Only the anonymous ping described below goes to the developer. There is no crash reporting
 or analytics kit in the binary. Token counts, costs and transcripts are never part of any request.
 

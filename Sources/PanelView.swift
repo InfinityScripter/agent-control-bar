@@ -552,7 +552,7 @@ struct PanelLimitCalmRowView: View {
     }
 }
 
-/// The out-of-date banner, in its three shapes. It is the panel's whole first row when it is
+/// The out-of-date banner, in its two shapes. It is the panel's whole first row when it is
 /// there — a card rather than a line, so it is seen without reading down.
 struct PanelUpdateBanner: View {
     let update: PanelUpdate
@@ -561,18 +561,12 @@ struct PanelUpdateBanner: View {
     let store: PanelStore
 
     var body: some View {
-        Group {
-            if update.kind == .brew {
-                PanelCopyButton(copy: act) { card(glyph: $0 ? "checkmark" : "doc.on.doc") }
-            } else {
-                Button(action: act) { card(glyph: "arrow.right") }
-            }
-        }
-        .buttonStyle(.plain)
-        .help(tip)
+        Button(action: act) { card }
+            .buttonStyle(.plain)
+            .help(tip)
     }
 
-    private func card(glyph: String) -> some View {
+    private var card: some View {
         HStack(spacing: 8) {
             Image(systemName: icon).font(.system(size: 13))
             VStack(alignment: .leading, spacing: 1) {
@@ -584,7 +578,7 @@ struct PanelUpdateBanner: View {
             }
             Spacer(minLength: 0)
             if update.stage == nil {
-                Image(systemName: glyph)
+                Image(systemName: "arrow.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
@@ -601,14 +595,13 @@ struct PanelUpdateBanner: View {
         switch update.kind {
         case .available: return "arrow.down.circle"
         case .restart:   return "arrow.clockwise.circle"
-        case .brew:      return "terminal"
         }
     }
 
     private var title: String {
         switch update.kind {
-        case .available, .brew: return "Update available: \(update.version)"
-        case .restart:          return "Restart to finish updating"
+        case .available: return "Update available: \(update.version)"
+        case .restart:   return "Restart to finish updating"
         }
     }
 
@@ -616,7 +609,6 @@ struct PanelUpdateBanner: View {
         switch update.kind {
         case .available: return "Read what changed, then install"
         case .restart:   return "\(update.version) is installed and waiting"
-        case .brew:      return update.command ?? ""
         }
     }
 
@@ -629,9 +621,6 @@ struct PanelUpdateBanner: View {
             // the old version until it restarts.
             return "\(update.version) is already installed. macOS keeps the copy that was running"
                 + " when it was replaced, so this one stays on the old version until it restarts."
-        case .brew:
-            // brew owns the bundle, and a DMG swapped under it would be undone by the next upgrade.
-            return "Homebrew owns this copy. Click to copy the upgrade command."
         }
     }
 
@@ -639,7 +628,6 @@ struct PanelUpdateBanner: View {
         switch update.kind {
         case .available: store.showWhatsNew()
         case .restart:   store.restartIntoInstalled()
-        case .brew:      if let command = update.command { store.copyToPasteboard(command) }
         }
     }
 }

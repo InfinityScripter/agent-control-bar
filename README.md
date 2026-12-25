@@ -13,7 +13,7 @@
   <a href="#privacy">Privacy</a> ·
   <a href="README.ru.md">Русский</a>
 </p>
-<p align="center">macOS 13+ · Apple silicon and Intel · MIT</p>
+<p align="center">macOS 13+ · Apple silicon and Intel · <a href="LICENSE">MITNC-1.0, upstream code MIT</a></p>
 
 <p align="center">
   <picture>
@@ -36,7 +36,7 @@ You need **Node.js**, **Python 3** at `/usr/bin/python3` and one supported agent
 
 ### Gatekeeper
 
-The current release does not have Apple notarization. If macOS blocks it, check the source and compare `shasum -a 256 ~/Downloads/claude-control-bar.dmg` with the digest on the [release page](https://github.com/InfinityScripter/agent-control-bar/releases/latest). If you trust the file, follow [Apple’s instructions for opening a downloaded app](https://support.apple.com/en-us/102445).
+The current release does not have Apple notarization. If macOS blocks it, check the source and compare `shasum -a 256 ~/Downloads/claude-control-bar.dmg` with the digest on the [release page](https://github.com/InfinityScripter/agent-control-bar/releases/latest). If you trust the file, open the app once and let macOS refuse it. Then go to **System Settings › Privacy & Security**, scroll down to **Security** and click **Open Anyway**. See also [Apple’s instructions for opening a downloaded app](https://support.apple.com/en-us/102445).
 
 <details>
 <summary>Install as a Claude Code plugin</summary>
@@ -224,7 +224,7 @@ At the same moment a banner says which project is waiting and in which branch. C
 
 ## Privacy
 
-Session history, project paths, and token calculations stay on your Mac. The app contacts GitHub and Homebrew for updates and reads LiteLLM's public model prices. Depending on the checks you enable, it can also contact your subscription providers, whenreset.app, and your MCP servers.
+Session history, project paths, and token calculations stay on your Mac. The app contacts GitHub for updates and reads LiteLLM's public model prices. Depending on the checks you enable, it can also contact your subscription providers, whenreset.app, and your MCP servers.
 
 By default, the app sends its version, macOS major version, CPU architecture, and installation method to the developer. The first ping runs after 24 hours and subsequent pings run at most once a day. They contain no device identifier. Turn off **Settings › Privacy › Send an anonymous daily report** or set the `CONTROL_BAR_NO_ANALYTICS` environment variable to disable them. [Network requests, local files, and permissions](PRIVACY.md).
 

@@ -7,6 +7,13 @@ Entries up to and including 0.4.3 belong to
 [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar), the project this was forked
 from, and are kept so the history reads continuously.
 
+## [Unreleased]
+
+### Changed
+- **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update
+  check now goes only to GitHub; a copy installed through a Homebrew cask of your own is offered
+  the same in-app update as a DMG copy.
+
 ## [0.35.0] - 2026-12-22
 
 ### Added

@@ -13,7 +13,7 @@
   <a href="#приватность">Приватность</a> ·
   <a href="README.md">English</a>
 </p>
-<p align="center">macOS 13+ · Apple silicon и Intel · MIT</p>
+<p align="center">macOS 13+ · Apple silicon и Intel · <a href="LICENSE">MITNC-1.0, код исходного проекта MIT</a></p>
 
 <p align="center">
   <picture>
@@ -36,7 +36,7 @@ Claude ждёт разрешения. Codex запускает тесты. Curso
 
 ### Gatekeeper
 
-У текущей сборки нет нотариализации Apple. Если macOS блокирует запуск, проверьте источник и сравните результат `shasum -a 256 ~/Downloads/claude-control-bar.dmg` с контрольной суммой [на странице релиза](https://github.com/InfinityScripter/agent-control-bar/releases/latest). Если вы доверяете файлу, воспользуйтесь [инструкцией Apple по открытию приложения](https://support.apple.com/ru-ru/102445).
+У текущей сборки нет нотариализации Apple. Если macOS блокирует запуск, проверьте источник и сравните результат `shasum -a 256 ~/Downloads/claude-control-bar.dmg` с контрольной суммой [на странице релиза](https://github.com/InfinityScripter/agent-control-bar/releases/latest). Если вы доверяете файлу, откройте приложение один раз и дождитесь отказа macOS. Затем перейдите в **System Settings › Privacy & Security** (**Системные настройки › Конфиденциальность и безопасность**), прокрутите до раздела **Security** (**Безопасность**) и нажмите **Open Anyway** (**Всё равно открыть**). См. также: [инструкция Apple по открытию приложения](https://support.apple.com/ru-ru/102445).
 
 <details>
 <summary>Установить как плагин Claude Code</summary>
@@ -224,7 +224,7 @@ Claude ждёт разрешения. Codex запускает тесты. Curso
 
 ## Приватность
 
-История сессий, пути проектов и расчёты токенов остаются на вашем Mac. Для обновлений приложение обращается к GitHub и Homebrew, для цен моделей — к таблице LiteLLM. При включённых проверках оно также обращается к поставщикам подписок, whenreset.app и вашим MCP-серверам.
+История сессий, пути проектов и расчёты токенов остаются на вашем Mac. Для обновлений приложение обращается к GitHub, для цен моделей — к таблице LiteLLM. При включённых проверках оно также обращается к поставщикам подписок, whenreset.app и вашим MCP-серверам.
 
 По умолчанию приложение отправляет разработчику версию приложения, основную версию macOS, архитектуру процессора и способ установки. Первый запрос уходит спустя 24 часа, последующие — не чаще раза в сутки. Идентификатора устройства в них нет. Выключить отправку можно в **Settings › Privacy › Send an anonymous daily report** или переменной окружения `CONTROL_BAR_NO_ANALYTICS`. [Сетевые запросы, локальные файлы и разрешения](PRIVACY.md).
 
@@ -271,4 +271,4 @@ node "/Applications/Agent Control Bar.app/Contents/Resources/uninstall.js"
 
 Agent Control Bar вырос из [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar) Мика Цесанека и [claude-mcp-bar](https://github.com/InfinityScripter/claude-mcp-bar). Контрибьюторы перечислены в [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
 
-[Лицензия MIT](LICENSE). Это неофициальный проект, не связанный с Anthropic или OpenAI. «Claude» — товарный знак Anthropic.
+Изменения InfinityScripter распространяются по лицензии [MITNC-1.0](LICENSE), код исходного проекта остаётся под [лицензией MIT](LICENSE). Это неофициальный проект, не связанный с Anthropic или OpenAI. «Claude» — товарный знак Anthropic.

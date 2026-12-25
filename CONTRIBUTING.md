@@ -22,6 +22,9 @@ Bug fixes, performance wins (measure before and after — `sample` and `ps -o ti
 adjectives), honest-UX improvements, compatibility fixes, tests that reproduce a real defect.
 Visual polish and new animations too.
 
+Support for another coding agent is welcome on one condition: you have checked its setup
+instructions on the live agent.
+
 ## Won't be merged
 
 - Telemetry, analytics, or anything that sends user data to anyone other than the services
@@ -31,7 +34,7 @@ Visual polish and new animations too.
   file and exit. (The slow-timer backend is where expensive work lives.)
 - Undisclosed state changes: if it edits a file the user owns or opens a network connection,
   PRIVACY.md and the README must say so in the same PR.
-- Support for additional platforms or agents beyond the [current integrations](README.md#connect-an-agent).
+- Support for platforms other than macOS.
 
 ## Building
 
@@ -131,4 +134,5 @@ on an older DMG install.
 
 ## License
 
-MIT, same as upstream. Copyright for the original work remains with Mick Cesanek.
+Modifications by InfinityScripter are under [MITNC-1.0](LICENSE); upstream code remains under the
+MIT license in the same file. Copyright for the original work remains with Mick Cesanek.

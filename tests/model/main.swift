@@ -1959,9 +1959,9 @@ if !appSources.isEmpty {
     let checkSource = mainSource.range(of: "func checkForUpdate(force: Bool = false) {")
         .map { mainSource[$0.upperBound...] } ?? ""
     let checkBody = checkSource.range(of: "func updateCheckFinished(").map { checkSource[..<$0.lowerBound] } ?? ""
-    check(checkBody.components(separatedBy: "self?.announceUpdateOffer()").count == 3
+    check(checkBody.components(separatedBy: "self?.announceUpdateOffer()").count == 2
             && !checkBody.contains("updateNotifiedVersion"),
-          "both answers of the update check, GitHub's and the cask's, ask whether there is an update to announce")
+          "the update check's answer asks whether there is an update to announce")
     check(mainSource.contains("if case .restart = updateOffer() { return restartIntoInstalledCopy() }"),
           "Install with a newer copy already on disk restarts into it instead of downloading it again")
 } else {
@@ -5406,40 +5406,21 @@ check(!ReleaseVersion.isNewer("1.0", than: "1.0.0") && !ReleaseVersion.isNewer("
 
 // What an out-of-date copy is offered: the one answer the panel banner, the About page, the
 // notification and the Install button all read.
-check(UpdateOffer.resolve(current: "0.27.0", latest: "0.28.0", onDisk: "0.27.0",
-                          brewManaged: false, caskVersion: nil) == .available(version: "0.28.0"),
+check(UpdateOffer.resolve(current: "0.27.0", latest: "0.28.0", onDisk: "0.27.0") == .available(version: "0.28.0"),
       "a newer release and nothing on disk yet: the release is offered")
-check(UpdateOffer.resolve(current: "0.27.0", latest: "0.28.0", onDisk: "0.28.0",
-                          brewManaged: false, caskVersion: nil) == .restart(version: "0.28.0"),
+check(UpdateOffer.resolve(current: "0.27.0", latest: "0.28.0", onDisk: "0.28.0") == .restart(version: "0.28.0"),
       "a newer copy already on disk is a restart, not a second download")
-check(UpdateOffer.resolve(current: "0.27.0", latest: "0.28.0", onDisk: "0.28.0",
-                          brewManaged: true, caskVersion: "0.28.0") == .restart(version: "0.28.0"),
-      "after brew replaced the bundle the answer is a restart, not the command again")
-check(UpdateOffer.resolve(current: "0.27.0", latest: "0.28.0", onDisk: "0.27.0",
-                          brewManaged: true, caskVersion: "0.28.0") == .brew(version: "0.28.0"),
-      "a Homebrew install whose cask has the release gets the brew command")
-check(UpdateOffer.resolve(current: "0.27.0", latest: "0.28.0", onDisk: "0.27.0",
-                          brewManaged: true, caskVersion: "0.27.0") == .brewPending(version: "0.28.0"),
-      "a Homebrew install whose cask lags the release is told to wait, never handed a command")
-check(UpdateOffer.resolve(current: "0.27.0", latest: "0.28.0", onDisk: "0.27.0",
-                          brewManaged: true, caskVersion: nil) == .brewPending(version: "0.28.0"),
-      "a cask nobody has answered about yet counts as lagging")
-check(UpdateOffer.resolve(current: "0.28.0", latest: "0.28.0", onDisk: "0.28.0",
-                          brewManaged: false, caskVersion: nil) == UpdateOffer.none,
+check(UpdateOffer.resolve(current: "0.28.0", latest: "0.28.0", onDisk: "0.28.0") == UpdateOffer.none,
       "a current copy is offered nothing")
-check(UpdateOffer.resolve(current: "0.28.0", latest: nil, onDisk: "0.28.0",
-                          brewManaged: true, caskVersion: "0.29.0") == UpdateOffer.none,
-      "no release seen yet: nothing is offered, whatever the cask says")
+check(UpdateOffer.resolve(current: "0.28.0", latest: nil, onDisk: "0.29.0") == UpdateOffer.none,
+      "no release seen yet: nothing is offered, whatever is on disk")
 var diskReads = 0
 func countedDiskVersion() -> String? { diskReads += 1; return "0.28.0" }
-_ = UpdateOffer.resolve(current: "0.28.0", latest: "0.28.0", onDisk: countedDiskVersion(),
-                        brewManaged: false, caskVersion: nil)
+_ = UpdateOffer.resolve(current: "0.28.0", latest: "0.28.0", onDisk: countedDiskVersion())
 check(diskReads == 0, "a current copy answers without reading the bundle on disk: \(diskReads)")
-check(UpdateOffer.available(version: "0.28.0").announcedVersion == "0.28.0"
-        && UpdateOffer.brew(version: "0.28.0").announcedVersion == "0.28.0",
+check(UpdateOffer.available(version: "0.28.0").announcedVersion == "0.28.0",
       "an update the panel can act on is announced")
-check(UpdateOffer.brewPending(version: "0.28.0").announcedVersion == nil
-        && UpdateOffer.restart(version: "0.28.0").announcedVersion == nil
+check(UpdateOffer.restart(version: "0.28.0").announcedVersion == nil
         && UpdateOffer.none.announcedVersion == nil,
       "nothing is announced while the panel has no update to show for it")
 

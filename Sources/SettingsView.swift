@@ -483,17 +483,6 @@ private struct SettingsSection: View {
         if let newer = store.newerVersion {
             LabeledContent("Latest release", value: newer)
             Button("What\u{2019}s new in \(newer)") { store.showLatestNotes() }
-            // Homebrew owns the bundle, and a DMG swapped under it would be undone by the
-            // next `brew upgrade` — so the command is handed over rather than performed.
-            // Only once the cask has the release, though: until then brew answers
-            // "already up to date", and the page says to wait instead.
-            if case .brew = store.updateOffer {
-                LabeledContent("Update with", value: store.brewUpgradeCommand)
-                    .textSelection(.enabled)
-            } else if case .brewPending = store.updateOffer {
-                Text("Homebrew hasn’t published this release yet. Check again later.")
-                    .foregroundStyle(.secondary)
-            }
         } else if store.updateProblem == nil && store.updateCheckedAt != nil {
             Label("This copy is up to date", systemImage: "checkmark.circle")
                 .foregroundStyle(.secondary)
@@ -587,7 +576,7 @@ private struct SettingsSection: View {
         case .access, .version:
             return nil
         case .updates:
-            return "The app checks GitHub releases and the Homebrew cask once a day."
+            return "The app checks GitHub releases once a day."
         }
     }
 }
