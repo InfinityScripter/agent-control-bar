@@ -230,6 +230,8 @@ private struct SettingsSection: View {
                 Text("After 5 minutes or more").tag(300.0)
                 Text("After 15 minutes or more").tag(900.0)
             }
+        case .paceAlerts:
+            Toggle("Warn when a week is spent too fast", isOn: store.paceAlerts)
         case .notifications: notifications
         case .analytics:
             Toggle("Send an anonymous daily report", isOn: store.analytics)
@@ -566,8 +568,10 @@ private struct SettingsSection: View {
             return "Choose a sound to preview it. Both come when a session needs a reply. They stay quiet if its app is in front, unless that’s a terminal with agents in several tabs. Click the banner to open the session. T3 Code shows banners for its own sessions."
         case .chime:
             return "Play a chime only after work takes this long. Shorter turns stay quiet."
+        case .paceAlerts:
+            return "A notification when a weekly limit is being spent faster than the week passes: at 30% used, at 50% used and with 10% left, once each per week and per agent."
         case .notifications:
-            return "macOS controls banners for sessions that need you, MCP server changes, Claude sign-in problems and app updates."
+            return "macOS controls banners for sessions that need you, MCP server changes, a weekly limit spent too fast, Claude sign-in problems and app updates."
         case .analytics:
             if store.analyticsBlockedByEnvironment {
                 return "\(AnalyticsPing.optOutVariable) is set. The app won’t send reports."

@@ -184,6 +184,7 @@ extension StatusController {
         // The panel's rows need the plan the account sidecars carry (Codex Free and Go name a
         // slot without a length by it), also before the Usage window has ever opened.
         usage.files.reloadAccounts(root: root)
+        notifyPace(now: now)   // after every provider's limits are loaded
         loadCodexHooks()
         loadCodexAttention()
         pollCodexAttention(now: now)

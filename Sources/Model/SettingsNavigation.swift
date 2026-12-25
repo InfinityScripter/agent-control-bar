@@ -20,7 +20,7 @@ enum SettingsTopic: CaseIterable {
     case appearance, activity, idle
     case blocks, layout, shortcut, motion, servers
     case menuIcon, claudePet, codexPet
-    case attention, chime, notifications
+    case attention, chime, paceAlerts, notifications
     case analytics, access
     case version, updates
 
@@ -53,6 +53,7 @@ enum SettingsTopic: CaseIterable {
         case .codexPet: return (.icons, "Codex icon and session rows", "default pet companion animation питомец значок")
         case .attention: return (.sounds, "When a session needs you", "sound alert show a banner notification question approval permission off ответ вопрос звук баннер уведомление")
         case .chime: return (.sounds, "When a turn finishes", "sound chime completion every turn after minute minutes or more threshold off звук завершение")
+        case .paceAlerts: return (.sounds, "Weekly limit warning", "warn when a week is spent too fast pace usage banner notification лимит неделя расход предупреждение уведомление")
         case .notifications: return (.sounds, "Notifications", "open notification settings system alerts macos permission banners уведомления")
         case .analytics: return (.privacy, "Anonymous usage ping", "send an anonymous daily report analytics telemetry opt out privacy статистика аналитика приватность")
         case .access: return (.privacy, "Data and permissions", "local network access privacy review terminal session hooks limit checks соединения данные разрешения")
