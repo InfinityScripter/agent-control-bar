@@ -51,10 +51,10 @@ body:
     attributes:
       label: Steps to Reproduce
       placeholder: |
-        1. Open the Claude desktop app (or start a new session in the terminal)
-        2. Start a Claude session and write a prompt
+        1. Start a new session with your agent, in its app or in the terminal
+        2. Write a prompt
         3. The menu bar icon shows
-        4. The icon disappears while the terminal is still active
+        4. The icon disappears while the session is still active
     validations:
       required: true
 
@@ -64,6 +64,22 @@ body:
       label: App version
       description: Shown at the bottom of the menu bar dropdown (e.g. Version 0.5.0)
       placeholder: e.g. 0.5.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Which agent is this about?
+      options:
+        - Claude Code
+        - Codex
+        - Cursor
+        - Antigravity
+        - Grok
+        - OpenCode
+        - Another agent
+        - Several, or not about one agent
     validations:
       required: true
 
@@ -93,8 +109,10 @@ body:
     attributes:
       label: Where are you encountering this bug?
       options:
-        - Claude Code app
+        - The agent's desktop app or editor
         - In the terminal (CLI)
+        - T3 Code
+        - The menu bar, panel or Settings
     validations:
       required: true
 
@@ -104,6 +122,15 @@ body:
       label: Terminal / shell
       description: If you're in the terminal, which one are you using?
       placeholder: e.g. Terminal.app, iTerm2, Ghostty, Warp
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Optional, for example lines from ~/.claude/control-bar/problems.log. Before pasting, remove personal paths (such as your home folder and project names), keys and prompt text.
+      render: text
     validations:
       required: false
 

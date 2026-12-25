@@ -150,6 +150,10 @@ final class PanelStore: ObservableObject {
         case .up, .down:
             guard let row = search.row(after: highlight.id, down: key == .down) else { return false }
             highlight.moveByKey(to: row.id)
+            // The arrows move a colour, not the VoiceOver cursor, so the pick has to be said.
+            NSAccessibility.post(element: NSApp.keyWindow ?? NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: row.spokenPick,
+                                            .priority: NSAccessibilityPriorityLevel.high.rawValue])
             return true
         case .open, .showDetails, .hideDetails:
             guard let row = search.rows.first(where: { $0.id == highlight.id }) else { return false }

@@ -256,6 +256,8 @@ The app can check account limits without an active session, even during those fi
 
 [More fixes, logs and diagnostics](TROUBLESHOOTING.md)
 
+Still stuck? [Report a problem](https://github.com/InfinityScripter/agent-control-bar/issues/new?template=bug_report.yml), or choose **Settings › About & Updates › Report a problem**. To ask for another agent, [open a feature request](https://github.com/InfinityScripter/agent-control-bar/issues/new?template=feature_request.yml).
+
 ## Uninstall
 
 **Claude Code plugin.** Run `/plugin uninstall claude-control-bar` in Claude Code. Then run the bundled uninstaller in Terminal to remove the app’s remaining hooks:

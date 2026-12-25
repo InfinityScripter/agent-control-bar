@@ -115,5 +115,9 @@ None of these have a UI; they exist for someone who wants a different number.
 
 **Cursor sessions are missing or unexpected.** Check **Settings › Agents › Cursor › Editor and terminal sessions** for local Cursor hooks. **Sessions in local T3 Code** is a separate switch. A local editor row brings Cursor forward. A T3 Code row can open the corresponding thread. Tracking sessions does not require the API key used for Cursor subscription limits.
 
+## Report a problem
+
+Choose **Settings › About & Updates › Report a problem**, or [open the form](https://github.com/InfinityScripter/agent-control-bar/issues/new?template=bug_report.yml). Remove personal paths, project names and keys from anything you paste.
+
 ---
 Back to the [README](README.md).

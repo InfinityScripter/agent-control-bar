@@ -694,6 +694,9 @@ do {
     check(all.row(after: nil, down: false) == working && all.row(after: working.id, down: true) == working
           && all.row(after: question.id, down: false) == question,
           "the arrows start from the nearer end and stop at the far one")
+    check(question.spokenPick == "Codex, Café Checkout, tool, Question"
+          && working.spokenPick == "Cursor, Checkout tests, thinking",
+          "VoiceOver hears the picked row's agent, name and state")
     check(one.row(after: working.id, down: true) == question && none.row(after: nil, down: true) == nil,
           "a row filtered out of the results is not a place to move on from")
     check(PanelKey.match(keyCode: 125, modifiers: [.function, .numericPad], sideways: false) == .down
@@ -6301,7 +6304,7 @@ do {
         ("Rotate thinking words", .activity), ("Show all sections", .blocks),
         ("Open notification settings", .notifications), ("Set key", .accounts),
         ("Show a banner", .attention), ("Open the panel from any app", .shortcut), ("Check limits with Anthropic", .claudeLimits), ("Check limits with agy", .antigravityLimits),
-        ("Warn when a week is spent too fast", .paceAlerts)
+        ("Warn when a week is spent too fast", .paceAlerts), ("Report a problem", .version)
     ]
     for (label, topic) in visibleLabels {
         check(results(label).contains(topic), "Settings finds the visible label \(label)")

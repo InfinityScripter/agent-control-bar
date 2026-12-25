@@ -282,6 +282,17 @@ private struct PanelRowBackground: View {
     }
 }
 
+/// Marks the picked row's button as selected. Watches the highlight on its own, as the background
+/// does, so that the row is not drawn again for it.
+private struct PanelRowSelected: ViewModifier {
+    let id: String
+    @ObservedObject var highlight: PanelHighlight
+
+    func body(content: Content) -> some View {
+        content.accessibilityAddTraits(highlight.id == id ? .isSelected : [])
+    }
+}
+
 struct PanelSessionRow: View {
     let session: PanelSession
     @ObservedObject var store: PanelStore
@@ -321,6 +332,7 @@ struct PanelSessionRow: View {
                 }
                 .buttonStyle(.plain)
                 .help(rowHelp)
+                .modifier(PanelRowSelected(id: session.id, highlight: store.highlight))
 
                 Button { store.toggleExpanded(session.id) } label: {
                     // The glyph is 9pt. Without a frame and a shape around it the hit area IS the
