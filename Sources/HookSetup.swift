@@ -122,6 +122,81 @@ extension StatusController {
         return (node, rejected)
     }
 
+    /// Settings › About & Updates › Uninstall…: the bundled uninstall.js, then this copy of the app
+    /// into the Trash. Only after the confirmation, and only if the script undid everything — a
+    /// trashed app whose hooks or status line are still in place leaves them pointing nowhere.
+    func confirmUninstall() {
+        guard isInstalledCopy, !hookCheckRunning, !cursorHooksBusy, !antigravityHooksBusy else { return }
+        let alert = NSAlert()
+        alert.messageText = "Uninstall Agent Control Bar?"
+        alert.informativeText = Self.uninstallExplanation
+        // Cancel first, so Return does not uninstall.
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Uninstall").hasDestructiveAction = true
+        // Held from before the question until the app quits, so that no retry installs the hooks
+        // back meanwhile: its timer fires under a modal alert too.
+        hookCheckRunning = true
+        hookRetryTimer?.invalidate()
+        hookRetryTimer = nil
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertSecondButtonReturn else {
+            hookCheckRunning = false
+            if hookHealth.problem != nil { scheduleHookRetry() }
+            return
+        }
+        refreshCounts()
+        settingsStore.refresh()
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // Asked first: the script cannot be undone once it has run.
+            let problem = FileManager.default.isDeletableFile(atPath: Bundle.main.bundlePath) ? Self.runUninstaller()
+                : "This user may not delete the app. Nothing was changed."
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let problem { return self.uninstallFailed(problem) }
+                do {
+                    try FileManager.default.trashItem(at: Bundle.main.bundleURL, resultingItemURL: nil)
+                } catch {
+                    return self.uninstallFailed("The hooks are removed, but the app could not be moved "
+                        + "to the Trash: \(error.localizedDescription)")
+                }
+                // The menu's Quit: a session still open must not start the app again, and an update
+                // being built must not put it back.
+                self.quit()
+            }
+        }
+    }
+
+    private static let uninstallExplanation: String =
+        "This removes the app’s hooks, restores your status line and moves the app to the Trash. "
+        + "Your own hooks stay. Saved keys stay in Keychain, and the data folder ~/.claude/control-bar stays.\n\n"
+        + "If you added the Claude Code plugin, also run /plugin uninstall claude-control-bar there, "
+        + "or it will install the app again."
+
+    /// nil when everything was undone, otherwise the reason in the script's own words.
+    private static func runUninstaller() -> String? {
+        guard let node = hookNode().0,
+              let script = Bundle.main.path(forResource: "uninstall", ofType: "js")
+        else { return "The bundled uninstaller or Node.js could not be found." }
+        let run = HookInstall.run(node, [script, "--keep-app"], timeout: 60, errorsOnly: true,
+                                  environment: BackendCommand.environment)
+        return run.succeeded ? nil : HookInstall.describe(run)
+    }
+
+    /// The app stays, so Claude Code's and Codex's hooks go back in. The rest was the user's choice
+    /// in Settings, and is theirs to make again.
+    private func uninstallFailed(_ reason: String) {
+        hookCheckRunning = false
+        checkHooks()
+        updateCursorHooks(enabled: nil)
+        updateAntigravityHooks(enabled: nil)
+        NSLog("ClaudeControlBar: uninstall — \(reason)")
+        let alert = NSAlert()
+        alert.messageText = "Couldn’t uninstall"
+        alert.informativeText = reason + "\n\nThe app stays installed, with its Claude Code and Codex hooks. Check the Cursor and Antigravity switches in Settings, and the status line’s limits capture: they may be off now."
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
     /// nil checks the actual configuration when Settings opens.
     func updateCursorHooks(enabled: Bool?) {
         guard isInstalledCopy, !cursorHooksBusy else { return }

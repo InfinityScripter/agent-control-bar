@@ -246,6 +246,13 @@ private struct SettingsSection: View {
             Button("What’s new in \(store.version)") { store.showWhatsNew() }
             Link("Report a problem", destination: Self.bugReport)
         case .updates: updates
+        case .uninstall:
+            if store.hooksManaged {
+                Button("Uninstall…") { store.uninstall() }
+                    .disabled(store.hooksChecking || store.cursorHooksBusy || store.antigravityHooksBusy)
+            } else {
+                Text("Only the copy in Applications can uninstall itself.")
+            }
         }
     }
 
@@ -590,6 +597,8 @@ private struct SettingsSection: View {
             return nil
         case .updates:
             return "The app checks GitHub releases once a day."
+        case .uninstall:
+            return "Removes the app’s hooks, restores your status line and moves the app to the Trash."
         }
     }
 }

@@ -260,6 +260,10 @@ Still stuck? [Report a problem](https://github.com/InfinityScripter/agent-contro
 
 ## Uninstall
 
+Choose **Settings › About & Updates › Uninstall…**. It removes the app’s hooks, restores your previous `statusLine` command and moves the app to the Trash. Your own hooks stay. If something cannot be undone, the app says what and stays. With the Claude Code plugin, also run `/plugin uninstall claude-control-bar`, or it installs the app again.
+
+To do the same by hand, follow the steps below.
+
 **Claude Code plugin.** Run `/plugin uninstall claude-control-bar` in Claude Code. Then run the bundled uninstaller in Terminal to remove the app’s remaining hooks:
 
 ```bash

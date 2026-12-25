@@ -410,6 +410,11 @@ forever, and it is worth deleting when you are done debugging.
 The DeepSeek and Z.ai keys you add are separate entries in macOS Keychain. Use **Remove key**
 in **Limits & Keys** to delete an entry, including before uninstalling the app.
 
+**Settings › About & Updates › Uninstall…** acts only after you confirm. It runs the bundled
+`uninstall.js`, which takes the app’s own entries out of the hook files and restores your
+`statusLine`, then moves this copy of the app to the Trash. Keychain entries, app preferences and
+`~/.claude/control-bar/` stay.
+
 Once installed, the hook scripts in `~/.claude/control-bar/` run on every Claude Code event. That
 is how the app knows anything at all, and it makes those files trusted local code — worth keeping
 in a directory only you can write to.

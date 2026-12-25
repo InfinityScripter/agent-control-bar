@@ -6304,7 +6304,8 @@ do {
         ("Rotate thinking words", .activity), ("Show all sections", .blocks),
         ("Open notification settings", .notifications), ("Set key", .accounts),
         ("Show a banner", .attention), ("Open the panel from any app", .shortcut), ("Check limits with Anthropic", .claudeLimits), ("Check limits with agy", .antigravityLimits),
-        ("Warn when a week is spent too fast", .paceAlerts), ("Report a problem", .version)
+        ("Warn when a week is spent too fast", .paceAlerts), ("Report a problem", .version),
+        ("Uninstall", .uninstall)
     ]
     for (label, topic) in visibleLabels {
         check(results(label).contains(topic), "Settings finds the visible label \(label)")
