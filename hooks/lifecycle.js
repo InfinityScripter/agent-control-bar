@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SessionStart/SessionEnd hooks. Usage: node lifecycle.js <start|end> [--provider codex]
+// SessionStart/SessionEnd hooks. Usage: node lifecycle.js <start|end> [--provider <name>]
 // (hook JSON, incl. session_id, on stdin)
 
 const fs = require("fs");
@@ -11,21 +11,32 @@ const BUNDLE_ID = "io.github.infinityscripter.claude-control-bar";
 const EXEC = "ClaudeControlBar";
 const dir = path.join(os.homedir(), ".claude", "control-bar");
 const event = process.argv[2];
-// See update.js for why one file serves both agents. Codex gets its own directory, never a
-// second shape.
+// See update.js for why one file serves every agent. Each but Claude gets its own directory,
+// never a second shape.
 const providerFlag = process.argv.indexOf("--provider");
-const codex = providerFlag > 0 && process.argv[providerFlag + 1] === "codex";
-const stateDir = codex ? path.join(dir, "codex", "state.d") : path.join(dir, "state.d");
+const agent = providerFlag > 0 ? process.argv[providerFlag + 1] || "" : "";
+const codex = agent === "codex";
+const other = providerFlag > 0 && !codex;
+// The same list and helpers as update.js — keep them in step.
+const TAKEN = ["claude", "cursor", "antigravity", "grok",
+  "usage", "tcc-backup", "quit-intent", "self-heal-probed", "statusline-inner-command"];
+if (other && (!/^[a-z0-9-]{1,32}$/.test(agent) || TAKEN.includes(agent))) process.exit(0);
+if (process.argv.some((arg) => arg.startsWith("--provider="))) process.exit(0);
+const stateDir = providerFlag > 0 ? path.join(dir, agent, "state.d") : path.join(dir, "state.d");
+const cut = (s, length) => typeof s === "string" ? Array.from(s).slice(0, length).join("") : "";
+const agentPid = (pid) => Number.isInteger(pid) && pid > 0 && pid < 2 ** 31 ? pid : 0;
 // One file per session, written by hooks/statusline.py: the context percentage Claude Code
 // itself reported. It lives and dies with the session file, or context.d grows without bound.
-// Codex has none: it states the context in its own rollout, so nothing has to be captured.
+// The others have none (Codex states the context in its own rollout), and these files are
+// Claude's: nobody else's start or end may remove one.
 const contextDir = path.join(dir, "context.d");
-const sessionDirs = codex ? [stateDir] : [stateDir, contextDir];
+const sessionDirs = providerFlag > 0 ? [stateDir] : [stateDir, contextDir];
 
 // 0700/0600 everywhere below, not the umask default. A session file carries the working
 // directory, the transcript path and the pid, and the home folder is group-readable by staff
 // on macOS — which is every local account on the machine.
-fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+// Another agent's folder waits for a valid event: see run().
+if (!other) fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
 
 const running = () => { try { cp.execSync(`pgrep -x ${EXEC}`, { stdio: "ignore" }); return true; } catch { return false; } };
 const safeId = (s) => String(s || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64) || "unknown";
@@ -155,7 +166,8 @@ const reapDeadSessions = (appRunning) => {
     if (alive(state.pid || 0)) continue;
     // The age is read here, after the pid and straight before the unlink: an event that landed
     // in between has made the file young again.
-    if (appRunning && !silentLongEnough(full, state)) continue;
+    // Another agent that sends no pid is not known to be gone, app or no app.
+    if ((appRunning || (other && !state.pid)) && !silentLongEnough(full, state)) continue;
     forget(f.slice(0, -5));
   }
   // Strays: statusline.py runs detached, and a capture from the session's last redraw can land
@@ -163,7 +175,7 @@ const reapDeadSessions = (appRunning) => {
   // with. The loop above walks stateDir only, so such a file was never visited again and the
   // directory grew without bound, the exact leak the header comment promises away.
   let ctx = [];
-  if (codex) return;   // Codex writes no context files, so there are no strays to collect.
+  if (providerFlag > 0) return;   // Only Claude writes context files, so only its sweep owns them.
   try { ctx = fs.readdirSync(contextDir); } catch { return; }
   for (const f of ctx.filter((n) => n.endsWith(".json"))) {
     if (!fs.existsSync(path.join(stateDir, f))) {
@@ -188,12 +200,17 @@ setTimeout(run, 1000); // hooks always pipe stdin, but never hang the session
 
 function run() {
   if (done) return; done = true;
-  let id = "", cwd = "", transcript = "", source = "", cursor = false;
+  let id = "", cwd = "", transcript = "", source = "", cursor = false, pid;
   // The transcript path is carried from the very first event so the next hook can measure the
   // context window without waiting for one that happens to include it.
-  try { const j = JSON.parse(input); id = j.session_id; cwd = j.cwd || ""; transcript = j.transcript_path || ""; source = j.source || ""; cursor = !!j.cursor_version; } catch {}
+  try { const j = JSON.parse(input); id = j.session_id; cwd = j.cwd || ""; transcript = j.transcript_path || ""; source = j.source || ""; cursor = !!j.cursor_version; pid = j.pid; } catch {}
   // Cursor's own agent, not a Claude Code session — see the same check in update.js.
   if (cursor) process.exit(0);
+  if (other) {
+    if (!id || typeof id !== "string") process.exit(0);
+    cwd = cut(cwd, 1024);
+    transcript = "";
+  }
   id = safeId(id);
   const statePath = path.join(stateDir, id + ".json");
 
@@ -233,6 +250,9 @@ function run() {
           try { modelService = JSON.parse(fs.readFileSync(statePath, "utf8")).modelService; } catch {}
         }
         if (modelService) seed.modelService = modelService;
+      } else if (other) {
+        Object.assign(seed, { provider: agent, modelService: "custom", entrypoint: "",
+          project: cut(seed.project, 80), pid: agentPid(pid) });
       } else {
         seed.modelService = claudeModelService();
         // A compaction restarts the session mid-turn, and the next read of the title is a turn away.
@@ -241,6 +261,7 @@ function run() {
           if (title) seed.title = title;
         } catch {}
       }
+      fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
       writeAtomic(statePath, seed);
     } catch {}
     if (!resumed || !fs.existsSync(path.join(dir, "quit-intent"))) {
