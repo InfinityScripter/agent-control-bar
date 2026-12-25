@@ -414,8 +414,10 @@ arguments and results are discarded. Turning the switch off removes the app's en
 its local session records.
 
 **Sessions in local T3 Code** reads local thread and run metadata from the running T3 server's
-SQLite database in read-only mode. The monitor holds its snapshot in memory. It does not read
-message bodies or send thread metadata to a server.
+SQLite database in read-only mode. It looks for that server in `~/.t3` and in folders named
+`~/.t3-*`, or only under `$T3CODE_HOME` when it is set. The monitor holds its snapshot in memory.
+It does not read message bodies or send thread metadata to a server. Clicking a T3 Code session
+reads the same folders to build its link.
 
 ### Optional local Antigravity sessions
 
@@ -433,7 +435,7 @@ same way. Turning the switch off removes the app's entry and its local session r
 
 **Sessions in local T3 Code** for Antigravity reads thread and run metadata of T3 Code's
 `antigravity` driver from the running T3 server's SQLite database (`statev2.sqlite` in
-`~/.t3/userdata` or `~/.t3/dev`, or under `$T3CODE_HOME`) in read-only mode. The monitor holds its
+`userdata` or `dev` under `~/.t3` and `~/.t3-*`, or under `$T3CODE_HOME`) in read-only mode. The monitor holds its
 snapshot in memory. It does not read message bodies. Neither part contacts a server.
 
 **Antigravity limits** is off by default and does nothing until agy is installed; it runs

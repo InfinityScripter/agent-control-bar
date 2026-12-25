@@ -2556,6 +2556,41 @@ check(!NeedsYouSound.shouldCue(prevState: "tool", effective: "permission",
                                hostBundle: "com.googlecode.iterm2", frontmost: "com.googlecode.iterm2",
                                frontmostHosts: false),
       "the recorded bundle still silences a terminal whose process tree does not reach its window")
+check(!NeedsYouSound.shouldCue(prevState: "tool", effective: "permission",
+                               hostBundle: "com.apple.Terminal", frontmost: "com.apple.Terminal",
+                               tabsInHost: 1)
+      && NeedsYouSound.shouldCue(prevState: "tool", effective: "permission",
+                                 hostBundle: "com.apple.Terminal", frontmost: "com.apple.Terminal",
+                                 frontmostHosts: true, tabsInHost: 2),
+      "a terminal in front is silent with one agent tab and cues with two")
+check(!NeedsYouSound.shouldCue(prevState: "tool", effective: "permission",
+                               hostBundle: "com.microsoft.VSCode", frontmost: "com.microsoft.VSCode",
+                               tabsInHost: 2)
+      && !NeedsYouSound.shouldCue(prevState: "permission", effective: "permission",
+                                  hostBundle: "com.apple.Terminal", frontmost: "com.apple.Terminal",
+                                  tabsInHost: 2),
+      "an editor keeps its silence, and a second tab does not repeat a cue")
+do {
+    // The board counts the tabs: a dead process and a helper on the same tty are not one more.
+    func asks(beside: (tty: String, pid: Int)) -> Bool {
+        let board = SessionBoard(engine: SessionEngine())
+        let date = Date(timeIntervalSince1970: 1)
+        board.reload(["asking", "beside"].map {
+            SessionBoard.File(key: "claude:" + $0, path: $0, provider: "claude", id: $0, mtime: date)
+        }, read: { id in
+            ["term_bundle": "com.apple.Terminal", "ts": 10000,
+             "tty": id == "asking" ? "/dev/ttys001" : beside.tty,
+             "pid": id == "asking" ? 41 : beside.pid,
+             "state": id == "asking" ? "permission" : "idle"]
+        }, branch: { _ in "" })
+        return !board.tick(now: 10001, rules: SessionBoard.Rules(soundThreshold: 0, stalePruneAge: 0, thinkingWords: [], needsYou: true),
+                           pidAlive: { $0 != 99 },
+                           frontmost: { "com.apple.Terminal" }).asking.isEmpty
+    }
+    check(asks(beside: ("/dev/ttys002", 42)), "another tab with a live agent makes the terminal ask aloud")
+    check(!asks(beside: ("/dev/ttys002", 99)) && !asks(beside: ("/dev/ttys001", 42)),
+          "a closed tab and a helper in the same tab do not count")
+}
 do {
     let parents: [pid_t: pid_t] = [40: 30, 30: 20, 20: 1, 50: 1, 60: 61, 61: 60]
     check(RunningProcesses.descends(40, from: 20) { parents[$0] }
@@ -2570,6 +2605,11 @@ do {
     check(!RunningProcesses.descends(60, from: 20) { parents[$0] }
           && !RunningProcesses.descends(40, from: 99) { _ in nil },
           "a loop in the table ends the walk, and so does a process that has already gone")
+    let apps: [pid_t: String] = [30: "helper", 20: "app"]
+    check(RunningProcesses.nearest(40, parent: { parents[$0] }) { $0 == 20 ? apps[$0] : nil } == "app"
+          && RunningProcesses.nearest(40, parent: { parents[$0] }) { apps[$0] } == "helper"
+          && RunningProcesses.nearest(50, parent: { parents[$0] }) { apps[$0] } == nil,
+          "a T3 server's app is the nearest process above it that is one")
     check(RunningProcesses.parentPid(getpid()) == getppid()
           && RunningProcesses.descends(getpid(), from: getppid()),
           "the real process table agrees: this check descends from whatever launched it")
@@ -5078,13 +5118,14 @@ do {
     check(cursor.modelService.rawValue == "cursor", "an unspecified Cursor model does not spend Claude's quota")
 }
 do {
-    let board = SessionBoard(engine: SessionEngine())
+    // A neutral id: another build of T3 Code is recognised by what it claims, not by its name.
+    let board = SessionBoard(engine: SessionEngine(), isT3App: { $0 == "dev.example.t3-build" })
     let date = Date(timeIntervalSince1970: 1)
     let files = ["native", "child", "host"].map {
         SessionBoard.File(key: "cursor:" + $0, path: $0, provider: "cursor", id: $0, mtime: date)
     }
     board.reload(files, read: { id in
-        ["t3_thread": "thread", "term_bundle": id == "host" ? "com.t3tools.t3code" : "com.apple.Terminal",
+        ["t3_thread": "thread", "term_bundle": id == "host" ? "dev.example.t3-build" : "com.apple.Terminal",
          "term_program": id == "host" ? "" : "Apple_Terminal", "state": "thinking", "ts": 10000]
     }, branch: { _ in "" })
     var thread = Session(json: ["provider": "cursor", "entrypoint": "t3-code", "surface": "t3",
@@ -5096,6 +5137,9 @@ do {
                           frontmost: { nil })
     check(tick.lead?.key == thread.key && tick.lead?.eff == "permission" && board.sessions.count == 2,
           "T3 supplies the live permission even after the hook age cap and replaces both proven mirrors")
+    check(board.recordedBundle(of: thread) == "dev.example.t3-build"
+          && board.sessions["cursor:child"].map(board.recordedBundle(of:)) == "com.apple.Terminal",
+          "a T3 run opens in the app its hook recorded, and a hook row in its own")
     check(board.sessions["cursor:child"] != nil, "inheriting a T3 thread id does not merge an independent terminal")
     board.reloadExternal([:])
     check(Set(board.sessions.keys) == Set(files.map(\.key)), "ending the T3 snapshot restores the hook rows")
@@ -9982,6 +10026,8 @@ do {
     let live = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
     check(live.sessions[key]?.state == "thinking" && live.nativeIDs[key] == "native-a",
           "custom Cursor instance counts as working despite an old request and an optional question")
+    check(live.servers[key] == getpid() && live.restricted(to: ["cursor"]).servers[key] == getpid(),
+          "a row knows the server it came from, so a click can open that build")
     check(live.links[key]?.absoluteString == "t3code://threads/test-environment/a",
           "the link uses the environment from the same directory as the snapshot")
     sqlite3_exec(db, "UPDATE orchestration_v2_projection_runtime_requests SET payload_json='{}' WHERE node_id='new-node'", nil, nil, nil)
@@ -10024,6 +10070,34 @@ do {
     let independent = T3RunSnapshot.read(home: home, drivers: T3RunSnapshot.drivers)
     check(independent.sessions.count == 1 && independent.links[key]?.scheme == "t3code-dev",
           "an unreadable production projection cannot hide an independent development session")
+
+    // Two homes side by side, as with two installed builds: the dead one must not be read.
+    let user = dir.appendingPathComponent("user")
+    for (name, pid) in [(".t3", 999_999), (".t3-other", Int(getpid()))] {
+        let data = user.appendingPathComponent(name + "/userdata")
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        try Data("{\"pid\":\(pid)}".utf8).write(to: data.appendingPathComponent("server-runtime.json"))
+        try Data((name + "-environment").utf8).write(to: data.appendingPathComponent("environment-id"))
+        try FileManager.default.copyItem(at: dir.appendingPathComponent("statev2.sqlite"),
+                                         to: data.appendingPathComponent("statev2.sqlite"))
+    }
+    let homes = T3Sessions.homes(in: user.path, configured: "")
+    check(homes == [user.path + "/.t3", user.path + "/.t3-other"]
+          && T3Sessions.homes(in: user.path, configured: "/chosen") == ["/chosen"],
+          "every .t3 home is looked at unless T3CODE_HOME names one")
+    check(T3RunSnapshot.read(homes: homes, drivers: T3RunSnapshot.drivers).links[key]?.absoluteString
+            == "t3code://threads/.t3-other-environment/a"
+          && T3Sessions.home(ofThread: "a", among: homes) == homes[1],
+          "rows and links come from the home whose server is running")
+    try Data("{\"pid\":\(getpid())}".utf8).write(to: user.appendingPathComponent(".t3/userdata/server-runtime.json"))
+    var firstHome: OpaquePointer?
+    sqlite3_open(homes[0] + "/userdata/statev2.sqlite", &firstHome)
+    sqlite3_exec(firstHome, "DELETE FROM orchestration_v2_projection_threads WHERE thread_id='a'", nil, nil, nil)
+    sqlite3_close(firstHome)
+    check(T3Sessions.home(ofThread: "a", among: homes) == homes[1]
+          && T3RunSnapshot.has(thread: "a", in: URL(fileURLWithPath: homes[1] + "/userdata"))
+          && !T3RunSnapshot.has(thread: "nobody", in: URL(fileURLWithPath: homes[1] + "/userdata")),
+          "two running servers are told apart by the thread they know")
     sqlite3_exec(db, "UPDATE orchestration_v2_projection_runs SET status='completed'", nil, nil, nil)
     let completed = try T3RunSnapshot.read(directory: dir, development: false, drivers: T3RunSnapshot.drivers)
     check(completed.sessions.isEmpty, "completed Cursor history never appears as a live session")
@@ -10161,7 +10235,7 @@ do {
 // One T3 snapshot carries both agents: neither agent's rows may be forgotten for the other's, and
 // a hook row stands down only for a T3 run of its own agent.
 do {
-    let board = SessionBoard(engine: SessionEngine())
+    let board = SessionBoard(engine: SessionEngine(), isT3App: { $0 == "dev.example.t3-build" })
     let date = Date(timeIntervalSince1970: 1)
     // Both "host" rows are hook rows of agents started from T3 thread b; b's run is Antigravity's.
     let hooks = [("antigravity", "cascade-b"), ("cursor", "cascade-b"), ("antigravity", "host"), ("cursor", "host")]
@@ -10170,7 +10244,7 @@ do {
     }
     board.reload(files, read: { path in
         path.hasSuffix("/host")
-            ? ["t3_thread": "b", "term_bundle": "com.t3tools.t3code", "state": "thinking", "ts": 10000]
+            ? ["t3_thread": "b", "term_bundle": "dev.example.t3-build", "state": "thinking", "ts": 10000]
             : ["surface": "cli", "term_program": "Apple_Terminal", "pid": 42, "state": "thinking", "ts": 10000]
     }, branch: { _ in "" })
     func t3Row(_ provider: String, _ thread: String) -> Session {

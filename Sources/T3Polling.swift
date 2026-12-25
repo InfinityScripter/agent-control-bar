@@ -32,11 +32,8 @@ extension StatusController {
         nextT3Poll = now + 4
         let request = UUID()
         t3PollID = request
-        let configuredHome = ProcessInfo.processInfo.environment["T3CODE_HOME"] ?? ""
-        let home = URL(fileURLWithPath: configuredHome.isEmpty ? T3Sessions.defaultHome :
-                           (configuredHome as NSString).expandingTildeInPath, isDirectory: true)
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let result = T3RunSnapshot.read(home: home, drivers: drivers)
+            let result = T3RunSnapshot.read(homes: T3Sessions.homes(), drivers: drivers)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.t3PollID == request else { return }
                 self.t3PollID = nil

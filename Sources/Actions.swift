@@ -170,25 +170,40 @@ extension StatusController {
     func openSession(_ key: String, onFailure: (() -> Void)? = nil) {
         guard let s = sessions[key] else { onFailure?(); return }
         if s.isT3Run {
-            guard let url = t3Snapshot.links[key], NSWorkspace.shared.open(url) else {
+            guard let url = t3Snapshot.links[key] else { onFailure?(); return }
+            // With no hook row to name the build, the app whose server reported the run is it. The
+            // server is a helper process, so the app itself is somewhere above.
+            var recorded = board.recordedBundle(of: s)
+            if recorded.isEmpty, let server = t3Snapshot.servers[key] {
+                recorded = RunningProcesses.nearest(server) { pid in
+                    NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+                        .flatMap { Self.app($0, claims: url.scheme) ? $0 : nil }
+                } ?? ""
+            }
+            if Self.app(recorded, claims: url.scheme) {
+                openTool(["-b", recorded, url.absoluteString], onFailure: onFailure)
+            } else if !NSWorkspace.shared.open(url) {
                 onFailure?()
-                return
             }
             return
         }
         // T3 Code session: open ITS thread. The recorded bundle id names the app at best — and a
         // launcher wrapped around it at worst — so `open -b` below would raise a window that is
-        // showing some other thread, or start the launcher. LaunchServices picks the receiver:
-        // the scheme is T3 Code's alone. With no handler installed, or no environment id on this
-        // machine, the click falls through to the ordinary rules.
+        // showing some other thread, or start the launcher. The link goes to the recorded app when
+        // that app takes it, because two installed builds claim one scheme; otherwise
+        // LaunchServices picks. With no handler installed, or no environment id on this machine,
+        // the click falls through to the ordinary rules.
         //
         // Only a session T3 Code runs itself, which its entrypoint says. The thread id alone does
         // not: every descendant of a thread inherits the variable — an editor or a tmux server
         // first started from T3's terminal — and those sessions keep their own window.
-        if s.entrypoint == "t3-code", let url = T3Sessions.threadURL(threadID: s.t3Thread),
-           NSWorkspace.shared.urlForApplication(toOpen: url) != nil,
-           NSWorkspace.shared.open(url) {
-            return
+        if s.entrypoint == "t3-code",
+           let url = T3Sessions.threadURL(threadID: s.t3Thread, home: T3Sessions.home(ofThread: s.t3Thread)) {
+            if Self.app(s.termBundle, claims: url.scheme) {
+                openTool(["-b", s.termBundle, url.absoluteString], onFailure: onFailure)
+                return
+            }
+            if NSWorkspace.shared.urlForApplication(toOpen: url) != nil, NSWorkspace.shared.open(url) { return }
         }
         // Codex's own deep link, when the model half decided this session is one to follow there
         // (SessionFormat.codexThreadURL says which). `open -b` pins the receiving app rather than
@@ -380,12 +395,23 @@ extension StatusController {
     }
 
 
+    // Whether the app with this bundle id registers the scheme among its CFBundleURLTypes.
+    static func app(_ bundleID: String, claims scheme: String?) -> Bool {
+        guard let scheme, !bundleID.isEmpty else { return false }
+        return urlTypes(ofBundle: bundleID).contains { $0.contains(scheme) }
+    }
+
     // First CFBundleURLTypes scheme of the app carrying this bundle id; nil when the app is
     // gone or registers no URL scheme at all.
     func urlScheme(ofBundle bundleID: String) -> String? {
+        Self.urlTypes(ofBundle: bundleID).compactMap(\.first).first
+    }
+
+    // The schemes of each of the app's CFBundleURLTypes, in order.
+    private static func urlTypes(ofBundle bundleID: String) -> [[String]] {
         guard let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID),
               let types = Bundle(url: appURL)?.infoDictionary?["CFBundleURLTypes"] as? [[String: Any]]
-        else { return nil }
-        return types.compactMap { ($0["CFBundleURLSchemes"] as? [String])?.first }.first
+        else { return [] }
+        return types.compactMap { $0["CFBundleURLSchemes"] as? [String] }
     }
 }

@@ -17,6 +17,8 @@ from, and are kept so the history reads continuously.
   the build also works from a terminal running under Rosetta.
 - **MCP servers are left alone while nobody is working.** With no session and the panel closed,
   the ten-minute MCP check no longer starts them; opening the panel still refreshes the list.
+- **A question in another terminal tab is no longer silent.** When agents run in more than one
+  tab, the sound and banner come even while that terminal is in front.
 
 ### Fixed
 - **Claude Code installed with npm is found.** The app now also looks in nvm's folders and in
@@ -34,6 +36,8 @@ from, and are kept so the history reads continuously.
 - **A copy outside Applications says what to do.** Opened from the disk image or Downloads, the
   app now asks you to move it to Applications, with a Show in Finder button, and trying it that
   way no longer uses up the first launch of the installed copy.
+- **T3 Code sessions from another build.** The app now also finds T3 Code data in `~/.t3-*`
+  folders, and a click opens the thread in the build that runs it.
 
 ## [0.35.0] - 2026-12-22
 
