@@ -24,6 +24,8 @@ from, and are kept so the history reads continuously.
 - **Connect your own agent.** Any agent or plugin can report its sessions by running the app's
   hooks under its own name; see docs/integrations.md. Its rows follow Other services, and all such
   agents share one menu bar icon while they work or wait.
+- **OpenCode sessions.** A small plugin shows your OpenCode 2 sessions as Working, Needs you or
+  Done; see docs/integrations/opencode.md.
 
 ### Changed
 - **The app no longer asks Homebrew for updates.** There is no published cask, so the daily update

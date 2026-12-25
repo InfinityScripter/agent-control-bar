@@ -74,8 +74,8 @@ Your sessions follow **Settings › Services › Other services**. The same swit
 Codex sessions that run on other services. Hiding Claude does not hide your agent. In the menu bar
 all such agents share one icon, shown while one of them works or waits.
 
-For OpenCode, the session rows follow **Other services**. The OpenCode Go limits still follow its
-own switch and key.
+For OpenCode there is a [ready plugin](integrations/opencode.md). Its session rows follow **Other
+services**; the OpenCode Go limits still follow their own switch and key.
 
 ## Try it
 
