@@ -26,7 +26,9 @@ checks until the next launch.
   Anthropic and to no other host: the request refuses redirects outright, so a `30x` answer from
   the endpoint, a proxy or a future move of the API cannot carry the token to another origin —
   it is reported as a failed poll instead. Switch **Check limits with Anthropic** off in Settings → Limits & Keys and
-  this request never happens.
+  this request never happens. It is not sent while Anthropic is hidden in Settings → Services either, or
+  while no sign of Claude is found on this Mac. To look for one the app only checks whether
+  `~/.claude.json`, `~/.claude/projects`, the `claude` program or Claude.app exist.
 - **Current Codex limits every five minutes and on panel opens**, with at least a minute between
   requests: the app calls `account/rateLimits/read` through a read-only `codex app-server` process.
   Codex handles the request to OpenAI and its own authentication. The app does not read Codex's
@@ -176,8 +178,10 @@ this". That is the entire purpose, and the ping is shaped so it can answer nothi
 One indirect kind of traffic is worth naming: the MCP health check runs `claude mcp list` and a
 `tools/list` round trip, which **starts your configured MCP servers** — at launch, every ten
 minutes while a session exists or the panel is open, when the panel opens on a result older than
-two minutes, on **Check MCP now**, and after a toggle. A remote (HTTP/SSE) server sees a
-connection each time; a corporate one may log it; a stdio server runs briefly as a local process. That is your own configuration doing what it
+two minutes, on **Check MCP now**, and after a toggle. With no sign of Claude Code on this Mac its
+check is skipped, unless you turned Anthropic on in Services yourself. A remote (HTTP/SSE) server
+sees a connection each time; a corporate one may log it; a stdio server runs briefly as a local
+process. That is your own configuration doing what it
 does when a session starts, but the app is what triggers it on a schedule.
 
 One boundary inside that: this app never runs a command out of a project's own `.mcp.json`. That

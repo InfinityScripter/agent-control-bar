@@ -59,11 +59,10 @@ struct SubscriptionSelection {
     private(set) var hidden: Set<ModelService>
     private(set) var shown: Set<ModelService> = []
 
-    /// Agents that may be missing from this Mac and so follow detection. Claude is the app's own
-    /// agent and never auto-hides; a provider added later joins without another migration.
+    /// Agents that may be missing from this Mac and so follow detection, Claude among them
+    /// (ClaudePresence); a provider added later joins without another migration.
     static var agents: Set<ModelService> {
-        Set((Provider.sessionProviders + Provider.limitsOnly).filter { $0 != .claude }
-            .map { ModelService.native(for: $0.id) })
+        Set((Provider.sessionProviders + Provider.limitsOnly).map { ModelService.native(for: $0.id) })
     }
 
     init(defaults: UserDefaults) {
@@ -78,13 +77,14 @@ struct SubscriptionSelection {
         switch defaults.string(forKey: "agentDisplay") {
         case "claude":
             hidden.insert(.openai)
+            shown = [.anthropic]
         case "codex":
             hidden.insert(.anthropic)
             shown = [.openai]
         case "both", "hidden":
-            shown = [.openai]
+            shown = [.anthropic, .openai]
         case "all":
-            shown = [.openai, .cursor]
+            shown = [.anthropic, .openai, .cursor]
         case "cursor":
             // Spelled out rather than "every case but Cursor": a service added later was never
             // offered to this pick and must not be hidden by it forever.

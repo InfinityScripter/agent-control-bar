@@ -26,6 +26,11 @@ from, and are kept so the history reads continuously.
   nodejs.org.
 - **The panel speaks one language.** Errors from the backend are now in English on a Mac set to
   Russian.
+- **A hidden Anthropic stays quiet.** No Claude sign-out banner, icon mark or limit checks while
+  it is off in Services, and the Reset reported card names only the agents you show.
+- **No Claude prompts if you don't have Claude.** The app now detects Claude like the other
+  agents, so a Codex-only Mac gets no sign-in block, banner, icon mark or MCP error; turn
+  Anthropic on in Services to show it anyway.
 
 ## [0.35.0] - 2026-12-22
 

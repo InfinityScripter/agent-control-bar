@@ -68,7 +68,9 @@ extension StatusController {
     func refreshMCP(of providers: Set<String>) {
         // Codex's check starts every configured Codex server to ask it for its tools. Gated on
         // the switch AND on Codex being installed, so a Mac without it spawns nothing.
-        let wanted = codexServers && codexInstalled ? providers : providers.subtracting(["codex"])
+        var wanted = codexServers && codexInstalled ? providers : providers.subtracting(["codex"])
+        // Without Claude Code the check can only fail, in a tab someone else's agent is using.
+        if !claudeCodeInUse { wanted.remove("claude") }
         let starting = mcpRefresh.begin(wanted)
         guard !starting.isEmpty else { return }
         let started = ProcessInfo.processInfo.systemUptime
@@ -212,8 +214,9 @@ extension StatusController {
     /// in flight for more than a minute passes a bare minute and is still refused there, and the
     /// rollover marked meanwhile was never asked for again.
     func pollLimitsIfRolledOver(now: Double) {
-        guard oauthLimits, ClaudeLimitsPoll.mayStart(now: now, lastStart: lastLimitsPoll,
-                                                     running: claudeLimitsRunning, force: false),
+        guard oauthLimits, agentDisplay.inPanel(Provider.claude.id),
+              ClaudeLimitsPoll.mayStart(now: now, lastStart: lastLimitsPoll,
+                                        running: claudeLimitsRunning, force: false),
               let newest = limits?.set.rolledOver(since: rolledOverHandled, at: now)
         else { return }
         rolledOverHandled = newest
@@ -227,8 +230,9 @@ extension StatusController {
     /// already on its way (ClaudeLimitsPoll). The file is still picked up by the tick's mtime
     /// gate; the completion only clears the flag and tells the Usage window, if there is one.
     func pollClaudeLimits(now: Double, force: Bool = false) {
-        guard oauthLimits, ClaudeLimitsPoll.mayStart(now: now, lastStart: lastLimitsPoll,
-                                                     running: claudeLimitsRunning, force: force)
+        guard oauthLimits, agentDisplay.inPanel(Provider.claude.id),
+              ClaudeLimitsPoll.mayStart(now: now, lastStart: lastLimitsPoll,
+                                        running: claudeLimitsRunning, force: force)
         else { return }
         lastLimitsPoll = now
         claudeLimitsRunning = true

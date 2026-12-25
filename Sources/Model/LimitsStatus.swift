@@ -84,8 +84,9 @@ extension LimitsStatus {
     /// own poll has answered, and a banner off that file announces a sign-out that may be over.
     /// Gated like the block, so the banner never says what the panel does not show.
     static func signedOutBannerDue(_ status: LimitsStatus?, oauthLimits: Bool, figuresTs: Double?,
-                                   launchedAt: Double) -> Bool {
-        guard let status, signedOutShown(status, oauthLimits: oauthLimits, figuresTs: figuresTs) else { return false }
+                                   launchedAt: Double, claudeShown: Bool = true) -> Bool {
+        guard let status, signedOutShown(status, oauthLimits: oauthLimits, figuresTs: figuresTs,
+                                         claudeShown: claudeShown) else { return false }
         // The script stamps whole seconds, so a poll answered within the launch second carries a
         // stamp just below launchedAt and must still count as this launch's.
         return status.ts >= launchedAt.rounded(.down)
@@ -93,9 +94,11 @@ extension LimitsStatus {
 
     /// Whether anything on screen — the panel block, the one banner, the menu bar sign — may say
     /// Claude Code is signed out. One rule for all three, so the icon never says what the panel
-    /// does not show.
-    static func signedOutShown(_ status: LimitsStatus?, oauthLimits: Bool, figuresTs: Double?) -> Bool {
-        explainable(status, oauthLimits: oauthLimits, figuresTs: figuresTs)?.state == "no-login"
+    /// does not show. A hidden Anthropic says it nowhere: the banner would open a panel without the
+    /// block it points at.
+    static func signedOutShown(_ status: LimitsStatus?, oauthLimits: Bool, figuresTs: Double?,
+                               claudeShown: Bool = true) -> Bool {
+        claudeShown && explainable(status, oauthLimits: oauthLimits, figuresTs: figuresTs)?.state == "no-login"
     }
 
     static let menuBarTip = "Claude Code is not signed in — open the panel to sign in"

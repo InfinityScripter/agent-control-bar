@@ -169,6 +169,9 @@ final class SettingsStore: ObservableObject {
     /// written a status at all, so an older backend shows no line rather than a wrong one.
     var limitsPollStatus: String {
         guard let controller else { return "" }
+        if controller.hiddenModelServices.contains(.anthropic) {
+            return "Anthropic is off in Services. Account checks are paused."
+        }
         let now = Date().timeIntervalSince1970
         return LimitsStatus.pollLine(
             controller.limitsStatus,
@@ -488,6 +491,11 @@ extension StatusController {
         subscriptionSelection.set(service, visible: visible, defaults: .standard)
         if visible, ServiceUsageBoard.services.contains(service) {
             refreshServiceUsage(service)
+        }
+        // Checks were paused while it was hidden; see applyOAuthLimits for why not wait.
+        if visible, service == .anthropic {
+            pollClaudeLimits(now: Date().timeIntervalSince1970)
+            refreshMCP(of: ["claude"])
         }
         renderMenuBar(now: Date().timeIntervalSince1970)
         refreshCounts()

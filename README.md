@@ -54,7 +54,7 @@ Open a new Claude Code session. The first build can take a few minutes. Pick one
 
 ## Connect an agent
 
-Open **Settings › Agents** from the panel. **Agents** connects the apps on your Mac. **Services** controls which subscriptions appear. For example, to see a Claude Code session running on Z.ai, select Z.ai in **Services**.
+Open **Settings › Agents** from the panel. **Agents** connects the apps on your Mac. **Services** controls which subscriptions appear. An agent the app doesn’t find on this Mac, Claude Code included, stays out until the app finds it or you turn it on there. For example, to see a Claude Code session running on Z.ai, select Z.ai in **Services**.
 
 | Agent | How to get the first row in Live |
 | --- | --- |
@@ -146,7 +146,7 @@ Open **Usage › Limits** or look at the top of the panel. Both show the same re
 
 **Cursor** needs a personal API key for subscription figures. Choose **Settings › Limits & Keys › Cursor subscription › Set key…**. The app keeps it in macOS Keychain. When Cursor reports both **Cursor models** and **Other models**, they replace the combined **Overall** row. The time marker appears when Cursor supplies both billing dates.
 
-**Claude** uses Claude Code’s sign-in to ask Anthropic about limits. Turn off **Check limits with Anthropic** in **Limits & Keys** to stop this check. If signed out, choose **Sign in to Claude Code** in the panel.
+**Claude** uses Claude Code’s sign-in to ask Anthropic about limits. Turn off **Check limits with Anthropic** in **Limits & Keys** to stop this check. Hiding Anthropic in **Services** pauses it too. If signed out, choose **Sign in to Claude Code** in the panel.
 
 **Codex** uses its own sign-in. If the account check fails, the panel uses the latest usable reading from local session files and shows its age. The menu bar prefers the standard pool and identifies a reserve fallback in its tooltip. Turn off **Check limits with Codex** in **Limits & Keys** to stop both reads.
 

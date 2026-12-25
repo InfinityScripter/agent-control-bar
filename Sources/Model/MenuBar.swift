@@ -83,8 +83,8 @@ struct MenuBarAgent {
                 gauge: limits.gauge(at: now),
                 reserve: provider == .codex && limits.codexBarWindows(at: now).first?.window.title == "Reserve",
                 signedOut: provider == .claude
-                    && !display.hiddenServices.contains(.anthropic)
-                    && LimitsStatus.signedOutShown(claudeStatus, oauthLimits: oauthLimits, figuresTs: claude?.ts),
+                    && LimitsStatus.signedOutShown(claudeStatus, oauthLimits: oauthLimits, figuresTs: claude?.ts,
+                                                   claudeShown: display.inPanel(provider.id)),
                 asyncQuestion: provider == .codex && own.contains(where: { $0.asyncQuestion }))
         }
     }

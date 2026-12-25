@@ -777,7 +777,7 @@ struct PanelServerRow: View {
 
             if open {
                 VStack(spacing: 0) {
-                    Text("Click a switch to keep a tool out of Claude's context")
+                    Text("Click a switch to keep a tool out of \(Provider.named(server.provider).title)'s context")
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)

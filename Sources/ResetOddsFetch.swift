@@ -62,7 +62,8 @@ extension StatusController {
             UserDefaults.standard.set(resetAnnouncementTracker.json, forKey: "resetAnnouncementLedger")
             UserDefaults.standard.set(data, forKey: "resetOddsCache")
             UserDefaults.standard.set(now, forKey: "resetOddsFetchedAt")
-            resetCelebration.show(providers: announcements.map(\.provider), anchor: statusItem.button)
+            resetCelebration.show(providers: announcements.map(\.provider).filter(agentDisplay.inPanel),
+                                  anchor: statusItem.button)
         } else {
             // The previous figures stay: an old estimate, labelled as old, is still the estimate.
             resetOddsProblem = ResetOddsFeed.problem(status: status, error: error)
