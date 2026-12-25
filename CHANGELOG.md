@@ -7,7 +7,7 @@ Entries up to and including 0.4.3 belong to
 [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar), the project this was forked
 from, and are kept so the history reads continuously.
 
-## [Unreleased]
+## [0.36.0] - 2026-12-25
 
 ### Added
 - **Done is not the same as Idle.** A finished turn reads Done with its age, and a line under the
