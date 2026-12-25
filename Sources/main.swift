@@ -134,7 +134,7 @@ final class StatusController: NSObject, NSWindowDelegate {
 
     /// Whether the app may quit on its own yet; see checkLifecycle().
     var idleQuit = IdleQuit(launchedAt: Date(),
-                            firstLaunch: UserDefaults.standard.string(forKey: "lastRunVersion") == nil)
+                            firstLaunch: FirstRun.isDue(.standard))
     // "Hide idle after" setting (seconds): hide a resting session's ROW once it's been quiet this long.
     // Render-only — it never deletes the file or affects liveness (that's pid-driven now), and the
     // most-recent session is always kept visible (floor at one). 0 = Never. Defaults to 15 min.
@@ -477,7 +477,7 @@ final class StatusController: NSObject, NSWindowDelegate {
         registerPanelHotKey()
         // Once the launch itself has settled. The very first launch also shows the panel: it hangs
         // from the icon, and that is how a new user finds out where the app lives.
-        let firstLaunch = isInstalledCopy && d.object(forKey: "lastRunVersion") == nil
+        let firstLaunch = FirstRun.opensPanel(bundled: Bundle.main.bundleIdentifier != nil, d)
         Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
             guard let self else { return }
             self.preparePanel()

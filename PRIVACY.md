@@ -8,7 +8,8 @@ the switch that stops it.
 ## Network
 
 Background checks can run without an active session. On first launch the app stays open
-for at least five minutes. **Settings → Menu Bar → Keep in menu bar when idle** keeps it
+for at least five minutes. A copy outside Applications treats every launch as the first one
+until a copy in Applications has run. **Settings → Menu Bar → Keep in menu bar when idle** keeps it
 running between sessions. In both cases, enabled account checks continue. The regular MCP
 check pauses while there is no session and the panel is closed; the check at launch still
 starts configured servers, and so can opening the panel. Choose **Quit** in the panel to stop

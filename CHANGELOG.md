@@ -31,6 +31,9 @@ from, and are kept so the history reads continuously.
 - **No Claude prompts if you don't have Claude.** The app now detects Claude like the other
   agents, so a Codex-only Mac gets no sign-in block, banner, icon mark or MCP error; turn
   Anthropic on in Services to show it anyway.
+- **A copy outside Applications says what to do.** Opened from the disk image or Downloads, the
+  app now asks you to move it to Applications, with a Show in Finder button, and trying it that
+  way no longer uses up the first launch of the installed copy.
 
 ## [0.35.0] - 2026-12-22
 

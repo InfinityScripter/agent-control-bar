@@ -351,6 +351,10 @@ extension StatusController {
                     + (hooks.hint.map { " — \($0)" } ?? "")
                     + (hooks.checking ? "  [checking]" : ""))
             }
+            if snapshot.sessions.isEmpty, snapshot.hooks == nil, !snapshot.codexHooksBlocked {
+                lines.append("  " + FirstRun.emptyHint(installed: snapshot.installedCopy)
+                    + (snapshot.installedCopy ? "" : "  [Show in Finder]"))
+            }
             for group in SessionActivityGroup.allCases {
                 let rows = snapshot.sessions.filter { $0.activityGroup == group }
                 guard !rows.isEmpty else { continue }

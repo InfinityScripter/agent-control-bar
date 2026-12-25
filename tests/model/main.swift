@@ -5615,6 +5615,28 @@ idle.reset()
 check(idle.step(now: quitT0 + 30, inUse: false, needed: false) == .stay,
       "a probe that found the app needed starts the clock over")
 
+// The first run is the first one of a copy in Applications.
+do {
+    let suite = "first-run-check-" + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    check(FirstRun.record("0.36.0", installed: false, in: defaults) == nil && FirstRun.isDue(defaults),
+          "a launch from the disk image records nothing, so the next one is still a first run")
+    var fromApplications = IdleQuit(launchedAt: quitT0, firstLaunch: FirstRun.isDue(defaults))
+    check(fromApplications.step(now: quitT0 + 299, inUse: false, needed: false) == .stay
+            && fromApplications.notNeededSince == nil
+            && FirstRun.opensPanel(bundled: true, defaults) && !FirstRun.opensPanel(bundled: false, defaults),
+          "after it, the first launch from Applications gets the five minutes and the open panel")
+    check(FirstRun.record("0.36.0", installed: true, in: defaults) == nil && !FirstRun.isDue(defaults),
+          "which the installed copy then records")
+    check(FirstRun.record("0.37.0", installed: false, in: defaults) == nil
+            && FirstRun.record("0.37.0", installed: true, in: defaults) == "0.36.0",
+          "and a newer copy tried outside Applications does not use up the update's announcement")
+}
+check(FirstRun.emptyHint(installed: true).hasPrefix("Send a prompt")
+        && FirstRun.emptyHint(installed: false).contains("to Applications"),
+      "only a copy outside Applications is asked to move there")
+
 // When closing the panel gives the keyboard back to the app it was opened over.
 check(PanelFocus.handsBack(appActive: true, previousRunning: true, settingsVisible: false),
       "Esc over a running app gives it the keyboard back")
