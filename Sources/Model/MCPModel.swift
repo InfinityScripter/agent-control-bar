@@ -422,6 +422,10 @@ func mcpTint(_ state: String) -> NSColor {
 /// Per agent, because the two checks share nothing: one flag for both made a click on a Claude
 /// server start every Codex server too, and a slow Codex check hold back Claude's.
 struct MCPRefreshPoll {
+    /// Whether the ten-minute timer's check is worth running. It starts every configured server, and
+    /// with the panel closed and no session nobody reads the answer; opening the panel asks again.
+    static func timerDue(panelOpen: Bool, sessions: Int) -> Bool { panelOpen || sessions > 0 }
+
     private var running: Set<String> = []
     private var again: Set<String> = []
     /// Switch commands of each agent on their way, and the agents whose check ran beside one.

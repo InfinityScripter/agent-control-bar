@@ -247,7 +247,7 @@ Run `pgrep -x ClaudeControlBar` in Terminal.
 
 On first launch, the app stays open for at least five minutes so you can find the icon. To keep it running between sessions, turn on **Settings › Menu Bar › Keep in menu bar when idle**.
 
-The app can check account limits without an active session, even during those first five minutes. Claude and Codex limit checks are on by default. Turn them off in **Settings › Limits & Keys**. MCP checks can start configured servers. Choose **Quit** in the panel to stop checks until the next launch.
+The app can check account limits without an active session, even during those first five minutes. Claude and Codex limit checks are on by default. Turn them off in **Settings › Limits & Keys**. MCP checks can start configured servers; the regular one, every ten minutes, pauses while there is no session and the panel is closed. Choose **Quit** in the panel to stop checks until the next launch.
 
 [More fixes, logs and diagnostics](TROUBLESHOOTING.md)
 

@@ -292,6 +292,13 @@ class BuildTimeout(unittest.TestCase):
         inner = inspect.signature(bootstrap.build).parameters["timeout"].default
         self.assertLess(inner, outer)
 
+    def test_плагин_просит_сборку_только_под_свой_процессор(self):
+        seen = os.path.join(self._dir.name, "native")
+        self._write_build_script(f'echo "$CONTROL_BAR_NATIVE" > "{seen}"\n')
+        self.assertTrue(bootstrap.build(os.path.join(self._dir.name, "out.app")))
+        with open(seen) as fh:
+            self.assertEqual(fh.read(), "1\n")
+
     def test_таймаут_убивает_всю_группу_а_не_только_bash(self):
         """bash порождает внука и умирает бы один — внук должен уйти вместе с группой."""
         pidfile = os.path.join(self._dir.name, "grandchild.pid")
@@ -329,13 +336,19 @@ class BuildKeepsWorkingApp(unittest.TestCase):
     REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     SHIMS = {
         "swiftc": 'while [ $# -gt 0 ]; do\n'
+                  '  [ "$1" = "-target" ] && echo "${2%%-*}" >> "$HOME/archs"\n'
                   '  if [ "$1" = "-o" ]; then printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; fi\n'
                   '  shift\ndone\n',
-        "lipo": 'cp "$2" "$5"\n',
+        "lipo": 'for out; do :; done\ncp "$2" "$out"\n',
         "security": "exit 0\n",
         # Сюда сборка дойти не должна; если дойдёт, настоящий образ и Finder ей не достанутся.
         "hdiutil": "exit 1\n",
-        "sysctl": '[ "$FAKE_ARM64" = 1 ] && echo 1\nexit 0\n',
+        "sysctl": 'case "$2" in\n'
+                  '  sysctl.proc_translated) echo "$FAKE_ROSETTA" ;;\n'
+                  '  hw.optional.arm64) [ "$FAKE_ARM64" = 1 ] && echo 1 ;;\n'
+                  'esac\nexit 0\n',
+        # Подменный arch: настоящий -arm64 на Intel-раннере не запустится.
+        "arch": 'echo "$1" >> "$HOME/native"\nshift\nFAKE_ROSETTA= exec "$@"\n',
         "codesign": 'case " $* " in\n'
                     '  *" --verify "*) [ "$FAKE_VERIFY" = fail ] && exit 1 ;;\n'
                     '  *" --sign "*) [ "$FAKE_SIGN" = fail ] && exit 1 ;;\n'
@@ -357,10 +370,11 @@ class BuildKeepsWorkingApp(unittest.TestCase):
         os.makedirs(self.app)
         open(self.old, "w").close()
 
-    def _build(self, *args, sign="ok", verify="ok", arm64="1"):
+    def _build(self, *args, sign="ok", verify="ok", arm64="1", native="", rosetta=""):
         env = {"PATH": self.bin + ":/usr/bin:/bin:/usr/sbin:/sbin", "HOME": self._dir.name,
                "TMPDIR": self._dir.name, "CONTROL_BAR_APP": self.app,
-               "FAKE_SIGN": sign, "FAKE_VERIFY": verify, "FAKE_ARM64": arm64}
+               "FAKE_SIGN": sign, "FAKE_VERIFY": verify, "FAKE_ARM64": arm64,
+               "CONTROL_BAR_NATIVE": native, "FAKE_ROSETTA": rosetta}
         return subprocess.run(["/bin/bash", os.path.join(self.REPO, "build.sh"), *args],
                               env=env, capture_output=True, text=True, timeout=60)
 
@@ -373,6 +387,28 @@ class BuildKeepsWorkingApp(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self._replaced())
         self.assertFalse(os.path.exists(self.old))
+
+    def _archs(self, *args, **kwargs):
+        log = os.path.join(self._dir.name, "archs")
+        if os.path.exists(log):
+            os.remove(log)
+        self._build(*args, **kwargs)
+        with open(log) as fh:
+            return fh.read().split()
+
+    def test_сборка_плагина_только_под_процессор_этого_mac(self):
+        """Второй срез удваивал ожидание. Релизный образ уходит всем и остаётся на оба."""
+        self.assertEqual(self._archs(native="1"), ["arm64"])
+        self.assertEqual(self._archs(native="1", arm64=""), ["x86_64"])
+        self.assertEqual(self._archs(), ["arm64", "x86_64"])
+        self.assertEqual(self._archs("--dmg", native="1"), ["arm64", "x86_64"])
+
+    def test_из_оболочки_rosetta_сборка_перезапускается_родной(self):
+        """Иначе инструменты разработчика только под arm64 не загружаются вовсе."""
+        result = self._build(rosetta="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(os.path.join(self._dir.name, "native")) as fh:
+            self.assertEqual(fh.read(), "-arm64\n")
 
     def test_сбой_подписи_на_apple_silicon_оставляет_прежнее_приложение(self):
         result = self._build(sign="fail")

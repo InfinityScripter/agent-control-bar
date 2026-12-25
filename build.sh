@@ -1,6 +1,11 @@
 #!/bin/bash
 # Builds the menu bar app (and optionally a .dmg with: ./build.sh --dmg).
 set -euo pipefail
+# A Rosetta shell hands its architecture to every child, and Command Line Tools whose libraries
+# are arm64 only then cannot even load: on an M-chip the whole build runs natively instead.
+if [[ "$(PATH="$PATH:/usr/sbin" sysctl -n sysctl.proc_translated 2>/dev/null)" == "1" ]]; then
+  exec arch -arm64 /bin/bash "$0" "$@"
+fi
 cd "$(dirname "$0")"
 # Identity lives in one file so a rename can never half-apply (see identity.env).
 # ./ and not "$(dirname "$0")" again: the cd above already happened, and applying a relative
@@ -36,9 +41,22 @@ trap 'rm -rf "$STAGE_DIR"' EXIT
 
 mkdir -p "$STAGE_APP/Contents/MacOS"
 
-echo "Compiling universal binary (arm64 + x86_64)…"
-# Universal binary so it runs natively on both Apple Silicon and Intel (each Mac uses its own
-# slice, so Rosetta is never involved). swiftc emits one arch per -target, so this is two
+ARCHS=(arm64 x86_64)
+# The plugin builds on the Mac that will run the app (build() in hooks/bootstrap.py), so the other
+# processor's slice would only double the wait. A DMG goes to everyone and always carries both.
+# Asked of the hardware, not `uname -m`, which answers for the shell. /usr/sbin is appended
+# because a hook's PATH is not ours to rely on.
+if [[ "${CONTROL_BAR_NATIVE:-}" == "1" && "${1:-}" != "--dmg" ]]; then
+  if [[ "$(PATH="$PATH:/usr/sbin" sysctl -n hw.optional.arm64 2>/dev/null)" == "1" ]]; then
+    ARCHS=(arm64)
+  else
+    ARCHS=(x86_64)
+  fi
+fi
+
+echo "Compiling for ${ARCHS[*]}…"
+# Universal by default so it runs natively on both Apple Silicon and Intel (each Mac uses its own
+# slice, so Rosetta is never involved). swiftc emits one arch per -target, so that is two
 # compiles joined by lipo. Keep the deployment target pinned, else swiftc stamps the binary
 # with the build machine's OS and it refuses to launch on older systems despite LSMinimumSystemVersion.
 # Sources/Model/ is the UI-free half (parsers, state machines, frame data) that CI also compiles
@@ -50,10 +68,11 @@ echo "Compiling universal binary (arm64 + x86_64)…"
 # parallel the same sources and flags took 43 to 62 s on that Mac. The objects are the same:
 # without -wmo each file is optimised on its own whichever job it lands in.
 JOBS="$(/usr/sbin/sysctl -n hw.ncpu 2>/dev/null || echo 4)"
-swiftc -O -j"$JOBS" -target arm64-apple-macos13.0  Sources/*.swift Sources/Model/*.swift -o "$BIN.arm64"  -framework Cocoa -framework SwiftUI
-swiftc -O -j"$JOBS" -target x86_64-apple-macos13.0 Sources/*.swift Sources/Model/*.swift -o "$BIN.x86_64" -framework Cocoa -framework SwiftUI
-lipo -create "$BIN.arm64" "$BIN.x86_64" -output "$BIN"
-rm -f "$BIN.arm64" "$BIN.x86_64"
+for arch in "${ARCHS[@]}"; do
+  swiftc -O -j"$JOBS" -target "$arch-apple-macos13.0" Sources/*.swift Sources/Model/*.swift -o "$BIN.$arch" -framework Cocoa -framework SwiftUI
+done
+lipo -create "$BIN".* -output "$BIN"
+rm -f "$BIN".*
 
 cat > "$STAGE_APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
