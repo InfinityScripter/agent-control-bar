@@ -6407,6 +6407,29 @@ do {
           "page name search keeps every applicable account row")
 }
 
+// uiconfig.json can change without a rebuild. A boolean in JSON used to become a 1pt window.
+for invalid in ["true", "false", "0", "-240", #""420""#, "null", "1e500", "{"] {
+    let layout = PanelLayout.read(Data("{\"boxWidth\":\(invalid)}".utf8))
+    check(layout.width(visibleWidth: 1024) == 300, "invalid panel width \(invalid) uses the default")
+}
+check(PanelLayout.read(nil).width(visibleWidth: 1024) == 300
+      && PanelLayout.read(Data("{}".utf8)).width(visibleWidth: 1024) == 300,
+      "absent settings preserve the shipped width")
+let narrowPanel = PanelLayout.read(Data(#"{"boxWidth":240}"#.utf8))
+let widePanel = PanelLayout.read(Data(#"{"boxWidth":10000000}"#.utf8))
+check(narrowPanel.width(visibleWidth: 1024) == 280, "a narrow panel keeps the controls reachable")
+check(widePanel.width(visibleWidth: 1024) == 1008 && widePanel.width(visibleWidth: 800) == 784
+      && widePanel.width(visibleWidth: nil) == 300, "the current display bounds a cached request")
+check(PanelLayout.read(Data(#"{"boxWidth":340,"oldKey":"ignored"}"#.utf8)).width(visibleWidth: 1024) == 340,
+      "valid custom widths survive unrelated keys")
+
+check(PanelLayout.minimumWidth >= 2 * (9 + 8) + LimitsStripLayout.nameColumn
+      + 2 * LimitsStripLayout.columnGap + LimitsStripLayout.minBar + LimitsStripLayout.resetColumn,
+      "the panel fits the name, bar and reset time with both insets")
+
+check(PanelLayout.maximumHeight(visibleHeight: 480) == 468,
+      "the panel leaves room for the menu-bar gap and the lower screen inset")
+
 let visibilitySuite = "panel-visibility-check-" + UUID().uuidString
 let visibilityDefaults = UserDefaults(suiteName: visibilitySuite)!
 check(PanelVisibility(defaults: visibilityDefaults) == PanelVisibility(),

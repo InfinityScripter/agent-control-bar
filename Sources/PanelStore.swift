@@ -42,7 +42,7 @@ final class PanelStore: ObservableObject {
     /// servers — and at 2.5 Hz almost every refresh would rebuild a picture that had not moved,
     /// including while the Sessions tab is showing and nothing reads it at all.
     private struct MCPKey: Equatable {
-        let revision: Int
+        let revision: Int?
         /// Nil while Codex servers are left out of the list.
         let codexRevision: Int?
         let checking: Bool
@@ -60,18 +60,22 @@ final class PanelStore: ObservableObject {
 
     init(controller: StatusController) { self.controller = controller }
 
+    #if PANEL_PREVIEW
+    init(snapshot: PanelSnapshot) { self.snapshot = snapshot }
+    #endif
+
     /// Re-read everything and publish if anything moved. Called from the tick while the panel is
     /// open, and once as the panel opens.
     func refresh() {
         guard let controller else { return }
-        let key = MCPKey(revision: controller.mcp.revision,
+        let key = MCPKey(revision: controller.claudeCodeInUse ? controller.mcp.revision : nil,
                          codexRevision: controller.codexServers ? controller.codexMCP.revision : nil,
                          checking: controller.mcpChecking,
                          showingChange: controller.mcp.freshChange() != nil,
                          agents: controller.agentDisplay,
                          refusal: controller.mcpSwitchRefusal)
         if mcpKey != key {
-            mcpCache = PanelMCP(controller)
+            mcpCache = PanelMCP(controller, claudeInUse: key.revision != nil)
             mcpKey = key
         }
         // Both agents, every refresh: the controller keeps them by pet id, so the common case of
@@ -189,10 +193,12 @@ final class PanelStore: ObservableObject {
         if !snapshot.sessions.contains(where: { $0.id == session.id }) { expanded.remove(session.id) }
     }
 
-    /// A row with nowhere to go leaves the panel open: closing it on a click that raises nothing
-    /// looks like the click broke something. The row's tooltip says why.
     func openSession(_ session: PanelSession) {
-        guard session.canOpen else { return }
+        // With no recorded window the row still has a useful destination in this panel.
+        guard session.canOpen else {
+            toggleExpanded(session.id)
+            return
+        }
         controller?.closePanel()
         controller?.openSession(session.id)
     }
@@ -237,11 +243,10 @@ final class PanelStore: ObservableObject {
     /// Same again: Terminal coming forward closes the panel by itself, and an open that failed
     /// leaves the block, button and all, in front of the user.
     func signInClaude() { controller?.signInClaude() }
-    func openSettingsJSON() { controller?.closePanel(); controller?.openSettingsJSON() }
     func openConfig(of provider: String) { controller?.closePanel(); controller?.openConfig(of: provider) }
     func openSettings() { controller?.closePanel(); controller?.openSettingsWindow() }
-    func setUpAgents() {
-        controller?.settingsStore.navigation.select(.agents)
+    func openSettings(at page: SettingsPage) {
+        controller?.settingsStore.navigation.select(page)
         openSettings()
     }
     func openUsage() { controller?.closePanel(); controller?.openUsageWindow() }
@@ -346,6 +351,7 @@ struct PanelSnapshot: Equatable {
     var width: CGFloat = PanelTheme.width
     /// How tall the scrolling half may get on the screen this panel opens on.
     var contentCap: CGFloat = PanelTheme.minContentHeight
+    var maximumHeight = PanelLayout.maximumHeight(visibleHeight: 600)
     var sessions: [PanelSession] = []
     var hiddenIdle = 0
     var offersClaudeHistory = false
@@ -459,6 +465,7 @@ struct PanelMCP: Equatable {
     var live = 0
     var visible = 0
     var toolsLine = ""
+    var configProviders: [Provider] = []
     /// What moved in the last 45 seconds, already worded. nil once it has aged out.
     var change: String?
     var changeIsBad = false
@@ -470,8 +477,8 @@ struct PanelMCP: Equatable {
     /// An EPERM error is macOS's network-volume permission in practice, and it has its own fix.
     var errorIsPermission = false
     var checking = false
-    var summary: String { "\(live) of \(visible) connected" }
-    var isEmpty: Bool { groups.isEmpty && waitingAuth.isEmpty && error == nil }
+    var summary: String { visible > 0 ? "\(live) of \(visible) connected" : "MCP servers" }
+    var isEmpty: Bool { groups.isEmpty && waitingAuth.isEmpty && error == nil && refusal == nil }
 
     /// How many server rows precede a group, so a staggered entrance counts down the whole list.
     func rowsBefore(group index: Int) -> Int {
@@ -539,6 +546,7 @@ extension PanelSnapshot {
         visibility = c.panelVisibility
         if !Provider.all.contains(where: { agents.inPanel($0.id) }) { visibility.mcp = false }
         width = c.boxWidth
+        maximumHeight = PanelLayout.maximumHeight(visibleHeight: c.panelScreen?.visibleFrame.height ?? 600)
         // The strip first: the list's height cap is the screen less everything fixed, and the
         // strip's height is counted from the groups and rows it is about to draw — from the same
         // `now`, so the two cannot disagree about a window that rolls over between them.
@@ -584,7 +592,7 @@ extension PanelSnapshot {
 }
 
 extension PanelMCP {
-    init(_ c: StatusController) {
+    init(_ c: StatusController, claudeInUse: Bool) {
         // Taken once. `MCPModel.visible` filters the server array on every read, and the four
         // figures below used to ask for it four times — five throwaway arrays per refresh, each
         // copy retaining every server's nested tool list.
@@ -594,8 +602,10 @@ extension PanelMCP {
         // listing Claude's servers would be the one place the other agent was still in view.
         let agents = c.agentDisplay
         // Claude's half also needs Claude Code: without it the last picture is never refreshed.
-        let claudeShown = agents.inPanel(Provider.claude.id) && c.claudeCodeInUse
+        let claudeShown = agents.inPanel(Provider.claude.id) && claudeInUse
         let codexShown = c.codexServers && agents.inPanel(Provider.codex.id)
+        if claudeShown { configProviders.append(.claude) }
+        if codexShown { configProviders.append(.codex) }
         let shown = (claudeShown ? c.mcp.visible : []) + (codexShown ? c.codexMCP.visible : [])
         live = shown.filter { $0.state == "ok" }.count
         visible = shown.count
@@ -603,7 +613,7 @@ extension PanelMCP {
         // and "440 of 440 tools on" wrapped the title onto a second line.
         let on = shown.reduce(0) { $0 + $1.liveTools }
         let total = shown.reduce(0) { $0 + max($1.tools.count, $1.reportedTools ?? 0) }
-        toolsLine = "\(on)/\(total) \(total == 1 ? "tool" : "tools")"
+        if total > 0 { toolsLine = "\(on)/\(total) \(total == 1 ? "tool" : "tools")" }
         if claudeShown, let moved = c.mcp.freshChange() {
             change = Self.wording(moved)
             changeIsBad = !moved.down.isEmpty

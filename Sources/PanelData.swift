@@ -125,8 +125,7 @@ extension StatusController {
     /// The most the strip may take before it goes behind the switcher: the screen less the
     /// panel's chrome, the list's minimum and everything else above the list.
     private func panelStripRoom(now: Double) -> CGFloat {
-        let screen = statusItem.button?.window?.screen ?? NSScreen.main
-        return (screen?.visibleFrame.height ?? 600) - Self.panelChromeHeight - PanelTheme.minContentHeight
+        return (panelScreen?.visibleFrame.height ?? 600) - Self.panelChromeHeight - PanelTheme.minContentHeight
             - panelStripExtra(strip: LimitsStrip(), now: now)
     }
 
@@ -233,8 +232,7 @@ extension StatusController {
     /// A constant here would be a guess about someone else's display, and when it ran long the
     /// panel's top edge got pushed up off the icon to make room.
     func panelContentCap(strip: LimitsStrip, now: Double) -> CGFloat {
-        let screen = statusItem.button?.window?.screen ?? NSScreen.main
-        let available = (screen?.visibleFrame.height ?? 600)
+        let available = (panelScreen?.visibleFrame.height ?? 600)
             - Self.panelChromeHeight - panelStripExtra(strip: strip, now: now)
         return max(PanelTheme.minContentHeight, available)
     }

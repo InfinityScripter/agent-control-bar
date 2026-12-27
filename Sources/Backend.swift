@@ -416,8 +416,6 @@ extension StatusController {
                                on: enabled))
     }
 
-    @objc func openSettingsJSON() { openConfig(of: "claude") }
-
     /// The file where THIS agent's servers are configured. The button used to be a fixed path to
     /// settings.json, which for a Codex row opens a file that has nothing to do with it.
     func openConfig(of provider: String) {

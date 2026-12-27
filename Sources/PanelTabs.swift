@@ -21,7 +21,7 @@ struct PanelSessionsTab: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .padding(.top, 8)
+                .padding(.top, PanelTheme.itemGap)
             }
             switch store.sessionView {
             case .claude: PanelClaudeHistory(store: store)
@@ -37,7 +37,7 @@ struct PanelSessionsTab: View {
             if let hooks = store.snapshot.hooks { hooksBlock(hooks) }
             if let error = store.snapshot.sessionDismissalError {
                 PanelNotice(glyph: "exclamationmark.triangle", text: error)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, PanelTheme.itemGap)
             }
             if store.snapshot.sessions.isEmpty && store.liveQuery.isEmpty {
                 if store.snapshot.hooks == nil && !store.snapshot.codexHooksBlocked {
@@ -70,35 +70,36 @@ struct PanelSessionsTab: View {
     private var hiddenIdleButton: some View {
         let count = store.snapshot.hiddenIdle
         return Button { store.showIdle() } label: {
-            HStack(spacing: 4) {
-                Text("\(count) idle hidden ·").foregroundStyle(.secondary)
-                Text("Show").foregroundStyle(Color.accentColor)
+            HStack(spacing: PanelTheme.inlineGap) {
+                Text("\(count) idle hidden ·").foregroundStyle(PanelTheme.secondaryText)
+                Text("Show").underline().fontWeight(.semibold)
             }
-            .font(.system(size: 11, weight: .medium))
-            .frame(maxWidth: .infinity)
+            .font(PanelTheme.detail)
+            .frame(maxWidth: .infinity, minHeight: PanelTheme.controlSize)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.top, 8)
+        .padding(.top, PanelTheme.itemGap)
     }
 
     private func liveSearchBar(_ search: LiveSessionSearch) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: PanelTheme.controlGap) {
             PanelSearchField(prompt: "Find a project, branch or agent", query: $store.liveQuery) {
                 if let target = search.target {
                     Button { store.openSession(target) } label: {
                         Label("Open", systemImage: "return")
+                            .font(PanelTheme.detail.weight(.semibold))
+                            .panelIconTarget()
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
                     .fixedSize()
                     .accessibilityLabel("Open \(target.name)")
                 } else if store.liveQuery.isEmpty {
-                    Text("⌘F").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text("⌘F").foregroundStyle(PanelTheme.secondaryText).accessibilityHidden(true)
                 } else {
                     Text("\(search.rows.count) / \(store.snapshot.sessions.count)")
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(PanelTheme.secondaryText)
                         .fixedSize()
                 }
             }
@@ -109,27 +110,28 @@ struct PanelSessionsTab: View {
                 Button { store.liveQuery = "" } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "exclamationmark.circle.fill")
-                            .foregroundStyle(PanelTheme.limitFigure(.warning))
+                            .foregroundStyle(.primary)
                         Text("\(search.hiddenAttention) waiting outside results")
-                        Spacer(minLength: 4)
-                        Text("Show all").foregroundStyle(Color.accentColor)
+                        Spacer(minLength: PanelTheme.inlineGap)
+                        Text("Show all").underline().fontWeight(.semibold)
                     }
-                    .font(.system(size: 11, weight: .medium))
+                    .font(PanelTheme.detail)
+                    .frame(minHeight: PanelTheme.controlSize)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Show all sessions. \(search.hiddenAttention) waiting outside the results.")
             }
         }
-        .padding(.top, 8)
+        .padding(.top, PanelTheme.itemGap)
     }
 
     private func sessionGroup(_ group: SessionActivityGroup, rows: [PanelSession]) -> some View {
         VStack(spacing: 0) {
             PanelSectionTitle(text: group.rawValue) {
                 Text("\(rows.count)")
-                    .font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(PanelTheme.caption.monospacedDigit())
+                    .foregroundStyle(PanelTheme.secondaryText)
             }
             PanelCard {
                 VStack(spacing: 0) {
@@ -160,15 +162,15 @@ struct PanelSessionsTab: View {
     /// Worded as the thing to DO, not as "sessions are hidden": someone who has not started Codex
     /// today has no sessions to hide, and a line claiming otherwise would be its own small lie.
     private var codexHooksBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: PanelTheme.controlGap) {
             PanelNotice(glyph: "exclamationmark.triangle",
                         text: "Approve Codex's hooks to see its sessions")
             Text(Self.codexHooksReason(store.snapshot.codexHooksUntrusted))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(PanelTheme.detail)
+                .foregroundStyle(PanelTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
-            HStack(spacing: 6) {
+                .padding(.horizontal, PanelTheme.inlineGap)
+            HStack(spacing: PanelTheme.controlGap) {
                 Button("Show file") { store.revealCodexHooks() }
                     .buttonStyle(PanelButtonStyle())
                     .help(CodexHookTrust.fileHelp)
@@ -180,16 +182,16 @@ struct PanelSessionsTab: View {
                 .help("Has Codex record its approval of this app's hooks — only these, with the "
                       + "hash Codex computes itself — then asks it again.")
             }
-            .padding(.top, 2)
+            .padding(.top, PanelTheme.tight)
             if store.snapshot.codexApproveFailed {
                 Text(CodexHookTrust.noAnswer)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
+                    .font(PanelTheme.detail)
+                    .foregroundStyle(PanelTheme.secondaryText)
+                    .padding(.horizontal, PanelTheme.inlineGap)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 8)
+        .padding(.top, PanelTheme.itemGap)
     }
 
     /// Typed constant per the code conventions, and one sentence per question: what is happening,
@@ -206,20 +208,20 @@ struct PanelSessionsTab: View {
     /// repaired settings.json), and a button to look again once it has. The app also looks again
     /// by itself every few minutes; the button is for the person who just ran the fix.
     private func hooksBlock(_ hooks: PanelHooks) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: PanelTheme.controlGap) {
             PanelNotice(glyph: "exclamationmark.triangle", text: hooks.title)
             Text(hooks.reason)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(PanelTheme.detail)
+                .foregroundStyle(PanelTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+                .padding(.horizontal, PanelTheme.inlineGap)
             if let hint = hooks.hint {
                 // As a key, so the address in it is a link.
                 Text(LocalizedStringKey(hint))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(PanelTheme.detail)
+                    .foregroundStyle(PanelTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, PanelTheme.inlineGap)
             }
             Button(hooks.checking ? "Checking…" : "Try again") { store.checkHooks() }
                 .buttonStyle(PanelButtonStyle())
@@ -227,22 +229,22 @@ struct PanelSessionsTab: View {
                 .help("Installs the hooks again and checks for Node.js and Python")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 10)
+        .padding(.bottom, PanelTheme.rowInset)
     }
 
     private var emptyState: some View {
         PanelCard {
             VStack(alignment: .leading, spacing: 7) {
                 Label("No live sessions", systemImage: "terminal")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(PanelTheme.name.weight(.semibold))
                 Text(FirstRun.emptyHint(installed: store.snapshot.installedCopy))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(PanelTheme.detail)
+                    .foregroundStyle(PanelTheme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
+                HStack(spacing: PanelTheme.controlGap) {
                     Group {
                         if store.snapshot.installedCopy {
-                            Button("Set up agents…") { store.setUpAgents() }
+                            Button("Set up agents…") { store.openSettings(at: .agents) }
                         } else if !Bundle.main.bundlePath.contains("/AppTranslocation/") {
                             // macOS runs a downloaded copy from a hidden folder of its own, and
                             // that is what Finder would show.
@@ -274,11 +276,19 @@ private struct PanelRowBackground: View {
 
     var body: some View {
         let picked = highlight.id == id
-        if needsYou {
-            Color(nsColor: StatusController.amber).opacity(picked ? 0.30 : 0.16)
-        } else {
-            picked ? PanelTheme.highlightFill(scheme) : .clear
+        ZStack {
+            if needsYou {
+                Color(nsColor: StatusController.amber).opacity(0.12)
+            } else if picked {
+                PanelTheme.highlightFill(scheme)
+            }
+            if picked {
+                RoundedRectangle(cornerRadius: PanelTheme.wellCorner, style: .continuous)
+                    .strokeBorder(PanelTheme.secondaryText, lineWidth: 1.5)
+                    .padding(PanelTheme.tight)
+            }
         }
+        .allowsHitTesting(false)
     }
 }
 
@@ -303,48 +313,69 @@ struct PanelSessionRow: View {
 
     private var open: Bool { store.expanded.contains(session.id) }
 
-    /// A long name is cut at this width, so the hover carries it whole, with the folder that tells two worktrees of one project apart.
+    private var rowAction: String {
+        if session.canOpen { return "Bring this session’s app to the front" }
+        return open ? "No window recorded. Hide details" : "No window recorded. Show details"
+    }
+
     private var rowHelp: String {
-        let action = session.questionLabel != nil ? Session.asyncQuestionHint
-            : session.canOpen ? "Bring this session’s app to the front"
-            : "No window recorded for this session"
         let path = (session.detail.cwd as NSString).abbreviatingWithTildeInPath
-        return [agentTitle + " · " + session.name, path, action].filter { !$0.isEmpty }.joined(separator: "\n")
+        return [agentTitle + " · " + session.name, session.branch, path,
+                session.questionLabel == nil ? "" : Session.asyncQuestionHint, rowAction]
+            .filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    @ViewBuilder
+    private var sessionNotices: some View {
+        if session.questionLabel != nil {
+            HStack(spacing: PanelTheme.inlineGap) {
+                Label("Optional question", systemImage: "questionmark.bubble")
+                    .font(PanelTheme.detail.weight(.medium))
+                    .help(Session.asyncQuestionHint)
+                Spacer(minLength: 0)
+                if !session.tag.isEmpty { PanelTag(text: session.tag).fixedSize() }
+            }
+        }
+        if !session.canOpen {
+            Text(open ? "No window · Hide details" : "No window · Show details")
+                .font(PanelTheme.detail)
+                .foregroundStyle(PanelTheme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: PanelTheme.itemGap) {
                 Button { store.openSession(session) } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: PanelTheme.itemGap) {
                         marker.frame(width: 26, height: 32)
                         // The figure and the badge sit beside the NAME, not beside the pair of
                         // lines. Centred across both they took their width out of the subtitle
                         // too, and the clock at the end of it was the first thing to go:
                         // "main · Running command…" with no elapsed time at all.
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: PanelTheme.tight) {
                             titleLine
                             statusLine
+                            sessionNotices
                         }
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(rowHelp)
+                .accessibilityHint(rowAction)
                 .modifier(PanelRowSelected(id: session.id, highlight: store.highlight))
 
                 Button { store.toggleExpanded(session.id) } label: {
-                    // The glyph is 9pt. Without a frame and a shape around it the hit area IS the
-                    // drawn chevron, which is a target you have to aim at — measured: repeated
-                    // clicks a couple of points off did nothing at all.
                     PanelDisclosure(open: open)
-                        .frame(width: 22, height: 26)
+                        .frame(width: PanelTheme.controlSize, height: 26)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(open ? "Hide details" : "Show details")
+                .accessibilityLabel(open ? "Hide details for \(session.name)" : "Show details for \(session.name)")
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, PanelTheme.rowInset)
             .padding(.vertical, 7)
 
             if let ask = session.ask {
@@ -362,7 +393,7 @@ struct PanelSessionRow: View {
         .overlay(alignment: .leading) {
             if session.eff == "permission" {
                 Capsule().fill(Color(nsColor: StatusController.amber))
-                    .frame(width: 3).padding(.vertical, 9)
+                    .frame(width: 3).padding(.vertical, PanelTheme.pad)
             }
         }
         .onContinuousHover { phase in
@@ -390,29 +421,26 @@ struct PanelSessionRow: View {
     }
 
     private var titleLine: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: PanelTheme.controlGap) {
             Text(session.name)
-                .font(.system(size: 13, weight: .medium))
-                .lineLimit(1)
+                .font(PanelTheme.name)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 // A chat's title says the most at its start, a project's name often at both ends.
                 .truncationMode(session.project.isEmpty ? .middle : .tail)
-            if let question = session.questionLabel {
-                PanelTag(text: question).fixedSize()
-                    .help(Session.asyncQuestionHint)
-            }
             Spacer(minLength: 0)
             if let pct = session.pct {
                 Text("\(session.assumed ? "~" : "")\(pct)%")
-                    .font(.system(size: 12).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(PanelTheme.body.monospacedDigit())
+                    .foregroundStyle(.primary)
                     .fixedSize()
             }
             if sessionOnly {
                 Text(session.tag.isEmpty ? agentTitle : agentTitle + " · " + session.tag)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.primary.opacity(0.78))
+                    .font(PanelTheme.caption.weight(.medium))
+                    .foregroundStyle(PanelTheme.secondaryText)
                     .fixedSize()
-            } else if !session.tag.isEmpty {
+            } else if session.questionLabel == nil && !session.tag.isEmpty {
                 PanelTag(text: session.tag).fixedSize()
             }
         }
@@ -432,13 +460,13 @@ struct PanelSessionRow: View {
             HStack(spacing: 0) {
                 if !session.place.isEmpty {
                     Text(session.place).truncationMode(.middle)
-                    if sessionOnly { Spacer(minLength: 6) }
+                    if sessionOnly { Spacer(minLength: PanelTheme.controlGap) }
                     else { Text(" · ").layoutPriority(1) }
                 }
                 progress.monospacedDigit().layoutPriority(1)
             }
-            .font(.system(size: 11, weight: session.eff == "permission" ? .semibold : .regular))
-            .foregroundStyle(session.eff == "permission" ? Color.primary : Color.primary.opacity(0.78))
+            .font(PanelTheme.detail.weight(session.eff == "permission" ? .semibold : .regular))
+            .foregroundStyle(session.eff == "permission" ? Color.primary : PanelTheme.secondaryText)
             .lineLimit(1)
             if let service = session.serviceLabel {
                 PanelTag(text: service).fixedSize()
@@ -466,21 +494,26 @@ struct PanelSessionRow: View {
                 }
                 .buttonStyle(PanelButtonStyle())
                 .help("Copy the terminal command to resume this \(agentTitle) chat in its project")
+            } else if !session.canOpen && !session.detail.cwd.isEmpty {
+                PanelCopyButton { store.copyToPasteboard(session.detail.cwd) } label: { copied in
+                    Label("Copy folder path", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(PanelButtonStyle())
             }
             Button { store.dismissSession(session) } label: {
                 Text("Remove from list")
-                    .foregroundStyle(sessionOnly ? Color.primary.opacity(0.78) : .secondary)
+                    .foregroundStyle(PanelTheme.secondaryText)
             }
             .buttonStyle(PanelButtonStyle())
             .accessibilityLabel("Remove \(session.name) from list")
             Text("Hides this status until new activity. The chat and process stay open.")
-                .font(.system(size: 10))
-                .foregroundStyle(sessionOnly ? Color.primary.opacity(0.78) : .secondary)
+                .font(PanelTheme.caption)
+                .foregroundStyle(PanelTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.bottom, 9)
+        .padding(.horizontal, PanelTheme.rowInset)
+        .padding(.bottom, PanelTheme.pad)
     }
 
     private var rowAccessibilityLabel: String {
@@ -535,12 +568,12 @@ private struct PanelPermissionAsk: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: PanelTheme.controlGap) {
             Text(ask.command)
                 .font(.system(size: 11, design: .monospaced))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 8) {
+            HStack(spacing: PanelTheme.itemGap) {
                 Button { answer(allow: true) } label: { Text("Allow once").foregroundStyle(.primary) }
                     .accessibilityLabel("Allow once, \(sessionName)")
                     .focusable(false)
@@ -555,8 +588,8 @@ private struct PanelPermissionAsk: View {
                     .onChange(of: geo.frame(in: .global).origin) { _ in moved.wrappedValue.at = now }
             })
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 9)
+        .padding(.horizontal, PanelTheme.rowInset)
+        .padding(.bottom, PanelTheme.pad)
     }
 }
 
@@ -571,13 +604,13 @@ struct PanelSessionDetailView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             if let pct {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: PanelTheme.inlineGap) {
                     HStack {
-                        Text("Context").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("Context").font(PanelTheme.detail).foregroundStyle(PanelTheme.secondaryText)
                         Spacer()
                         Text(contextFigure(pct))
-                            .font(.system(size: 11).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .font(PanelTheme.detail.monospacedDigit())
+                            .foregroundStyle(PanelTheme.secondaryText)
                     }
                     PanelBar(value: Double(max(0, min(100, pct))) / 100,
                              fill: PanelTheme.level(Double(pct) / 100)
@@ -591,13 +624,16 @@ struct PanelSessionDetailView: View {
                     if let added = detail.linesAdded, let removed = detail.linesRemoved,
                        added + removed > 0 {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("LINES").font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(.tertiary)
-                            HStack(spacing: 4) {
-                                Text("+\(added)").foregroundStyle(Color(nsColor: .systemGreen))
-                                Text("−\(removed)").foregroundStyle(Color(nsColor: .systemRed))
+                            Text("LINES").font(PanelTheme.caption.weight(.medium))
+                                .foregroundStyle(.primary)
+                            HStack(spacing: PanelTheme.inlineGap) {
+                                Text("+\(added)")
+                                Text("−\(removed)")
                             }
-                            .font(.system(size: 12).monospacedDigit())
+                            .font(PanelTheme.body.monospacedDigit())
+                            .foregroundStyle(.primary)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Lines added, \(added). Lines removed, \(removed).")
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -605,28 +641,28 @@ struct PanelSessionDetailView: View {
             }
             if let dirty = detail.dirty, dirty > 0 {
                 Text("\(dirty) uncommitted \(dirty == 1 ? "file" : "files")")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color(nsColor: .systemOrange))
+                    .font(PanelTheme.detail.weight(.medium))
+                    .foregroundStyle(.primary)
             }
             if !detail.model.isEmpty || !detail.cwd.isEmpty {
-                HStack(spacing: 6) {
+                HStack(spacing: PanelTheme.controlGap) {
                     if !detail.model.isEmpty {
                         Text(SessionFormat.prettyModel(detail.model))
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(.primary.opacity(0.72))
+                            .font(PanelTheme.caption.monospaced())
+                            .foregroundStyle(PanelTheme.secondaryText)
                     }
                     if !detail.cwd.isEmpty {
                         Text(shortPath)
-                            .font(.system(size: 10, design: .monospaced))
-                            .foregroundStyle(.primary.opacity(0.72))
+                            .font(PanelTheme.caption.monospaced())
+                            .foregroundStyle(PanelTheme.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.head)
                     }
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 9)
+        .padding(.horizontal, PanelTheme.rowInset)
+        .padding(.bottom, PanelTheme.pad)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -642,9 +678,9 @@ struct PanelSessionDetailView: View {
 
     private func detailCell(_ caption: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(caption.uppercased()).font(.system(size: 9, weight: .medium))
-                .foregroundStyle(.tertiary)
-            Text(value).font(.system(size: 12).monospacedDigit())
+            Text(caption.uppercased()).font(PanelTheme.caption.weight(.medium))
+                .foregroundStyle(.primary)
+            Text(value).font(PanelTheme.body.monospacedDigit())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -656,6 +692,7 @@ struct PanelMCPTab: View {
     @ObservedObject var store: PanelStore
 
     private var mcp: PanelMCP { store.snapshot.mcp }
+    private let authHint = "Run /mcp in Claude Code to authorise these servers."
     /// The waiting list expands like any other row, out of the same set: a second piece of state
     /// would need its own animation gate and its own reset on open, and would drift from both.
     private var showWaiting: Bool { store.expanded.contains(PanelStore.waitingAuthID) }
@@ -663,37 +700,37 @@ struct PanelMCPTab: View {
     var body: some View {
         VStack(spacing: 0) {
             PanelSectionTitle(text: mcp.summary) {
-                Text(mcp.toolsLine)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                // The two rows that used to sit at the bottom of the menu, as the two glyphs they
-                // always were: one re-checks, one opens the file every switch here writes to.
-                Button { store.checkMCPNow() } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .medium))
+                if !mcp.toolsLine.isEmpty {
+                    Text(mcp.toolsLine)
+                        .font(PanelTheme.caption.monospacedDigit())
+                        .foregroundStyle(PanelTheme.secondaryText)
+                        .fixedSize()
                 }
-                .buttonStyle(PanelButtonStyle(filled: false))
-                .keyboardShortcut("r", modifiers: .command)
-                .disabled(mcp.checking)
-                .help(mcp.checking ? "Checking MCP…" : "Check MCP now (⌘R)")
-                .accessibilityLabel("Check MCP now")
-                Button { store.openSettingsJSON() } label: {
-                    Image(systemName: "arrow.up.forward.square")
-                        .font(.system(size: 11, weight: .medium))
+                if !mcp.configProviders.isEmpty {
+                    Button { store.checkMCPNow() } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(PanelButtonStyle(filled: false))
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(mcp.checking)
+                    .help(mcp.checking ? "Checking MCP…" : "Check MCP now (⌘R)")
+                    .accessibilityLabel("Check MCP now")
+                    configButton
                 }
-                .buttonStyle(PanelButtonStyle(filled: false))
-                .help("Open settings.json — every server and tool switch is written there")
-                .accessibilityLabel("Open settings.json")
+            }
+
+            if mcp.isEmpty {
+                emptyState
             }
 
             if let change = mcp.change {
-                Text("changed:  " + change)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(mcp.changeIsBad ? Color(nsColor: .systemRed)
-                                                     : Color(nsColor: .systemBlue))
+                Label("Changed · " + change,
+                      systemImage: mcp.changeIsBad ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath")
+                    .font(PanelTheme.detail.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, PanelTheme.inlineGap)
                     .padding(.bottom, 5)
                     // Worth saying exactly once, next to the change that prompts the question.
                     .help("Applies to new sessions — an open one keeps the tools it started with")
@@ -715,7 +752,7 @@ struct PanelMCPTab: View {
                             }
                         }
                     }
-                    .padding(.bottom, 4)
+                    .padding(.bottom, PanelTheme.inlineGap)
                 }
             }
 
@@ -724,32 +761,99 @@ struct PanelMCPTab: View {
         }
     }
 
+    @ViewBuilder
+    private var configButton: some View {
+        if mcp.configProviders.count > 1 {
+            Menu {
+                ForEach(mcp.configProviders, id: \.id) { provider in
+                    Button(configTitle(provider)) { store.openConfig(of: provider.id) }
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle").panelIconTarget()
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Open an agent’s MCP configuration")
+            .accessibilityLabel("Open MCP configuration")
+        } else if let provider = mcp.configProviders.first {
+            Button { store.openConfig(of: provider.id) } label: {
+                Image(systemName: "arrow.up.forward.square")
+            }
+            .buttonStyle(PanelButtonStyle(filled: false))
+            .help(configTitle(provider))
+            .accessibilityLabel(configTitle(provider))
+        }
+    }
+
+    private func configTitle(_ provider: Provider) -> String {
+        let file = (provider.configFile(home: "") as NSString).lastPathComponent
+        return "Open \(provider.title) \(file)"
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: PanelTheme.controlGap) {
+            if mcp.configProviders.isEmpty {
+                Text("No agents available for MCP")
+                Text("Show Claude Code or Codex in Services. For Codex, also turn on “Include Codex servers” in Panel.")
+                    .font(PanelTheme.detail)
+                    .foregroundStyle(PanelTheme.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: PanelTheme.itemGap) {
+                    Button("Services…") { store.openSettings(at: .services) }
+                    Button("Panel…") { store.openSettings(at: .panel) }
+                }
+                .buttonStyle(PanelButtonStyle())
+            } else if mcp.checking {
+                HStack(spacing: PanelTheme.controlGap) {
+                    PanelSpinner()
+                    Text("Checking servers…")
+                }
+            } else {
+                Text("No MCP servers listed")
+                Text("Check your agent’s configuration, then press ⌘R to refresh.")
+                    .font(PanelTheme.detail)
+                    .foregroundStyle(PanelTheme.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(PanelTheme.body)
+        .frame(maxWidth: .infinity)
+        .padding(PanelTheme.sectionGap)
+    }
+
     private var waitingBlock: some View {
         VStack(spacing: 0) {
             Button { store.toggleExpanded(PanelStore.waitingAuthID) } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: PanelTheme.controlGap) {
                     Text("\(mcp.waitingAuth.count) waiting for authorisation")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(PanelTheme.detail)
+                        .foregroundStyle(PanelTheme.secondaryText)
                     PanelDisclosure(open: showWaiting)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 8)
+                .padding(.horizontal, PanelTheme.inlineGap)
+                .padding(.vertical, PanelTheme.itemGap)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Run /mcp in a terminal to authorise these")
+            .help(authHint)
 
             if showWaiting {
                 PanelCard {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: PanelTheme.inlineGap) {
                         ForEach(mcp.waitingAuth, id: \.self) { name in
-                            Text(name).font(.system(size: 12)).foregroundStyle(.secondary)
+                            Text(name).font(PanelTheme.body)
                         }
+                        Text(authHint)
+                            .font(PanelTheme.detail)
+                            .foregroundStyle(PanelTheme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, PanelTheme.rowInset)
+                    .padding(.vertical, PanelTheme.itemGap)
                 }
             }
         }
@@ -761,25 +865,24 @@ struct PanelMCPTab: View {
     private func refusalBlock(_ refusal: SwitchRefusal) -> some View {
         let config = (Provider.named(refusal.provider).configFile(home: "") as NSString).lastPathComponent
         return VStack(alignment: .leading, spacing: 7) {
-            Text("Switch not applied: " + refusal.reason)
-                .font(.system(size: 11))
-                .foregroundStyle(Color(nsColor: .systemRed))
-                .fixedSize(horizontal: false, vertical: true)
+            PanelNotice(glyph: "exclamationmark.triangle", text: "Switch not applied. " + refusal.reason)
             Button("Open " + config) { store.openConfig(of: refusal.provider) }
                 .buttonStyle(PanelButtonStyle())
                 .help("The file this switch writes to")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 4)
-        .padding(.bottom, 8)
+        .padding(.horizontal, PanelTheme.inlineGap)
+        .padding(.bottom, PanelTheme.itemGap)
     }
 
     private func errorBlock(_ error: String) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("Check failed: " + error)
-                .font(.system(size: 11))
-                .foregroundStyle(Color(nsColor: .systemRed))
-                .fixedSize(horizontal: false, vertical: true)
+            PanelNotice(glyph: "exclamationmark.triangle", text: "Check failed: " + error)
+            if !mcp.errorIsPermission {
+                Button(mcp.checking ? "Checking…" : "Retry check") { store.checkMCPNow() }
+                    .buttonStyle(PanelButtonStyle())
+                    .disabled(mcp.checking)
+            }
             // EPERM against a session's folder is macOS's network-volume permission in practice:
             // FUSE mounts (arc, sshfs) count as network volumes, the dialog is shown once, and a
             // declined one is never asked again by the system — the checks then fail forever with
@@ -802,8 +905,8 @@ struct PanelMCPTab: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 9)
-        .padding(.horizontal, 4)
+        .padding(.top, PanelTheme.pad)
+        .padding(.horizontal, PanelTheme.inlineGap)
     }
 }
 
@@ -815,13 +918,13 @@ struct PanelGroupCaption: View {
         VStack(spacing: 0) {
             if divided { PanelHairline().padding(.top, 5) }
             Text(title.uppercased())
-                .font(.system(size: 9.5, weight: .medium))
+                .font(PanelTheme.caption.weight(.medium))
                 .kerning(0.4)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(PanelTheme.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .padding(.top, 6)
-                .padding(.bottom, 2)
+                .padding(.horizontal, PanelTheme.rowInset)
+                .padding(.top, PanelTheme.controlGap)
+                .padding(.bottom, PanelTheme.tight)
         }
     }
 }
@@ -834,47 +937,45 @@ struct PanelServerRow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: PanelTheme.itemGap) {
                 marker
                 Text(server.name)
-                    .font(.system(size: 13))
-                    .foregroundStyle(server.enabled ? Color.primary : Color.secondary)
+                    .font(PanelTheme.name)
+                    .foregroundStyle(server.enabled ? Color.primary : PanelTheme.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Spacer(minLength: 4)
+                Spacer(minLength: PanelTheme.inlineGap)
                 Text(server.tail)
-                    .font(.system(size: 11.5).monospacedDigit())
-                    .foregroundStyle(server.state == "failed" ? Color(nsColor: .systemRed)
-                                                              : Color.secondary)
+                    .font(PanelTheme.detail.monospacedDigit())
+                    .foregroundStyle(server.state == "failed" ? Color.primary : PanelTheme.secondaryText)
                 if !server.tools.isEmpty {
                     Button { store.toggleExpanded(server.id) } label: {
                         PanelDisclosure(open: open)
-                            .frame(width: 20, height: 22)
-                            .contentShape(Rectangle())
+                            .panelIconTarget()
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(open ? "Hide tools" : "Show tools")
+                    .accessibilityLabel(open ? "Hide tools for \(server.name)" : "Show tools for \(server.name)")
                 }
                 Toggle(server.name, isOn: Binding(
                     get: { server.enabled },
                     set: { store.setServer(server, enabled: $0) }))
                     .toggleStyle(.switch)
-                    .controlSize(.mini)
+                    .controlSize(.small)
                     .labelsHidden()
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
+            .padding(.horizontal, PanelTheme.rowInset)
+            .padding(.vertical, PanelTheme.inlineGap)
             .help(server.tip)
 
             if open {
                 VStack(spacing: 0) {
                     Text("Click a switch to keep a tool out of \(Provider.named(server.provider).title)'s context")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                        .font(PanelTheme.caption)
+                        .foregroundStyle(PanelTheme.secondaryText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 22)
                         .padding(.top, 3)
-                        .padding(.bottom, 4)
+                        .padding(.bottom, PanelTheme.inlineGap)
                     ForEach(server.tools) { tool in
                         PanelToolRow(tool: tool, server: server, store: store)
                     }
@@ -906,23 +1007,23 @@ struct PanelToolRow: View {
     let store: PanelStore
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: PanelTheme.itemGap) {
             Text(tool.name)
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(tool.enabled ? Color.secondary : Color.secondary.opacity(0.55))
+                .font(PanelTheme.detail.monospaced())
+                .foregroundStyle(tool.enabled ? Color.primary : PanelTheme.secondaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Spacer(minLength: 4)
+            Spacer(minLength: PanelTheme.inlineGap)
             Toggle(tool.name, isOn: Binding(
                 get: { tool.enabled },
                 set: { store.setTool(server: server, tool: tool.name, enabled: $0) }))
                 .toggleStyle(.switch)
-                .controlSize(.mini)
+                .controlSize(.small)
                 .labelsHidden()
         }
         .padding(.leading, 22)
-        .padding(.trailing, 10)
-        .padding(.vertical, 2)
+        .padding(.trailing, PanelTheme.rowInset)
+        .padding(.vertical, PanelTheme.tight)
         .help(tool.help)
     }
 }

@@ -32,7 +32,7 @@ struct PanelClaudeHistory: View {
                 results(history)
             }
         }
-        .padding(.top, 8)
+        .padding(.top, PanelTheme.itemGap)
         .onAppear(perform: refresh)
     }
 
@@ -67,25 +67,16 @@ struct PanelClaudeHistory: View {
     private func historyRow(_ thread: ClaudeHistory.Thread) -> some View {
         let live = store.snapshot.liveClaudeIDs.contains(thread.id)
         let openLabel = live ? "Focus live session" : "Open in Claude"
-        return HStack(spacing: 8) {
+        return HStack(spacing: PanelTheme.itemGap) {
             Image(systemName: "bubble.left")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(PanelTheme.detail)
+                .foregroundStyle(PanelTheme.secondaryText)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: PanelTheme.tight) {
                 Text(thread.title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(PanelTheme.body.weight(.medium))
                     .lineLimit(2)
-                HStack(spacing: 5) {
-                    Text(subtitle(thread, live: live))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if !thread.sourceLabel.isEmpty {
-                        PanelTag(text: thread.sourceLabel).fixedSize()
-                    }
-                }
+                subtitle(thread, live: live)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .help([thread.title, thread.cwd, thread.branch].filter { !$0.isEmpty }.joined(separator: "\n"))
@@ -114,15 +105,16 @@ struct PanelClaudeHistory: View {
                 .accessibilityLabel(copied ? "Resume command copied" : "Copy resume command for \(thread.title)")
             }
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, PanelTheme.pad)
         .padding(.vertical, 7)
     }
 
-    private func subtitle(_ thread: ClaudeHistory.Thread, live: Bool) -> String {
-        let date = Date(timeIntervalSince1970: thread.updatedAt)
-        return [live ? "Live" : "", thread.workspace, thread.branch, SessionFormat.touched(date)]
+    private func subtitle(_ thread: ClaudeHistory.Thread, live: Bool) -> some View {
+        let updated = Date(timeIntervalSince1970: thread.updatedAt)
+        let detail = [live ? "Live" : "", thread.workspace, thread.branch]
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
+        return PanelHistorySubtitle(detail: detail, date: SessionFormat.touched(updated), tag: thread.sourceLabel)
     }
 
     private func refresh() {

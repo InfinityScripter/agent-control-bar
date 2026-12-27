@@ -22,12 +22,12 @@ struct PanelSearchField<Trailing: View>: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: PanelTheme.controlGap) {
             Button {
                 // AppKit can focus a text field while it is a whole screen above the viewport.
                 scroll?.scrollTo(field)
                 focused = true
-            } label: { Image(systemName: "magnifyingglass") }
+            } label: { Image(systemName: "magnifyingglass").panelIconTarget() }
                 .buttonStyle(.plain)
                 .keyboardShortcut("f", modifiers: .command)
                 .accessibilityLabel(prompt)
@@ -40,16 +40,17 @@ struct PanelSearchField<Trailing: View>: View {
                 Button {
                     query.wrappedValue = ""
                     focused = true
-                } label: { Image(systemName: "xmark.circle.fill") }
+                } label: { Image(systemName: "xmark.circle.fill").panelIconTarget() }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear filter")
             }
             trailing
         }
-        .font(.system(size: 11))
-        .padding(8)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? Color.accentColor : .clear))
+        .font(PanelTheme.detail)
+        .padding(.horizontal, PanelTheme.itemGap)
+        .padding(.vertical, PanelTheme.inlineGap)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: PanelTheme.controlCorner))
+        .overlay(RoundedRectangle(cornerRadius: PanelTheme.controlCorner).strokeBorder(focused ? Color.accentColor : .clear))
         .id(field)
     }
 }
@@ -63,11 +64,39 @@ struct PanelHistorySearchField: View {
 
     var body: some View {
         PanelSearchField(prompt: prompt, query: query) {
-            Button(action: refresh) { Image(systemName: "arrow.clockwise") }
+            Button(action: refresh) { Image(systemName: "arrow.clockwise").panelIconTarget() }
                 .buttonStyle(.plain)
                 .disabled(refreshing)
                 .help(refreshLabel)
                 .accessibilityLabel(refreshLabel)
+        }
+    }
+}
+
+// Keep the full date and source together, even when a branch needs truncation.
+struct PanelHistorySubtitle: View {
+    let detail: String
+    let date: String
+    let tag: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            line(detail.isEmpty ? date : "\(detail) · \(date)").fixedSize()
+            VStack(alignment: .leading, spacing: PanelTheme.tight) {
+                if !detail.isEmpty {
+                    Text(detail).lineLimit(1).truncationMode(.middle)
+                }
+                line(date)
+            }
+        }
+        .font(PanelTheme.caption)
+        .foregroundStyle(PanelTheme.secondaryText)
+    }
+
+    private func line(_ text: String) -> some View {
+        HStack(spacing: PanelTheme.inlineGap) {
+            Text(text)
+            if !tag.isEmpty { PanelTag(text: tag).fixedSize() }
         }
     }
 }
@@ -78,9 +107,9 @@ struct PanelHistoryLoading: View {
     var body: some View {
         HStack(spacing: 7) {
             ProgressView().controlSize(.small)
-            Text(text).font(.system(size: 11))
+            Text(text).font(PanelTheme.detail)
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, PanelTheme.sectionGap)
     }
 }
 
@@ -89,11 +118,11 @@ struct PanelHistoryMessage: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
+            .font(PanelTheme.detail)
+            .foregroundStyle(PanelTheme.secondaryText)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
+            .padding(.vertical, PanelTheme.sectionGap)
     }
 }
 
@@ -104,9 +133,9 @@ struct PanelHistoryPageNote: View {
 
     var body: some View {
         Text("Search covers the \(count) most recent entries.")
-            .font(.system(size: 10))
-            .foregroundStyle(.secondary)
+            .font(PanelTheme.caption)
+            .foregroundStyle(PanelTheme.secondaryText)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, PanelTheme.inlineGap)
     }
 }

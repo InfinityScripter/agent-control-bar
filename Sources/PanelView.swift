@@ -30,19 +30,18 @@ struct PanelLimitHeading: View {
     let title: String
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: PanelTheme.inlineGap) {
             ProviderHeaderMark(provider: provider, size: 14)
             Text(title)
-                .font(.system(size: 10, weight: .semibold))
+                .font(PanelTheme.caption.weight(.semibold))
                 .lineLimit(1)
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(PanelTheme.secondaryText)
     }
 }
 
 // The panel itself: the limits strip, the two tabs, and the footer. Everything above the tabs is
-// deliberately fixed — the strip and the banner are what a glance is for, and a glance should not
-// have to scroll or switch tabs to land on them.
+// visible at a glance while it fits above the scrolling list.
 struct PanelView: View {
     @ObservedObject var store: PanelStore
     @Environment(\.colorScheme) private var scheme
@@ -60,7 +59,7 @@ struct PanelView: View {
         store.snapshot.sessions.filter { $0.activityGroup == .needsYou }.count
     }
 
-    var body: some View {
+    private var overview: some View {
         VStack(spacing: 0) {
             if let update = store.snapshot.update {
                 PanelUpdateBanner(update: update, store: store)
@@ -76,6 +75,17 @@ struct PanelView: View {
             }
             if store.snapshot.visibility.chance, let odds = store.snapshot.resetOdds {
                 PanelResetOddsCard(store: store, odds: odds)
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Several wrapped notices can exceed the strip's estimate on a short display.
+            // Only the overflow case needs a second scroll view. Keep the tabs and footer pinned.
+            ViewThatFits(in: .vertical) {
+                overview.fixedSize(horizontal: false, vertical: true)
+                ScrollView(.vertical) { overview }
             }
             if !store.snapshot.visibility.tabs.isEmpty {
                 tabBar
@@ -105,16 +115,18 @@ struct PanelView: View {
                                     .onChange(of: geo.size.height) { contentHeight = $0 }
                             })
                     }
-                    .scrollIndicators(.never)
                 }
                 .id(store.liveRequest)
                 .frame(height: min(max(contentHeight, 1), store.snapshot.contentCap))
                 .clipped()
             }
-            footer
+            PanelFooter(note: store.snapshot.visibility.limits ? store.snapshot.limits.footerNote : "",
+                        usage: store.openUsage, settings: store.openSettings, quit: store.quit)
+                .padding(.top, PanelTheme.pad)
         }
         .padding(PanelTheme.pad)
         .frame(width: store.snapshot.width)
+        .frame(maxHeight: store.snapshot.maximumHeight)
         .background(PanelMaterial())
         // The corner is clipped here rather than on the window's layer: the window's shadow is
         // computed from the alpha channel, so rounding the content is also what rounds the shadow.
@@ -142,8 +154,8 @@ struct PanelView: View {
         VStack(spacing: LimitsStripLayout.groupGap) {
             if strip.groups.isEmpty && !strip.emptyNote.isEmpty {
                 well(Text(strip.emptyNote)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary))
+                    .font(PanelTheme.detail)
+                    .foregroundStyle(PanelTheme.secondaryText))
             }
             if strip.tabs { providerSwitcher(strip) }
             ForEach(strip.wells) { well in
@@ -159,20 +171,20 @@ struct PanelView: View {
     private func well(_ content: some View) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .padding(.horizontal, PanelTheme.itemGap)
+            .padding(.vertical, PanelTheme.pad)
+            .background(RoundedRectangle(cornerRadius: PanelTheme.wellCorner, style: .continuous)
                 .fill(PanelTheme.wellFill(scheme)))
     }
 
     private func warningNoticeBlock(_ notice: PanelLimitsNotice) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: PanelTheme.controlGap) {
             PanelNotice(glyph: "exclamationmark.triangle", text: notice.title)
             Text(notice.hint)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(PanelTheme.detail)
+                .foregroundStyle(PanelTheme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+                .padding(.horizontal, PanelTheme.inlineGap)
             if notice.offerSignIn {
                 Button("Sign in to Claude Code") { store.signInClaude() }
                     .buttonStyle(PanelButtonStyle())
@@ -193,77 +205,63 @@ struct PanelView: View {
     /// provider's fullest window, coloured by the same thresholds as the bars themselves.
     private func providerSwitcher(_ strip: LimitsStrip) -> some View {
         let current = strip.drawn.first?.provider
-        return HStack(spacing: 2) {
+        return HStack(spacing: PanelTheme.tight) {
             ForEach(strip.groups) { group in
                 let active = group.provider == current
                 Button { store.selectLimitsProvider(group.provider) } label: {
-                    VStack(spacing: 4) {
-                        HStack(spacing: 5) {
+                    VStack(spacing: PanelTheme.inlineGap) {
+                        HStack(spacing: PanelTheme.inlineGap) {
                             ProviderHeaderMark(provider: group.provider, size: 15)
                             // Past three tabs a name no longer fits beside its logo; the tooltip
                             // and VoiceOver still say it.
                             if strip.tabNames {
                                 Text(group.title)
-                                    .font(.system(size: 11.5, weight: active ? .medium : .regular))
+                                    .font(PanelTheme.body.weight(active ? .medium : .regular))
                                     .lineLimit(1)
                             }
+                            if group.worst?.remaining == 0 {
+                                Text("0%").font(PanelTheme.caption.weight(.semibold)).fixedSize()
+                            }
                         }
-                        .foregroundStyle(active ? Color.primary : Color.secondary)
                         if let worst = group.worst {
-                            // What is left, like the rows. A spent window would leave nothing
-                            // to colour, and that is the one moment the colour matters: it gets
-                            // the whole hairline, faint, in its warning colour.
+                            // Zero has an empty track and an explicit figure beside the logo.
                             let tint = worst.level.map { PanelTheme.limitFill($0) }
-                                ?? Color.primary.opacity(active ? 0.45 : 0.25)
-                            PanelBar(value: worst.remaining > 0 ? worst.leftFraction : 1,
-                                     fill: worst.remaining > 0 ? tint : tint.opacity(0.4),
-                                     height: 2.5)
-                                .padding(.horizontal, 6)
+                                ?? Color.primary.opacity(active ? 0.75 : 0.60)
+                            PanelBar(value: worst.leftFraction, fill: tint, height: 2.5)
+                                .padding(.horizontal, PanelTheme.controlGap)
                         }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 5)
-                    .matchedGeometryEffect(id: group.provider, in: providerPill)
-                    .contentShape(Rectangle())
+                    .panelSegment(id: group.provider, selected: active, in: providerPill)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(active ? [.isSelected] : [])
                 .accessibilityLabel(group.spokenTab)
-                .help(group.tip)
+                .help(group.spokenTab)
             }
         }
-        .background(PanelPill(chosen: current ?? "", bar: providerPill))
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(PanelTheme.wellFill(scheme)))
+        .panelTrack(scheme, chosen: current ?? "", in: providerPill)
     }
 
     // MARK: tabs
 
     private var tabBar: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: PanelTheme.tight) {
             ForEach(Array(store.snapshot.visibility.tabs.enumerated()), id: \.element) { i, tab in
                 Button { store.tab = tab } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: tab.icon).font(.system(size: 11, weight: .medium))
-                        Text(tab.title).font(.system(size: 12,
-                                                     weight: store.tab == tab ? .medium : .regular))
+                    HStack(spacing: PanelTheme.inlineGap) {
+                        Image(systemName: tab.icon).font(PanelTheme.detail.weight(.medium))
+                        Text(tab.title).font(PanelTheme.body.weight(store.tab == tab ? .medium : .regular))
                         if tab == .sessions, attentionCount > 0 {
                             Label("\(attentionCount)", systemImage: "exclamationmark.circle.fill")
-                                .font(.system(size: 10).monospacedDigit())
-                                .foregroundStyle(PanelTheme.limitFigure(.warning))
+                                .font(PanelTheme.caption.monospacedDigit())
+                                .foregroundStyle(.primary)
                                 .accessibilityLabel(attentionCount == 1 ? "1 session needs you" : "\(attentionCount) sessions need you")
                         } else if let count = badge(for: tab) {
                             Text(count)
-                                .font(.system(size: 10).monospacedDigit())
-                                .foregroundStyle(.tertiary)
+                                .font(PanelTheme.caption.monospacedDigit())
                         }
                     }
-                    .foregroundStyle(store.tab == tab ? Color.primary : Color.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 5)
-                    .matchedGeometryEffect(id: tab, in: tabPill)
-                    .contentShape(Rectangle())
+                    .panelSegment(id: tab, selected: store.tab == tab, in: tabPill)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
@@ -271,10 +269,7 @@ struct PanelView: View {
                 .accessibilityAddTraits(store.tab == tab ? [.isSelected] : [])
             }
         }
-        .background(PanelPill(chosen: store.tab, bar: tabPill))
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(PanelTheme.wellFill(scheme)))
+        .panelTrack(scheme, chosen: store.tab, in: tabPill)
         .padding(.top, 7)
     }
 
@@ -285,7 +280,7 @@ struct PanelView: View {
             return n > 0 ? "\(n)" : nil
         case .mcp:
             let mcp = store.snapshot.mcp
-            return mcp.isEmpty ? nil : "\(mcp.live)/\(mcp.visible)"
+            return mcp.visible == 0 ? nil : "\(mcp.live)/\(mcp.visible)"
         }
     }
 
@@ -296,50 +291,37 @@ struct PanelView: View {
         case .mcp:      PanelMCPTab(store: store)
         }
     }
-
-    // MARK: footer
-
-    private var footer: some View {
-        // At most one provider's age ("Limits · 4 min ago"): a group with a header dates itself,
-        // so the footer speaks only for a group drawn without one (LimitsStrip.footerNote).
-        HStack(spacing: 8) {
-            // Never cut: with three buttons in the row it is the buttons that give way, one word
-            // at a time, and they can only do that around a note of a known width.
-            Text(store.snapshot.visibility.limits ? store.snapshot.limits.footerNote : "")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
-                .fixedSize()
-            PanelFooterButtons(usage: store.openUsage, settings: store.openSettings, quit: store.quit)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .padding(.top, 9)
-        .padding(.horizontal, 3)
-    }
 }
 
-/// The footer's buttons: Usage (⌘U), Settings (⌘,) and Quit (⌘Q).
-///
-/// All three with their words fit only when the limits note is absent.
-/// Beside a one-provider note ("Limits · 59 min ago") the row has about 170pt, so the words go
-/// one by one until the row fits: Usage first — the newest button, the one nobody has learned by
-/// its word yet — then Quit, whose power glyph reads alone, and Settings last. A button without
-/// its word keeps its shortcut and says its name as a tooltip.
-struct PanelFooterButtons: View {
+/// The live panel and the Usage preview share the note and its buttons. A group with a
+/// header dates itself, so the footer carries at most one age (LimitsStrip.footerNote).
+struct PanelFooter: View {
+    let note: String
     let usage: () -> Void
     let settings: () -> Void
     let quit: () -> Void
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            row(usageWord: true, quitWord: true, settingsWord: true)
-            row(usageWord: false, quitWord: true, settingsWord: true)
-            row(usageWord: false, quitWord: false, settingsWord: true)
-            row(usageWord: false, quitWord: false, settingsWord: false)
+        HStack(spacing: PanelTheme.itemGap) {
+            Text(note)
+                .font(.system(size: 10.5))
+                .foregroundStyle(PanelTheme.secondaryText)
+                .fixedSize()
+            // Keep the full age. Drop the words from Usage, then Quit, then Settings.
+            // Each button keeps its shortcut, tooltip and accessible name.
+            ViewThatFits(in: .horizontal) {
+                row(usageWord: true, quitWord: true, settingsWord: true)
+                row(usageWord: false, quitWord: true, settingsWord: true)
+                row(usageWord: false, quitWord: false, settingsWord: true)
+                row(usageWord: false, quitWord: false, settingsWord: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
+        .padding(.horizontal, 3)
     }
 
     private func row(usageWord: Bool, quitWord: Bool, settingsWord: Bool) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: PanelTheme.itemGap) {
             button("Usage", symbol: "chart.bar.xaxis", key: "u", worded: usageWord, action: usage)
             button("Settings", symbol: "gearshape", key: ",", worded: settingsWord, action: settings)
             button("Quit", symbol: "power", key: "q", worded: quitWord, action: quit)
@@ -355,7 +337,7 @@ struct PanelFooterButtons: View {
                 // The hidden letter keeps the button as tall as its worded neighbours.
                 ZStack {
                     Text("X").hidden()
-                    Image(systemName: symbol).font(.system(size: 11))
+                    Image(systemName: symbol).font(PanelTheme.detail)
                 }
             }
         }
@@ -370,7 +352,7 @@ struct PanelFooterButtons: View {
 struct PanelIconLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 5) {
-            configuration.icon.font(.system(size: 11))
+            configuration.icon.font(PanelTheme.detail)
             configuration.title
         }
     }
@@ -392,10 +374,10 @@ struct PanelLimitGroupView: View {
             }
             ForEach(group.rows) { PanelLimitRowView(row: $0) }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, PanelTheme.itemGap)
         .padding(.vertical, LimitsStripLayout.pad)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: PanelTheme.wellCorner, style: .continuous)
             .fill(PanelTheme.wellFill(scheme)))
         // The group's own tooltip (plan, age, source, reset odds) where no row has one of its
         // own: a headerless group has nowhere else to say how old its figures are.
@@ -409,25 +391,25 @@ struct PanelLimitGroupHeader: View {
     let group: LimitGroup
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: PanelTheme.controlGap) {
             ProviderHeaderMark(provider: group.provider, size: 14)
             HStack(spacing: 0) {
                 Text(group.title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(PanelTheme.detail.weight(.medium))
                     .foregroundStyle(.primary)
                     .layoutPriority(1)
                 if let plan = group.plan {
                     // The plan gives way before the provider's name does.
                     Text(" · \(plan)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(PanelTheme.detail)
+                        .foregroundStyle(PanelTheme.secondaryText)
                 }
             }
             .lineLimit(1)
             Spacer(minLength: 0)
             Text(group.age)
-                .font(.system(size: 10).monospacedDigit())
-                .foregroundStyle(.tertiary)
+                .font(PanelTheme.caption.monospacedDigit())
+                .foregroundStyle(PanelTheme.secondaryText)
                 .fixedSize()
         }
         .frame(height: LimitsStripLayout.headerHeight)
@@ -447,8 +429,8 @@ struct PanelLimitRowView: View {
                 // The name keeps its width ahead of the word "left": a fixed name is never cut
                 // (the model check measures every one beside "100%"), a service's model name may be.
                 Text(row.name)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(PanelTheme.detail)
+                    .foregroundStyle(PanelTheme.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(1)
@@ -483,13 +465,13 @@ struct PanelLimitRowView: View {
     private func figure(worded: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text("\(row.remaining)%")
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(PanelTheme.limitFigure(row.level))
+                .font(PanelTheme.detail.weight(.medium).monospacedDigit())
+                .foregroundStyle(.primary)
                 .fixedSize()
             if worded {
                 Text("left")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(PanelTheme.detail)
+                    .foregroundStyle(PanelTheme.secondaryText)
                     .fixedSize()
             }
         }
@@ -502,16 +484,16 @@ struct PanelLimitRowView: View {
     private var arrow: some View {
         if let pace = row.pace {
             Image(systemName: pace.glyph)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .font(PanelTheme.caption.weight(.semibold))
+                .foregroundStyle(PanelTheme.secondaryText)
                 .help(row.paceTip ?? "")
         }
     }
 
     private var reset: some View {
         Text(row.reset)
-            .font(.system(size: 10).monospacedDigit())
-            .foregroundStyle(.secondary)
+            .font(PanelTheme.caption.monospacedDigit())
+            .foregroundStyle(PanelTheme.secondaryText)
             .lineLimit(1)
             .fixedSize()
     }
@@ -530,21 +512,21 @@ struct PanelLimitCalmRowView: View {
         HStack(spacing: 0) {
             ProviderHeaderMark(provider: row.provider, size: 14)
             Text(row.title)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .font(PanelTheme.detail)
+                .foregroundStyle(PanelTheme.secondaryText)
                 .fixedSize()
                 .padding(.leading, 6)
-            Spacer(minLength: 8)
+            Spacer(minLength: PanelTheme.itemGap)
             Text(row.reason)
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
+                .font(PanelTheme.caption)
+                .foregroundStyle(PanelTheme.secondaryText)
                 .lineLimit(1)
         }
         .frame(height: LimitsStripLayout.rowHeight)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, PanelTheme.itemGap)
         .padding(.vertical, LimitsStripLayout.pad)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: PanelTheme.wellCorner, style: .continuous)
             .fill(PanelTheme.wellFill(scheme)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.tip)
@@ -567,25 +549,25 @@ struct PanelUpdateBanner: View {
     }
 
     private var card: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: PanelTheme.itemGap) {
             Image(systemName: icon).font(.system(size: 13))
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 12, weight: .medium))
+                Text(title).font(PanelTheme.body.weight(.medium))
                 Text(update.stage ?? subtitle)
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PanelTheme.secondaryText)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
             if update.stage == nil {
                 Image(systemName: "arrow.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .font(PanelTheme.caption.weight(.semibold))
+                    .foregroundStyle(PanelTheme.secondaryText)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
+        .padding(.horizontal, PanelTheme.pad)
+        .padding(.vertical, PanelTheme.itemGap)
         .background(RoundedRectangle(cornerRadius: PanelTheme.cardCorner, style: .continuous)
             .fill(Color(nsColor: .controlAccentColor).opacity(0.14)))
         .contentShape(Rectangle())
