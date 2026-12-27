@@ -50,7 +50,7 @@ jobs:
       - name: Shell scripts pass shellcheck
         run: shellcheck -x build.sh hooks/statusline.sh
 
-  # The job below builds with macos-latest's compiler, and that is newer than the Swift in many a
+  # The check job builds with the runner's default compiler, and that is newer than the Swift in many a
   # Mac's Command Line Tools — while the plugin compiles the app on the user's own Mac, with
   # whatever Swift is there. Swift 6.0.3 gave up type-checking a Settings page the runner's
   # compiler accepted ("unable to type-check this expression in reasonable time"), so build.sh
@@ -58,7 +58,7 @@ jobs:
   # the solver gives up long before code generation. Fails loudly when the image stops shipping
   # a Swift 6.0 Xcode — then pin an older image or retire the job, but do not let it pass empty.
   swift-6-0:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -85,7 +85,7 @@ jobs:
             Sources/*.swift Sources/Model/*.swift -framework Cocoa -framework SwiftUI
 
   check:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
