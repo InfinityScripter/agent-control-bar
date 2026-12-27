@@ -2,6 +2,10 @@
 
 macOS menu-bar приложение: статус сессий Claude Code, MCP-серверов и лимитов. Плагин Claude Code. Swift (universal binary) + Node-хуки + Python-скрипты.
 
+## Native UI changes
+
+Before changing a view, read [DESIGN.md](DESIGN.md) and follow the [project design skill](.agents/skills/agent-control-bar-design/SKILL.md). Render the affected surface before and after the change and inspect both appearances.
+
 ## Ключевые команды
 
 - Сборка: `./build.sh` (staging→swap, подпись, опц. нотаризация)

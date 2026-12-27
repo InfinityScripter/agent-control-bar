@@ -198,6 +198,8 @@ extension StatusController {
         previous.activate(options: [])
     }
 
+    var panelScreen: NSScreen? { statusItem.button?.window?.screen ?? NSScreen.main }
+
     /// Where the panel hangs: under the status item, right edge aligned with the button's, pulled
     /// back onto the screen when the item sits near a corner. A crowded menu bar can park the item
     /// off-screen entirely (measured at x ≈ −8650 on this machine), and anchoring to that would
@@ -205,18 +207,19 @@ extension StatusController {
     /// top-right of the screen the pointer is on.
     private func positionPanel(_ window: NSWindow) {
         let size = window.frame.size
-        let screen = statusItem.button?.window?.screen ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? .zero
-        var anchor = CGPoint(x: visible.maxX - size.width - 8, y: visible.maxY - size.height - 4)
+        let visible = panelScreen?.visibleFrame ?? .zero
+        let inset = PanelLayout.screenInset
+        var anchor = CGPoint(x: visible.maxX - size.width - inset,
+                             y: visible.maxY - size.height - PanelLayout.anchorGap)
         if let button = statusItem.button, let host = button.window {
             let frame = host.convertToScreen(button.convert(button.bounds, to: nil))
             if visible.intersects(frame) {
-                anchor.x = min(max(frame.maxX - size.width, visible.minX + 8),
-                               visible.maxX - size.width - 8)
-                anchor.y = frame.minY - size.height - 4
+                anchor.x = min(max(frame.maxX - size.width, visible.minX + inset),
+                               visible.maxX - size.width - inset)
+                anchor.y = frame.minY - size.height - PanelLayout.anchorGap
             }
         }
-        window.setFrameOrigin(NSPoint(x: anchor.x, y: max(anchor.y, visible.minY + 8)))
+        window.setFrameOrigin(NSPoint(x: anchor.x, y: max(anchor.y, visible.minY + inset)))
     }
 
     private func makePanelWindow() -> PanelHostWindow {
@@ -230,7 +233,7 @@ extension StatusController {
         // itself at boxWidth, and a window that started at a different number would sit at the
         // wrong anchor until the first resize moved it.
         let window = PanelHostWindow(
-            contentRect: NSRect(x: 0, y: 0, width: boxWidth, height: 200),
+            contentRect: NSRect(x: 0, y: 0, width: panelStore.snapshot.width, height: 200),
             styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentViewController = host
         window.isOpaque = false
@@ -374,7 +377,8 @@ extension StatusController {
             }
         }
         if snapshot.visibility.mcp {
-            lines.append("MCP — \(snapshot.mcp.summary) · \(snapshot.mcp.toolsLine)")
+            lines.append("MCP — " + [snapshot.mcp.summary, snapshot.mcp.toolsLine]
+                .filter { !$0.isEmpty }.joined(separator: " · "))
             if let change = snapshot.mcp.change { lines.append("  changed: \(change)") }
             for group in snapshot.mcp.groups {
                 lines.append("  \(group.title)")

@@ -216,14 +216,21 @@ enum UsageRender {
     }
 
     /// A view at the size it asks for, on nothing.
-    private static func fittedImage<Content: View>(_ view: Content, appearance: NSAppearance) -> NSBitmapImageRep? {
+    static func fittedImage<Content: View>(_ view: Content, appearance: NSAppearance) -> NSBitmapImageRep? {
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = appearance
         window.contentView = host
+        defer { window.close() }
         settle(window)
+        // The panel's scroll view measures its contents after onAppear.
+        if host.fittingSize != host.bounds.size {
+            window.setContentSize(host.fittingSize)
+            settle(window)
+        }
+        guard abs(host.fittingSize.height - host.bounds.height) < 1 else { return nil }
         return bitmap(of: host, appearance: appearance)
     }
 
@@ -313,34 +320,21 @@ enum UsageRender {
     }
 }
 
-/// The panel's footer at the panel's own width, in its three situations: no limits note, a
-/// one-provider note beside the buttons, and two providers' note on a row of its own. The buttons
-/// are the real ones (PanelFooterButtons); only the row around them is repeated from PanelView.
+/// Exercise the actual footer with and without a note, including the narrowest panel.
 private struct PanelFooterProbe: View {
-    private static let width: CGFloat = PanelTheme.width - 2 * PanelTheme.pad
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            footer(note: "", stacked: false)
-            footer(note: "Limits · 59 min ago", stacked: false)
-            footer(note: "Claude 1d ago · Codex just now", stacked: true)
+        VStack(alignment: .leading, spacing: PanelTheme.sectionGap) {
+            footer(note: "")
+            footer(note: "Limits · 59 min ago")
+            footer(note: "Limits · 59 min ago", width: PanelLayout.minimumWidth)
         }
         .padding(PanelTheme.pad)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    private func footer(note: String, stacked: Bool) -> some View {
-        let line = Text(note).font(.system(size: 10.5)).foregroundStyle(.tertiary).lineLimit(1)
-        return VStack(alignment: .leading, spacing: 5) {
-            if stacked { line }
-            HStack(spacing: 8) {
-                if !stacked { line.fixedSize() }
-                PanelFooterButtons(usage: {}, settings: {}, quit: {})
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-        }
-        .padding(.horizontal, 3)
-        .frame(width: Self.width)
-        .border(Color.red.opacity(0.25), width: 0.5)
+    private func footer(note: String, width: CGFloat = PanelTheme.width) -> some View {
+        PanelFooter(note: note, usage: {}, settings: {}, quit: {})
+            .frame(width: width - 2 * PanelTheme.pad)
+            .border(Color.red.opacity(0.25), width: 0.5)
     }
 }

@@ -24,20 +24,16 @@ extension StatusController {
     // (nameMax, pillInset, timerGap, pillTextY) described an AppKit row that no longer exists —
     // SwiftUI truncates by pixel and lays the row out itself. Re-read only when the file's mtime
     // moves: this runs on every refresh while the panel is open.
-    func uiConfig() -> [String: Double] {
+    private func uiConfig() -> PanelLayout {
         let p = (NSHomeDirectory() as NSString).appendingPathComponent(".claude/control-bar/uiconfig.json")
         let m = (try? FileManager.default.attributesOfItem(atPath: p))?[.modificationDate] as? Date
-        if let cached = uiConfigCache, cached.mtime == m { return cached.values }
-        var values: [String: Double] = [:]
-        if let d = FileManager.default.contents(atPath: p),
-           let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
-            values = j.compactMapValues { ($0 as? NSNumber)?.doubleValue }
-        }
-        uiConfigCache = (m, values)
-        return values
+        if let cached = uiConfigCache, cached.mtime == m { return cached.layout }
+        let layout = PanelLayout.read(FileManager.default.contents(atPath: p))
+        uiConfigCache = (m, layout)
+        return layout
     }
 
-    var boxWidth: CGFloat { CGFloat(uiConfig()["boxWidth"] ?? 300) }
+    var boxWidth: CGFloat { uiConfig().width(visibleWidth: panelScreen?.visibleFrame.width) }
 
 
     // Only ever asked for an active state: a resting lead renders the bare icon, no text.

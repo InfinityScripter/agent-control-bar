@@ -7,12 +7,26 @@ import SwiftUI
 // the menu material becomes in dark mode, and the panel is drawn on that material, not on a
 // window background of its own.
 enum PanelTheme {
-    /// The panel is the width the menu was, so a user upgrading does not have to re-find anything
-    /// in the menu bar. This is the default of the one knob that sets it — `boxWidth` in
-    /// uiconfig.json — and the only place the number is written: the window is built from
-    /// `boxWidth` too, or the window and the view it hosts disagree about how wide the panel is
-    /// until the first resize catches up.
-    static let width: CGFloat = 300
+    static let width = PanelLayout.standardWidth
+    // A compact utility: group related text tightly and leave space around action targets.
+    static let tight: CGFloat = 2
+    static let inlineGap: CGFloat = 4
+    static let controlGap: CGFloat = 6
+    static let itemGap: CGFloat = 8
+    static let rowInset: CGFloat = 10
+    static let sectionGap: CGFloat = 12
+    static let controlSize: CGFloat = 22
+    static let segmentCorner: CGFloat = 6
+    static let controlCorner: CGFloat = 7
+    static let wellCorner: CGFloat = 8
+
+    static let name = Font.system(size: 13, weight: .medium)
+    static let body = Font.system(size: 12)
+    static let detail = Font.system(size: 11)
+    static let caption = Font.system(size: 10)
+    // Counts, ages and actions must stay readable over the menu material and tinted rows.
+    static let secondaryText = Color.primary.opacity(0.88)
+
     static let pad: CGFloat = 9
     static let corner: CGFloat = 13
     static let cardCorner: CGFloat = 10
@@ -40,10 +54,14 @@ enum PanelTheme {
         scheme == .dark ? Color.white.opacity(0.075) : Color.black.opacity(0.035)
     }
 
+    static func controlFill(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.black.opacity(0.16) : wellFill(scheme)
+    }
+
     /// The selected tab: lighter than its trough in both modes, which is what makes it read as
     /// raised rather than merely tinted.
     static func raisedFill(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.92)
+        scheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.92)
     }
 
     /// The row under the pointer or the arrow keys.
@@ -68,12 +86,6 @@ enum PanelTheme {
     /// always one worth reading. The thresholds and the two colours are LimitLevel's.
     static func limitFill(_ level: LimitLevel?) -> Color {
         level.map { UsageTheme.color($0.fill) } ?? Color.primary.opacity(0.8)
-    }
-
-    /// A limit row's figure. Its own pair rather than the fill's: amber as text is about 2.2:1 on
-    /// a light panel, the darker figure colour about 4.6:1.
-    static func limitFigure(_ level: LimitLevel?) -> Color {
-        level.map { UsageTheme.color($0.figure) } ?? Color.primary
     }
 
     static func serverTint(_ state: String) -> Color {
@@ -111,7 +123,7 @@ struct PanelPill<ID: Hashable>: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
+        RoundedRectangle(cornerRadius: PanelTheme.segmentCorner, style: .continuous)
             .fill(PanelTheme.raisedFill(scheme))
             .shadow(color: .black.opacity(0.10), radius: 1, y: 1)
             .matchedGeometryEffect(id: chosen, in: bar, isSource: false)
@@ -158,29 +170,22 @@ struct PanelCard<Content: View>: View {
     }
 }
 
-/// The amber notice: something outside this app is holding a feature back, and the line
-/// says which. One shape for both of them, because two hand-built copies of the same amber pill
-/// drift apart at the first change of radius or tint — and an inconsistent warning reads as a
-/// different KIND of warning. Whether the line is clickable is the caller's business: one opens
-/// System Settings, the other has nowhere to go, since Codex asks for hook trust on its own screen.
-/// A short title stays on one line; a longer message wraps, because the half that got cut off at
-/// 300pt was the half saying what to do ("…The session is still shown. Try again.").
+/// Keep the recovery step visible even when the message wraps at the narrowest width.
 struct PanelNotice: View {
     let glyph: String
     let text: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: glyph).font(.system(size: 10))
-            Text(text)
-                .font(.system(size: 11))
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .firstTextBaseline, spacing: PanelTheme.controlGap) {
+            Image(systemName: glyph).accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(PanelTheme.limitFigure(.warning))
+        .font(PanelTheme.detail)
+        .foregroundStyle(.primary)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .padding(.horizontal, PanelTheme.itemGap)
+        .padding(.vertical, PanelTheme.controlGap)
+        .background(RoundedRectangle(cornerRadius: PanelTheme.wellCorner, style: .continuous)
             .fill(Color(nsColor: .systemOrange).opacity(0.12)))
     }
 }
@@ -193,20 +198,20 @@ struct PanelSectionTitle<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: PanelTheme.controlGap) {
             if let provider {
                 PanelLimitHeading(provider: provider, title: text)
             } else {
                 Text(text.uppercased())
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(PanelTheme.caption.weight(.semibold))
                     .kerning(0.5)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PanelTheme.secondaryText)
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: PanelTheme.inlineGap)
             trailing
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 11)
+        .padding(.horizontal, PanelTheme.inlineGap)
+        .padding(.top, PanelTheme.sectionGap)
         .padding(.bottom, 5)
     }
 }
@@ -318,14 +323,37 @@ struct PanelHatch: Shape {
     }
 }
 
+extension View {
+    func panelSegment<ID: Hashable>(id: ID, selected: Bool, in bar: Namespace.ID) -> some View {
+        foregroundStyle(selected ? Color.primary : PanelTheme.secondaryText)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 5)
+            .matchedGeometryEffect(id: id, in: bar)
+            .contentShape(Rectangle())
+    }
+
+    func panelTrack<ID: Hashable>(_ scheme: ColorScheme, chosen: ID, in bar: Namespace.ID) -> some View {
+        background(PanelPill(chosen: chosen, bar: bar))
+            .padding(PanelTheme.tight)
+            .background(RoundedRectangle(cornerRadius: PanelTheme.wellCorner, style: .continuous)
+                .fill(PanelTheme.wellFill(scheme)))
+    }
+
+    /// Apply to the label inside a plain button, before SwiftUI determines its hit region.
+    func panelIconTarget() -> some View {
+        frame(minWidth: PanelTheme.controlSize, minHeight: PanelTheme.controlSize)
+            .contentShape(Rectangle())
+    }
+}
+
 /// A row's trailing chevron, rotated when its detail is open.
 struct PanelDisclosure: View {
     let open: Bool
 
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.tertiary)
+            .font(PanelTheme.caption.weight(.semibold))
+            .foregroundStyle(PanelTheme.secondaryText)
             .rotationEffect(.degrees(open ? 90 : 0))
     }
 }
@@ -337,14 +365,14 @@ struct PanelTag: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 9, weight: .semibold))
+            .font(PanelTheme.caption.weight(.semibold))
             .kerning(0.3)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.primary)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(PanelTheme.wellFill(scheme)))
+                    .fill(PanelTheme.controlFill(scheme)))
     }
 }
 
@@ -360,20 +388,22 @@ struct PanelSpinner: View {
 /// hit target rather than the glyph alone.
 struct PanelButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
     var filled = true
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
+            .font(PanelTheme.body)
+            .foregroundStyle(PanelTheme.secondaryText)
             .padding(.horizontal, filled ? 9 : 4)
             .padding(.vertical, filled ? 5 : 3)
+            .frame(minWidth: PanelTheme.controlSize, minHeight: PanelTheme.controlSize)
             .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(filled ? PanelTheme.wellFill(scheme) : .clear)
+                RoundedRectangle(cornerRadius: PanelTheme.controlCorner, style: .continuous)
+                    .fill(filled ? PanelTheme.controlFill(scheme) : .clear)
                     .opacity(configuration.isPressed ? 0.5 : 1))
-            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: PanelTheme.controlCorner, style: .continuous))
+            .opacity(!enabled ? 0.5 : configuration.isPressed ? 0.6 : 1)
             // The same 3% the Usage window's buttons give way by, so a press feels alike in both.
             .scaleEffect(configuration.isPressed && Motion.moves ? 0.97 : 1)
             .animation(Motion.press, value: configuration.isPressed)

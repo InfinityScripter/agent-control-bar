@@ -170,7 +170,7 @@ final class StatusController: NSObject, NSWindowDelegate {
     var otherAgents = OtherAgents()
     var sessions: [String: Session] { board.sessions }  // "<provider>:<id>" -> latest parsed state
     let git = GitBranches()  // cwd -> branch, read out of .git/HEAD (Sources/Model)
-    var uiConfigCache: (mtime: Date?, values: [String: Double])?
+    var uiConfigCache: (mtime: Date?, layout: PanelLayout)?
     // Stored state used by the extensions in Updates.swift, SessionRows.swift and
     // IconRender.swift — an extension cannot declare stored properties, so they live here.
     let releaseAPIURL = "https://api.github.com/repos/InfinityScripter/agent-control-bar/releases/latest"
@@ -722,6 +722,9 @@ final class StatusController: NSObject, NSWindowDelegate {
     var claudeWasRunning = false
 }
 
+#if PANEL_PREVIEW
+PanelPreview.run()
+#else
 // CONTROL_BAR_RENDER_USAGE=<dir> draws the Usage window from a directory of fixture files into
 // PNGs and exits. First of all, before the controller exists: a status item, the timers, the
 // hooks check and the backend must not start for a process that is only here to draw — it never
@@ -735,3 +738,4 @@ app.setActivationPolicy(.accessory)
 let controller = StatusController()
 app.delegate = controller
 app.run()
+#endif

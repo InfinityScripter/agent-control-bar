@@ -7,6 +7,41 @@ Entries up to and including 0.4.3 belong to
 [claude-status-bar](https://github.com/m1ckc3s/claude-status-bar), the project this was forked
 from, and are kept so the history reads continuously.
 
+## [0.37.0] - 2026-12-27
+
+### Changed
+- **The panel fits the display you open it on.** On a small screen, scroll the list while
+  the tabs and bottom controls stay in view. Long chat titles can use two lines.
+- **See when an agent needs an answer.** A permission request stands out from a question
+  you can answer later. While the agent keeps working, you can still see its action and timer.
+- **Find a chat when its window is gone.** Search shows the session details instead of an
+  Open button that has nowhere to go. Copy the folder path or a resume command when available.
+- **Read limits at a glance.** An empty bar shows 0%. Even 1% left is visible. The reset
+  time and the age of the last update are easier to read in both themes.
+- **See why the MCP list is empty.** The panel tells you when it is checking servers, when
+  agents are off, or when it could not read the configuration. It also shows how to retry.
+
+### Also new since 0.35.0
+- **Track each chat by name.** Finished turns show Done and their age. You can show hidden idle
+  sessions. The menu bar counts sessions that need you, and the longest wait comes first.
+  VoiceOver reads the selected session and its state as you move with the arrow keys.
+- **Get alerts across terminal tabs.** A question in a different tab can now trigger a sound
+  and a banner. You can also get a warning about fast weekly usage or a notice when a low
+  five-hour limit resets. You can configure the alerts in Sounds & Alerts.
+- **Answer Claude Code in the panel.** Enable this in Settings › Agents to review a Bash command
+  and choose Allow once or Deny. This option starts off. The terminal keeps its own prompt.
+- **Follow OpenCode and other agents.** Use the OpenCode 2 plugin or show local T3 Code sessions.
+  Other agents can report sessions through the hooks. The app opens T3 Code chats in the build
+  that runs them.
+- **Install and update with fewer interruptions.** The plugin builds for your Mac’s processor,
+  including when you start it from Rosetta. The DMG supports both Intel and Apple Silicon.
+  Updates come from GitHub. If you open the app outside Applications, it explains how to move it.
+- **Get help with setup.** The app finds more npm installations of Claude Code, explains missing
+  Python or Node tools and shows backend errors in English. You can report an issue or uninstall
+  from Settings › About & Updates.
+- **Keep unused services quiet.** The app skips background MCP checks when there are no sessions
+  and the panel is closed. If Claude is hidden or absent, the app skips its sign-in prompts.
+
 ## [0.36.0] - 2026-12-25
 
 ### Added
