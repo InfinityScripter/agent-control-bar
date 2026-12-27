@@ -149,7 +149,7 @@ jobs:
         run: |
           source ./identity.env
           for arch in arm64 x86_64; do
-            lipo -verify_arch "$arch" "build/$APP_NAME.app/Contents/MacOS/$EXEC"
+            lipo "build/$APP_NAME.app/Contents/MacOS/$EXEC" -verify_arch "$arch"
           done
 
       - name: Hand the DMG to the upload job
