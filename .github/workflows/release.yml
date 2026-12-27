@@ -100,7 +100,7 @@ jobs:
   dmg:
     needs: prepare
     if: needs.prepare.outputs.tag != ''
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 30
     outputs:
       commit: ${{ steps.source.outputs.commit }}
